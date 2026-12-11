@@ -1,0 +1,39 @@
+{
+  "screen": "compare",
+  "decision": "outcomes",
+  "title": "Atlas migration will miss 19 Dec by about two weeks",
+  "settings": [
+    {
+      "key": "budget.daily_usd",
+      "line": 18,
+      "value": "2.00"
+    },
+    {
+      "key": "budget.per_job_usd",
+      "line": 19,
+      "value": "0.80"
+    },
+    {
+      "key": "endpoints.default",
+      "line": 22,
+      "value": "\"local\""
+    }
+  ],
+  "panels": {
+    "outcomes": {
+      "status": "loading"
+    },
+    "split": {
+      "status": "loading"
+    },
+    "trust": {
+      "status": "loading"
+    },
+    "ranking": {
+      "status": "loading"
+    },
+    "take": {
+      "status": "loading"
+    }
+  }
+}

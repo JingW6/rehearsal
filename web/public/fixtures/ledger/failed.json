@@ -1,0 +1,42 @@
+{
+  "screen": "ledger",
+  "settings": [
+    {
+      "key": "working_hours.days",
+      "line": 13,
+      "value": "[\"mon\", \"tue\", \"wed\", \"thu\", \"fri\"]"
+    },
+    {
+      "key": "working_hours.start",
+      "line": 14,
+      "value": "\"09:00\""
+    },
+    {
+      "key": "working_hours.end",
+      "line": 15,
+      "value": "\"18:00\""
+    }
+  ],
+  "panels": {
+    "tiles": {
+      "status": "failed",
+      "error": "The server did not answer for this panel. It will be read again at the next sync."
+    },
+    "forecasts": {
+      "status": "failed",
+      "error": "The ledger could not be read: the store is being restored from this morning's snapshot."
+    },
+    "reliability": {
+      "status": "failed",
+      "error": "The server did not answer for this panel. It will be read again at the next sync."
+    },
+    "detection": {
+      "status": "failed",
+      "error": "The server did not answer for this panel. It will be read again at the next sync."
+    },
+    "judge": {
+      "status": "failed",
+      "error": "The server did not answer for this panel. It will be read again at the next sync."
+    }
+  }
+}

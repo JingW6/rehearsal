@@ -1,0 +1,79 @@
+{
+  "screen": "compare",
+  "decision": "outcomes",
+  "title": "Atlas migration will miss 19 Dec by about two weeks",
+  "settings": [
+    {
+      "key": "budget.daily_usd",
+      "line": 18,
+      "value": "2.00"
+    },
+    {
+      "key": "budget.per_job_usd",
+      "line": 19,
+      "value": "0.80"
+    },
+    {
+      "key": "endpoints.default",
+      "line": 22,
+      "value": "\"local\""
+    }
+  ],
+  "panels": {
+    "outcomes": {
+      "status": "ready",
+      "data": {
+        "heading": "Outcomes",
+        "note": "not simulated yet",
+        "choices": [
+          {
+            "label": "A · Tell Maya today",
+            "series": 1
+          },
+          {
+            "label": "B · Ask Daniel first",
+            "series": 2
+          },
+          {
+            "label": "C · Wait for Thursday",
+            "series": 3
+          }
+        ],
+        "rows": [],
+        "job": {
+          "state": "running",
+          "badge": "Queued",
+          "text": "0 of 600 runs · waiting for the model endpoint",
+          "progress": 0
+        }
+      }
+    },
+    "split": {
+      "status": "ready",
+      "data": {
+        "items": []
+      }
+    },
+    "trust": {
+      "status": "ready",
+      "data": {
+        "people": [],
+        "note": "No person in this decision has a fidelity score yet."
+      }
+    },
+    "ranking": {
+      "status": "ready",
+      "data": {
+        "items": []
+      }
+    },
+    "take": {
+      "status": "ready",
+      "data": {
+        "lead": "Nothing to take yet.",
+        "text": "Forecasts go into the ledger once a choice is simulated and taken.",
+        "actions": []
+      }
+    }
+  }
+}

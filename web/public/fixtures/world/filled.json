@@ -1,0 +1,473 @@
+{
+  "screen": "world",
+  "summary": "11 entities of 6 kinds, joined by 9 relations. Five kinds come from three packs and one is your own. 4 things found in your records are waiting for a yes or a no, with 1 possible merge and 1 thing that fits no kind. One of them, Northwind, is in intake now and drawn dashed.",
+  "settings": [
+    {
+      "key": "endpoints.default",
+      "line": 22,
+      "value": "\"local\""
+    }
+  ],
+  "panels": {
+    "graph": {
+      "status": "ready",
+      "data": {
+        "description": "Ten entities of six kinds. You report to Maya, own the Atlas project and are tenant of a lease. Priya is product manager of Atlas. Atlas depends on the Storage team, which Daniel leads. The vendor Northwind supplies Atlas and is paid from the Ops budget account. The Checking account pays the lease.",
+        "nodes": [
+          {
+            "id": "maya",
+            "label": "Maya Okafor",
+            "kind": "person",
+            "col": 1,
+            "row": 0,
+            "scored": true
+          },
+          {
+            "id": "priya",
+            "label": "Priya Nair",
+            "kind": "person",
+            "col": 2,
+            "row": 0,
+            "scored": true
+          },
+          {
+            "id": "ops",
+            "label": "Ops budget",
+            "kind": "account",
+            "col": 3,
+            "row": 0,
+            "scored": true
+          },
+          {
+            "id": "lease",
+            "label": "Lease, Elm St",
+            "kind": "contract",
+            "col": 0,
+            "row": 1,
+            "scored": true
+          },
+          {
+            "id": "you",
+            "label": "You",
+            "kind": "person",
+            "col": 1,
+            "row": 1,
+            "scored": true,
+            "you": true
+          },
+          {
+            "id": "atlas",
+            "label": "Atlas",
+            "kind": "project",
+            "col": 2,
+            "row": 1,
+            "scored": true
+          },
+          {
+            "id": "northwind",
+            "label": "Northwind",
+            "kind": "vendor",
+            "col": 3,
+            "row": 1,
+            "scored": false
+          },
+          {
+            "id": "checking",
+            "label": "Checking",
+            "kind": "account",
+            "col": 0,
+            "row": 2,
+            "scored": true
+          },
+          {
+            "id": "storage",
+            "label": "Storage",
+            "kind": "team",
+            "col": 2,
+            "row": 2,
+            "scored": true
+          },
+          {
+            "id": "daniel",
+            "label": "Daniel Reyes",
+            "kind": "person",
+            "col": 3,
+            "row": 2,
+            "scored": true
+          }
+        ],
+        "edges": [
+          {
+            "from": "you",
+            "to": "maya",
+            "label": "reports to"
+          },
+          {
+            "from": "priya",
+            "to": "atlas",
+            "label": "PM of"
+          },
+          {
+            "from": "ops",
+            "to": "northwind",
+            "label": "pays"
+          },
+          {
+            "from": "you",
+            "to": "lease",
+            "label": "tenant of"
+          },
+          {
+            "from": "you",
+            "to": "atlas",
+            "label": "owns"
+          },
+          {
+            "from": "northwind",
+            "to": "atlas",
+            "label": "supplies"
+          },
+          {
+            "from": "checking",
+            "to": "lease",
+            "label": "pays"
+          },
+          {
+            "from": "atlas",
+            "to": "storage",
+            "label": "depends on"
+          },
+          {
+            "from": "daniel",
+            "to": "storage",
+            "label": "leads"
+          }
+        ]
+      }
+    },
+    "kinds": {
+      "status": "ready",
+      "data": {
+        "items": [
+          {
+            "name": "person",
+            "count": 5,
+            "modelled": [
+              {
+                "part": "timing",
+                "grounding": "fitted"
+              },
+              {
+                "part": "words",
+                "grounding": "voice"
+              }
+            ],
+            "badge": {
+              "text": "Scored, 3 of 5",
+              "tone": "good"
+            }
+          },
+          {
+            "name": "team",
+            "count": 1,
+            "modelled": [
+              {
+                "part": "decision from members' replies",
+                "grounding": "rule"
+              }
+            ],
+            "badge": {
+              "text": "Via members",
+              "tone": "good"
+            }
+          },
+          {
+            "name": "project",
+            "count": 1,
+            "modelled": [
+              {
+                "part": "dates",
+                "grounding": "rule"
+              },
+              {
+                "part": "slip",
+                "grounding": "fitted",
+                "detail": "on 9 finished projects"
+              }
+            ],
+            "badge": {
+              "text": "Scored",
+              "tone": "good"
+            }
+          },
+          {
+            "name": "account",
+            "count": 2,
+            "modelled": [
+              {
+                "part": "balance",
+                "grounding": "rule"
+              }
+            ],
+            "badge": {
+              "text": "Exact",
+              "tone": "good"
+            }
+          },
+          {
+            "name": "contract",
+            "count": 1,
+            "modelled": [
+              {
+                "part": "renewal date, notice period",
+                "grounding": "rule"
+              }
+            ],
+            "badge": {
+              "text": "Exact",
+              "tone": "good"
+            }
+          },
+          {
+            "name": "vendor",
+            "count": 1,
+            "modelled": [
+              {
+                "part": "price change",
+                "grounding": "assumed",
+                "detail": "3 to 15%, best guess 8%"
+              }
+            ],
+            "badge": {
+              "text": "Assumed",
+              "tone": "warn"
+            }
+          }
+        ]
+      }
+    },
+    "found": {
+      "status": "ready",
+      "data": {
+        "items": [
+          {
+            "name": "Northwind",
+            "kind": "vendor",
+            "detail": "31 emails, 6 invoices · in intake now",
+            "badge": {
+              "text": "Draft open",
+              "tone": "neutral"
+            }
+          },
+          {
+            "name": "Platform",
+            "kind": "team",
+            "detail": "Maya and 6 others share #platform",
+            "actions": [
+              "Add",
+              "Ignore"
+            ]
+          },
+          {
+            "name": "Billing revamp",
+            "kind": "project",
+            "detail": "57 tracker events; you are a reviewer",
+            "actions": [
+              "Add",
+              "Ignore"
+            ]
+          },
+          {
+            "name": "Gym, $62 a month",
+            "kind": "contract",
+            "detail": "38 card payments",
+            "actions": [
+              "Add",
+              "Ignore"
+            ]
+          }
+        ],
+        "merges": [
+          {
+            "name": "“D. Reyes” and Daniel Reyes",
+            "detail": "one address, 14 shared threads · a merge can be undone",
+            "actions": [
+              "Merge",
+              "Keep apart"
+            ]
+          }
+        ],
+        "unclassified": [
+          {
+            "name": "“INV-20391” and 11 numbers like it",
+            "detail": "in 12 emails from 3 senders · the app never makes a kind by itself",
+            "actions": [
+              "Define a kind",
+              "Ignore"
+            ]
+          }
+        ]
+      }
+    },
+    "packs": {
+      "status": "ready",
+      "data": {
+        "items": [
+          {
+            "name": "people",
+            "version": "1.0",
+            "detail": "person, team, meeting · data and 2 forms",
+            "tier": 3,
+            "tierName": "Scored here"
+          },
+          {
+            "name": "work",
+            "version": "1.0",
+            "detail": "project · data only",
+            "tier": 3,
+            "tierName": "Scored here"
+          },
+          {
+            "name": "money",
+            "version": "1.0",
+            "detail": "account, contract · data and 1 form",
+            "tier": 2,
+            "tierName": "Runs"
+          },
+          {
+            "name": "yours",
+            "detail": "vendor · data only · 1 draft",
+            "tier": 1,
+            "tierName": "Loads"
+          }
+        ]
+      }
+    },
+    "intake": {
+      "status": "ready",
+      "data": {
+        "messages": [
+          {
+            "from": "you",
+            "text": "Our cloud vendor Northwind. The contract renews in March and they usually raise prices."
+          },
+          {
+            "from": "app",
+            "meta": "question 1 of 3",
+            "text": "What do you want to be able to predict about Northwind?"
+          },
+          {
+            "from": "you",
+            "text": "How much the renewal goes up."
+          },
+          {
+            "from": "app",
+            "meta": "question 2 of 3",
+            "text": "What is the lowest rise you would expect, and the highest?"
+          },
+          {
+            "from": "you",
+            "text": "3 percent and 15 percent."
+          },
+          {
+            "from": "app",
+            "meta": "question 3 of 3",
+            "text": "Your best guess? And how sure are you it lands between 3 and 15?"
+          },
+          {
+            "from": "you",
+            "text": "8. Fairly sure, say 80%."
+          }
+        ],
+        "draft": [
+          {
+            "term": "kind",
+            "value": "vendor",
+            "tag": "new kind",
+            "sub": "3 attributes: renewal date, annual price, price change at renewal"
+          },
+          {
+            "term": "entity",
+            "value": "Northwind",
+            "sub": "matched in 31 emails and 6 invoices"
+          },
+          {
+            "term": "relations",
+            "value": "supplies → Atlas · paid from → Ops budget"
+          },
+          {
+            "term": "behaviour",
+            "value": "price change at renewal: 3 to 15%, best guess 8%",
+            "grounding": "assumed",
+            "sub": "your figures, 80% sure; stored a little wider. Two past renewals found in mail: +6% and +9%."
+          },
+          {
+            "term": "event",
+            "value": "“renewal offer is +8% or more”",
+            "sub": "settled by a quote from Northwind before 31 Mar"
+          },
+          {
+            "term": "unknown",
+            "value": "termination terms",
+            "sub": "not found in your records; left blank"
+          }
+        ],
+        "footnote": "Becomes fitted after 3 settled renewals, pooled with any other vendors you add."
+      }
+    },
+    "methods": {
+      "status": "ready",
+      "data": {
+        "items": [
+          {
+            "name": "Negotiation book",
+            "source": "your PDF",
+            "detail": "14 statements, each with its page",
+            "badge": {
+              "text": "Helped 6 · harmed 2",
+              "tone": "good"
+            }
+          },
+          {
+            "name": "Post on slipping a date",
+            "source": "link",
+            "detail": "5 statements · checked against the text",
+            "badge": {
+              "text": "Unscored",
+              "tone": "neutral"
+            }
+          },
+          {
+            "name": "Model's own",
+            "source": "no source",
+            "detail": "3 statements · recalled, not checked",
+            "badge": {
+              "text": "Assumed",
+              "tone": "warn"
+            }
+          }
+        ],
+        "playbook": [
+          {
+            "title": "When a date slips, tell Maya the same day",
+            "detail": [
+              "From your ledger. Helped 7 · harmed 1."
+            ]
+          },
+          {
+            "title": "When you give a date, give a range",
+            "detail": [
+              "From the negotiation book, page 112. Helped 4 · harmed 2."
+            ]
+          },
+          {
+            "title": "When asking Daniel for people, go through Maya",
+            "detail": [
+              "From your ledger. Helped 2 · harmed 0. Thin."
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

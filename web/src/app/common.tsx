@@ -1,0 +1,88 @@
+import { useEffect, useRef, type ReactNode } from "react";
+import type { Action, SettingLine } from "../view";
+import { settingsHref } from "../data/source";
+import { Link } from "./Link";
+
+/** A button, or a link styled as one when it opens another screen. */
+export function Btn({ action, small }: { action: Action; small?: boolean }) {
+  const cls = `btn${action.primary ? " btn-p" : ""}${small ? " btn-s" : ""}`;
+  if (action.href) {
+    return (
+      <Link className={cls} href={action.href}>
+        {action.label}
+      </Link>
+    );
+  }
+  return (
+    <button className={cls} type="button">
+      {action.label}
+    </button>
+  );
+}
+
+export function Buttons({ labels, small = true }: { labels: string[]; small?: boolean }) {
+  return (
+    <span className="actions">
+      {labels.map((l) => (
+        <Btn key={l} action={{ label: l }} small={small} />
+      ))}
+    </span>
+  );
+}
+
+/** The screen's title, what it holds in a sentence, and its actions. */
+export function Head({ title, summary, actions, lead }: { title: string; summary?: ReactNode; actions?: ReactNode; lead?: ReactNode }) {
+  const ref = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    // After moving between screens, start reading at the new screen's title.
+    if (document.activeElement && document.activeElement !== document.body && document.activeElement.closest(".side")) ref.current?.focus();
+  }, [title]);
+  const text = (
+    <div>
+      <h1 ref={ref} tabIndex={-1}>
+        {title}
+      </h1>
+      {summary !== undefined && <p>{summary}</p>}
+    </div>
+  );
+  return (
+    <div className="head">
+      {lead ? (
+        <div className="who">
+          {lead}
+          {text}
+        </div>
+      ) : (
+        text
+      )}
+      {actions && <div className="actions">{actions}</div>}
+    </div>
+  );
+}
+
+export function summaryOf(status: "loading" | "failed" | "ready", ready: () => ReactNode, error?: string): ReactNode {
+  if (status === "loading") return "Loading…";
+  if (status === "failed") return `Could not load this screen. ${error ?? ""}`.trim();
+  return ready();
+}
+
+/** The settings.toml lines that govern this screen. There is no settings screen. */
+export function SettingsLinks({ settings }: { settings: SettingLine[] | undefined }) {
+  if (!settings || settings.length === 0) return null;
+  return (
+    <footer className="settings-note" data-settings="">
+      <span>Set in settings.toml:</span>
+      {settings.map((s) => (
+        <a key={s.key} href={settingsHref(s.line)} data-key={s.key}>
+          <code>
+            {s.key} = {s.value}
+          </code>{" "}
+          line {s.line}
+        </a>
+      ))}
+      <span>
+        Change one with <code>rehearsal set &lt;key&gt; &lt;value&gt;</code>.
+      </span>
+    </footer>
+  );
+}

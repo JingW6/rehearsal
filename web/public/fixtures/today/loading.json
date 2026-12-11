@@ -1,0 +1,46 @@
+{
+  "screen": "today",
+  "settings": [
+    {
+      "key": "advisor.daily_limit",
+      "line": 5,
+      "value": "3"
+    },
+    {
+      "key": "advisor.batch_times",
+      "line": 6,
+      "value": "[\"09:00\", \"13:00\", \"17:00\"]"
+    },
+    {
+      "key": "notifications.enabled",
+      "line": 9,
+      "value": "false"
+    },
+    {
+      "key": "notifications.due_within_hours",
+      "line": 10,
+      "value": "24"
+    }
+  ],
+  "summary": "3 situations need a decision. 2 more are held back as too uncertain. 4 action items are open. Last sync 4 minutes ago; 1 of 6 sources needs sign-in.",
+  "panels": {
+    "situations": {
+      "status": "loading"
+    },
+    "more": {
+      "status": "loading"
+    },
+    "actions": {
+      "status": "loading"
+    },
+    "checkins": {
+      "status": "loading"
+    },
+    "health": {
+      "status": "loading"
+    },
+    "corrected": {
+      "status": "loading"
+    }
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "screen": "sources",
+  "settings": [
+    {
+      "key": "endpoints.work",
+      "line": 23,
+      "value": "\"local\""
+    },
+    {
+      "key": "endpoints.personal",
+      "line": 24,
+      "value": "\"local\""
+    },
+    {
+      "key": "handoff.unattended",
+      "line": 27,
+      "value": "false"
+    }
+  ],
+  "panels": {
+    "sources": {
+      "status": "loading"
+    },
+    "inbox": {
+      "status": "loading"
+    },
+    "home": {
+      "status": "loading"
+    },
+    "never": {
+      "status": "loading"
+    }
+  }
+}

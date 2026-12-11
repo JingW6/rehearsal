@@ -1,0 +1,170 @@
+{
+  "screen": "runs",
+  "title": "Runs · choice B",
+  "summary": "Ask Daniel for two engineers first, then tell Maya. 200 runs, seed range 0400 to 0599.",
+  "settings": [
+    {
+      "key": "endpoints.default",
+      "line": 22,
+      "value": "\"local\""
+    },
+    {
+      "key": "budget.per_job_usd",
+      "line": 19,
+      "value": "0.80"
+    }
+  ],
+  "panels": {
+    "tree": {
+      "status": "ready",
+      "data": {
+        "heading": "Where the 200 runs went",
+        "root": {
+          "label": "B · Ask Daniel first",
+          "count": 200
+        },
+        "branches": [
+          {
+            "label": "Daniel declines",
+            "share": 48,
+            "count": 96,
+            "children": [
+              {
+                "label": "you tell Maya, cut approved",
+                "share": 25
+              },
+              {
+                "label": "Maya holds the date",
+                "share": 23
+              }
+            ]
+          },
+          {
+            "label": "Daniel agrees quietly",
+            "share": 30,
+            "count": 60,
+            "children": [
+              {
+                "label": "cut approved",
+                "share": 21
+              },
+              {
+                "label": "Maya holds the date",
+                "share": 9
+              }
+            ]
+          },
+          {
+            "label": "Daniel tells Maya first",
+            "share": 22,
+            "count": 44,
+            "selected": true,
+            "children": [
+              {
+                "label": "cut approved",
+                "share": 12,
+                "selected": true,
+                "thisRun": true
+              },
+              {
+                "label": "Maya escalates to Tomás",
+                "share": 10
+              }
+            ]
+          }
+        ],
+        "note": "Paths are grouped after the fact by clustering what happened in each run. Approved paths add to 58%."
+      }
+    },
+    "run": {
+      "status": "ready",
+      "data": {
+        "heading": "Run 0417",
+        "note": "seed 0417 · persona cards v14 · engine 0.3.1 · replayable",
+        "events": [
+          {
+            "kind": "yours",
+            "time": "Mon 09:12",
+            "glyph": "DM",
+            "who": "You to Daniel",
+            "channel": "Slack · your draft, as typed",
+            "text": "Could I borrow two people for the Atlas storage cutover, for about two weeks? Happy to trade review time in January."
+          },
+          {
+            "kind": "simulated",
+            "time": "Mon 11:40",
+            "glyph": "DM",
+            "who": "Daniel to you",
+            "channel": "simulated",
+            "text": "Tight this sprint. Does Maya know? Staffing moves usually go manager to manager here.",
+            "grounded": "Grounded in 3 earlier asks, 2 routed through managers · delay drawn 2 h 28 m (his median 2 h 05 m)"
+          },
+          {
+            "kind": "simulated",
+            "time": "Mon 11:52",
+            "glyph": "DM",
+            "who": "Daniel to Maya",
+            "channel": "simulated · you would not see this",
+            "text": "Heads up, Atlas is asking to borrow people. Is the date at risk?",
+            "grounded": "Grounded in 4 earlier heads-ups from Daniel to Maya about borrowed staff",
+            "state": [
+              {
+                "label": "state",
+                "text": "maya.knows_slip = true (source: Daniel) · trust(maya→you) −0.3"
+              }
+            ]
+          },
+          {
+            "kind": "simulated",
+            "time": "Mon 14:05",
+            "glyph": "DM",
+            "who": "Maya to you",
+            "channel": "simulated",
+            "text": "Hearing from Daniel that Atlas is short. Can we talk before Thursday? I would rather hear this from you.",
+            "grounded": "Grounded in card v14, row 1: wants to hear the same day · 14 episodes",
+            "state": [
+              {
+                "label": "state",
+                "text": "calendar: 1:1 added Tue 10:00 (both free)"
+              }
+            ]
+          },
+          {
+            "kind": "simulated",
+            "time": "Tue 10:00",
+            "glyph": "MT",
+            "who": "You and Maya",
+            "channel": "1:1 · simulated summary",
+            "text": "You present the cut-scope plan. Maya asks whether Priya has seen it, then agrees to cut the reporting backfill.",
+            "grounded": "Grounded in card v14, row 2: asks whether the PM has seen it · 6 of 9 slips",
+            "state": [
+              {
+                "label": "state",
+                "text": "scope_cut = approved · customer date 19 Dec held · backfill moved to 9 Jan"
+              }
+            ]
+          },
+          {
+            "kind": "simulated",
+            "time": "Wed 16:30",
+            "glyph": "DM",
+            "who": "Daniel to you",
+            "channel": "simulated",
+            "text": "Can give you Arjun from Monday. One person, not two.",
+            "grounded": "Grounded in 2 earlier loans from the Storage team, both one person",
+            "state": [
+              {
+                "label": "state",
+                "text": "borrowed_engineers = 1"
+              },
+              {
+                "label": "outcome",
+                "text": "approved on day 2, heard second-hand = true"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

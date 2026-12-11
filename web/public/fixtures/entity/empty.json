@@ -1,0 +1,101 @@
+{
+  "screen": "entity",
+  "name": "Maya Okafor",
+  "initials": "MO",
+  "kind": "person",
+  "summary": "Engineering manager · added today · no messages read yet",
+  "modelled": [
+    {
+      "part": "reply timing",
+      "grounding": "assumed"
+    }
+  ],
+  "settings": [
+    {
+      "key": "working_hours.days",
+      "line": 13,
+      "value": "[\"mon\", \"tue\", \"wed\", \"thu\", \"fri\"]"
+    },
+    {
+      "key": "working_hours.start",
+      "line": 14,
+      "value": "\"09:00\""
+    },
+    {
+      "key": "working_hours.end",
+      "line": 15,
+      "value": "\"18:00\""
+    }
+  ],
+  "panels": {
+    "beliefs": {
+      "status": "ready",
+      "data": {
+        "note": "card v1",
+        "rows": [],
+        "footnote": "Rows are written as situation and behaviour, not as traits. There are no type labels, no trait scores and no reading of sincerity. They are a reading of your messages with Maya, describe your experience of her, and can be wrong. Edit or delete any row; your edit is kept as a user-stated belief.",
+        "untested": {
+          "count": 0,
+          "text": "No forecast about Maya has gone untested."
+        }
+      }
+    },
+    "goals": {
+      "status": "ready",
+      "data": {
+        "items": []
+      }
+    },
+    "changes": {
+      "status": "ready",
+      "data": {
+        "items": []
+      }
+    },
+    "communicates": {
+      "status": "ready",
+      "data": {
+        "figures": [],
+        "hours": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    "between": {
+      "status": "ready",
+      "data": {
+        "figures": []
+      }
+    },
+    "fidelity": {
+      "status": "ready",
+      "data": {
+        "note": "needs 300 replies",
+        "figures": []
+      }
+    }
+  }
+}
