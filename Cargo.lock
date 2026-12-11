@@ -676,6 +676,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "evals"
+version = "0.1.0"
+dependencies = [
+ "gateway",
+ "kernel",
+ "schemars",
+ "scoring",
+ "serde",
+ "stats",
+ "store",
+]
+
+[[package]]
 name = "fallible-iterator"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
