@@ -1,0 +1,8 @@
+/target/
+.DS_Store
+# model-check output and the downloaded TLA+ tools
+/spec/out/
+/spec/tools/
+/spec/tla/*.cfg
+/spec/tla/states/
+/spec/tla/*_TTrace_*
