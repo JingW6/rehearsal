@@ -34,5 +34,7 @@ pub fn jobs() -> Vec<JobModule> {
         schedule::snapshot::module(),
         // 2.1 · records in: sync every 30 minutes.
         ingest::job::module::<ingest::Unwired>(),
+        // 3.1 · memory: consolidate when due, rebuild and compare cards monthly.
+        memory::job::module(),
     ]
 }
