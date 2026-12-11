@@ -15,4 +15,5 @@ kernel = { path = "../kernel" }
 store = { path = "../store" }
 schedule = { path = "../schedule" }
 server = { path = "../server" }
+ingest = { path = "../ingest" }
 serde_json = "1.0.149"
