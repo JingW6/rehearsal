@@ -1,0 +1,25 @@
+[package]
+name = "scoring"
+description = "The feedback loop: shadow forecasts opened when you send, three baselines, settling with watermarks, correction rows, calibration, the display threshold, selection, tier badges and the ledger views."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[features]
+# The rules as first worded, one switch per flaw, for the property tests of [Shadow],
+# [Hindsight] and [Settle]. Never on in the app.
+first-wording = []
+
+[dependencies]
+kernel = { path = "../kernel" }
+stats = { path = "../stats" }
+# Working hours in a named zone or the machine's; the same build the sources crate uses.
+jiff = { version = "0.2", default-features = false, features = ["std", "tz-system", "tzdb-bundle-always"] }
+serde_json = "1.0.149"
+
+[dev-dependencies]
+# The tests turn the first-wording switches on; the app never does.
+scoring = { path = ".", features = ["first-wording"] }
+spec = { path = "../../spec" }
+store = { path = "../store" }
