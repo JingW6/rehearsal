@@ -24,7 +24,7 @@ npm run check      # typecheck, build, unit tests, e2e
 | `schema` | Writes `schema/*.schema.json` from the types in `src/view/` |
 | `test` | Vitest: schemas are fresh and every fixture validates; token contrast and colour names; shared parts |
 | `e2e` | Playwright over `dist/` on 127.0.0.1, any other request fails the test: screens, four states, features, settings links, keyboard, contrast, 720 px layout |
-| `shots` | Each screen beside the §09 mock-up, light and dark, into `shots/` (not committed) |
+| `shots` | Each screen beside the §09 mock-up, light and dark, into `shots/`. The committed copies are the review evidence for package 1.5; rerun after a visual change. |
 
 `e2e` and `shots` read `dist/`, so build first. Playwright is pinned to 1.64.1 to match the Chromium already in `~/Library/Caches/ms-playwright`.
 
