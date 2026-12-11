@@ -9,5 +9,5 @@ export default defineConfig({
   reporter: [["list"]],
   forbidOnly: true,
   use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 900 }, trace: "off" },
-  projects: [{ name: "chromium", testIgnore: /shots\.spec\.ts/ }, { name: "shots", testMatch: /shots\.spec\.ts/ }],
+  projects: [{ name: "chromium", testIgnore: [/shots\.spec\.ts/, /live\.spec\.ts/] }, { name: "shots", testMatch: /shots\.spec\.ts/ }],
 });

@@ -1,5 +1,5 @@
 import type { LedgerRow, LedgerView, Panel as PanelState, Reliability, Said } from "../view";
-import { pick, useView } from "../data/source";
+import { isLive, pick, useView } from "../data/source";
 import { Frame } from "../app/App";
 import { Btn, Buttons, Head } from "../app/common";
 import { Card, Panel } from "../parts/Panel";
@@ -79,7 +79,15 @@ export function Ledger({ which }: { which: string }) {
       <Head
         title="Ledger"
         summary={vs.status === "failed" ? `Could not load this screen. ${vs.error}` : "Every prediction the app makes is written down before the answer is known, then scored when the answer arrives."}
-        actions={<Btn action={{ label: "Export CSV" }} />}
+        actions={
+          isLive() ? (
+            <a className="btn" href="/export/ledger.csv" download="ledger.csv">
+              Export CSV
+            </a>
+          ) : (
+            <Btn action={{ label: "Export CSV" }} />
+          )
+        }
       />
       <div className="stack">
         <Panel id="ledger.tiles" title="Scores at a glance" bare className="tiles" panel={p((v) => v.panels.tiles)} isEmpty={(d) => d.tiles.length === 0} empty="No forecast has been written yet.">
@@ -117,6 +125,7 @@ export function Ledger({ which }: { which: string }) {
                     </td>
                     <td className="p" data-score="">
                       {scored ? r.superseded ? <s>{r.score}</s> : r.score : ""}
+                      {scored && r.baseline && <small>{r.baseline}</small>}
                     </td>
                     <td>{scored ? r.changed : ""}</td>
                   </tr>

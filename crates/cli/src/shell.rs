@@ -68,12 +68,16 @@ fn up(ctx: &Context, args: &[String]) -> ExitCode {
     loop {
         if let Some(file) = client::running_server(root) {
             println!("Rehearsal is running at {}", file.url);
+            screens_link(&file);
             return ExitCode::SUCCESS;
         }
         if folder::lock_is_free(root) {
             match launch(ctx) {
                 Launch::Ready(url) => {
                     println!("Rehearsal is running at {url}");
+                    if let Some(file) = folder::read_server_file(root) {
+                        screens_link(&file);
+                    }
                     return ExitCode::SUCCESS;
                 }
                 Launch::Held => {}
@@ -93,6 +97,12 @@ fn up(ctx: &Context, args: &[String]) -> ExitCode {
         }
         thread::sleep(Duration::from_millis(50));
     }
+}
+
+/// The link that opens the screens in a browser (package 2.4): it carries the token once,
+/// and the server swaps it for a cookie and sends the browser on to `/today`.
+fn screens_link(file: &server::ServerFile) {
+    println!("Open the screens: {}today?token={}", file.url, file.token);
 }
 
 enum Launch {

@@ -7,7 +7,8 @@
 # Every step and every test file runs, even after one fails, and the summary names
 # the failures. The script exits non-zero if any step failed. The model check needs
 # Java 11 or later and spec/tools/tla2tools.jar; spec/README.md has the one-line
-# download.
+# download. The screens' steps need Node and Playwright's Chromium
+# (`npx --prefix web playwright install chromium`).
 
 set -uo pipefail
 cd "$(dirname "$0")"
@@ -36,6 +37,9 @@ no_workflows() {
 }
 
 step "no workflow files" no_workflows
+# The binary embeds the built screens (package 2.4), so they are built first.
+step "screens: install" npm --prefix web ci
+step "screens: build" npm --prefix web run build
 step "build" cargo build --workspace --all-targets --locked
 step "unit tests" cargo test --workspace --lib --bins --locked --no-fail-fast
 step "property tests: the 31 first wordings and 15 corrected cases" \
@@ -43,6 +47,9 @@ step "property tests: the 31 first wordings and 15 corrected cases" \
 step "integration tests: fixture replays, property tests on real code, end-to-end" \
   cargo test --locked --no-fail-fast --workspace --exclude spec --test '*'
 step "doc tests" cargo test --workspace --doc --locked --no-fail-fast
+step "screens: unit tests and schemas" npm --prefix web test
+step "screens: end to end on example data" npm --prefix web run e2e
+step "screens: end to end on the app's own server" npm --prefix web run e2e:live
 step "model check: spec/check.py, 46 cases" python3 spec/check.py
 
 if ((${#failed[@]})); then

@@ -1,10 +1,35 @@
-// The one place the screens get their data. In this package every view model is a
-// fixture file under /fixtures, read from 127.0.0.1 like any other built file. Later
-// packages (2.4, 3.4, 4.5) point these functions at the server and change nothing else.
+// The one place the screens get their data. Built alone (package 1.5), every view model
+// is a fixture file under /fixtures. Served by the app's own server (package 2.4), the
+// page carries <meta name="rehearsal-data" content="live">: each view model is read from
+// /view/<name>, and is read again when the server's event stream says something changed.
+// A screen whose view the server does not serve yet shows its failed state.
 import { useEffect, useState } from "react";
 import type { Panel } from "../view";
 
 export type ViewState<V> = { status: "loading" } | { status: "failed"; error: string } | { status: "ready"; view: V };
+
+/** Whether the page was served by the app's server, which fills the views from the store. */
+export function isLive(): boolean {
+  return typeof document !== "undefined" && document.querySelector('meta[name="rehearsal-data"]')?.getAttribute("content") === "live";
+}
+
+/** The events after which a view may read differently: records in, scope, settings, jobs. */
+const CHANGES = ["sync", "add", "ingest", "scope", "drop", "job", "settings"];
+
+const changed = new Set<() => void>();
+let stream: EventSource | null = null;
+
+/** Call `f` whenever the server says something changed. Returns how to stop. */
+export function onChange(f: () => void): () => void {
+  if (!stream && typeof EventSource !== "undefined") {
+    stream = new EventSource("/events");
+    for (const kind of CHANGES) stream.addEventListener(kind, () => changed.forEach((g) => g()));
+  }
+  changed.add(f);
+  return () => {
+    changed.delete(f);
+  };
+}
 
 /** Which fixture to show: ?fixture=empty, loading, failed, or another named variant. */
 export function variant(search = window.location.search): string {
@@ -12,32 +37,50 @@ export function variant(search = window.location.search): string {
   return v && /^[\w-]+$/.test(v) ? v : "filled";
 }
 
-export function viewUrl(view: string, key: string | undefined, which: string): string {
+export function viewUrl(view: string, key: string | undefined, which: string, live = isLive()): string {
+  if (live) return key ? `/view/${view}/${encodeURIComponent(key)}` : `/view/${view}`;
   return key ? `/fixtures/${view}/${key}.${which}.json` : `/fixtures/${view}/${which}.json`;
 }
 
 /** The link to one line of settings.toml. */
-export function settingsHref(line: number): string {
-  return `/fixtures/settings.toml#L${line}`;
+export function settingsHref(line: number, live = isLive()): string {
+  return live ? `/settings.toml#L${line}` : `/fixtures/settings.toml#L${line}`;
 }
 
 export async function loadView<V>(view: string, key?: string, which = variant()): Promise<V> {
   const res = await fetch(viewUrl(view, key, which), { headers: { accept: "application/json" } });
-  if (!res.ok) throw new Error(`The view model was not found: ${res.status} ${res.statusText || "error"}.`);
+  if (!res.ok) {
+    const said = await res.json().then(
+      (b: { error?: unknown }) => (typeof b?.error === "string" ? b.error : null),
+      () => null,
+    );
+    throw new Error(said ? `${said[0].toUpperCase()}${said.slice(1)}.` : `The view model was not found: ${res.status} ${res.statusText || "error"}.`);
+  }
   return (await res.json()) as V;
 }
 
 export function useView<V>(view: string, key?: string, which = variant()): ViewState<V> {
   const [state, setState] = useState<ViewState<V>>({ status: "loading" });
   useEffect(() => {
-    let live = true;
+    let current = true;
+    // Only the latest read lands: an earlier one that answers late is dropped.
+    let latest = 0;
+    const read = () => {
+      const n = ++latest;
+      const mine = () => current && n === latest;
+      loadView<V>(view, key, which).then(
+        (v) => mine() && setState({ status: "ready", view: v }),
+        (e: unknown) => mine() && setState({ status: "failed", error: e instanceof Error ? e.message : String(e) }),
+      );
+    };
     setState({ status: "loading" });
-    loadView<V>(view, key, which).then(
-      (v) => live && setState({ status: "ready", view: v }),
-      (e: unknown) => live && setState({ status: "failed", error: e instanceof Error ? e.message : String(e) }),
-    );
+    read();
+    // Read again when the server says something changed, keeping what is shown until
+    // the new view arrives.
+    const stop = isLive() ? onChange(read) : () => {};
     return () => {
-      live = false;
+      current = false;
+      stop();
     };
   }, [view, key, which]);
   return state;

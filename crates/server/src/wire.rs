@@ -1,0 +1,375 @@
+//! Scoring wired into the loop (package 2.4, sentence 2): the two forecast hooks of a
+//! sync (package 2.1) call package 2.2, and settling runs as a scheduled job.
+//!
+//! - The world a forecast is made over is read from the data folder at each sync: every
+//!   pack in `packs/`, loaded through the kernel's pack contract (design §03, "Your own
+//!   packs live in ~/Rehearsal/packs/"), and the entities the store holds of their kinds.
+//!   With no pack, nothing is modelled and nothing opens.
+//! - A message you send opens each question template that a reply settles (observer
+//!   `scoring/reply`), for each recipient of the template's kind (design §07, "Every
+//!   message you send to a modelled person opens a forecast of the reply"). Its window
+//!   is the template's horizon counted in working time: whole days as working days,
+//!   whole hours as working hours (§08 "Reply window"). Working hours are yours, from
+//!   `settings.toml`, in the machine's time zone.
+//! - A [`Model`] makes the forecast. The app's is [`Played`]: the kernel's engine plays
+//!   the packs' behaviours forward with the shipped forms.
+//! - [`jobs`]: the scheduled job `settle`, every 30 minutes, in the settle stage. A sync
+//!   settles too, after each record.
+
+use std::collections::BTreeMap;
+use std::marker::PhantomData;
+use std::path::Path;
+
+use ingest::Hooks;
+use ingest::job::Wire;
+use jiff::tz::TimeZone;
+use kernel::api::Source;
+use kernel::engine::World;
+use kernel::nouns::{Entity, EntityId, Event, EventType, KindId, SourceId, Span, Time, Value};
+use kernel::schema::{Manifest, Pack, Schema, load_pack};
+use schedule::{JobContext, JobModule, JobSpec, Stage, cadence};
+use scoring::calendar::{Calendars, Window, WorkingHours};
+use scoring::observe::{MESSAGE, REPLY};
+use scoring::{OpenRule, Scoring};
+use store::Db;
+
+use crate::folder::SETTINGS_FILE;
+use crate::settings::{self, Settings, Weekday};
+
+/// The folder of the data folder that holds your packs.
+pub const PACKS: &str = "packs";
+
+/// Runs the engine plays for one forecast (design §06: 40 runs a choice by default).
+pub const RUNS: u64 = 40;
+
+/// What makes a forecast: given the loop over the world, commit what `record` opens.
+pub trait Model: 'static {
+    fn open(scoring: &Scoring<'_>, db: &Db, record: &Event, now: Time) -> Result<(), String>;
+}
+
+/// The app's model: the kernel's engine plays the packs' behaviours forward with the
+/// stimulus injected, [`RUNS`] times, and the question is asked of each run.
+pub struct Played;
+
+impl Model for Played {
+    fn open(scoring: &Scoring<'_>, db: &Db, record: &Event, now: Time) -> Result<(), String> {
+        let forms = forms::all();
+        let observers = scoring.observers();
+        let engine = scoring::Engine {
+            world: scoring.world(),
+            forms: &forms,
+            observers: &*observers,
+            runs: RUNS,
+            threads: 1,
+        };
+        scoring
+            .open(db, record, now, &engine)
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+}
+
+/// What the app wires into a sync: no reader of its own yet (live connectors are
+/// package 6.1), and the scoring hooks with model `M`.
+pub struct Scored<M = Played>(PhantomData<M>);
+
+impl<M: Model> Wire for Scored<M> {
+    fn readers(_: &Db) -> Vec<(SourceId, Box<dyn Source>)> {
+        Vec::new()
+    }
+
+    fn hooks(db: &Db) -> Box<dyn Hooks + '_> {
+        hooks::<M>(db)
+    }
+}
+
+/// The scoring hooks over the world the data folder holds now, with model `M`.
+pub fn hooks<M: Model>(db: &Db) -> Box<dyn Hooks + '_> {
+    match Loop::read(db) {
+        Ok(found) => Box::new(ScoringHooks::<M> {
+            found,
+            model: PhantomData,
+        }),
+        Err(why) => Box::new(Broken(why)),
+    }
+}
+
+/// The world, the rules that open questions in it, and your working hours.
+pub struct Loop {
+    pub world: World,
+    pub rules: Vec<OpenRule>,
+    pub calendars: Calendars,
+}
+
+impl Loop {
+    /// Read the loop from a data folder: its packs, its entities and its settings.
+    pub fn read(db: &Db) -> Result<Loop, String> {
+        let world = world(db)?;
+        let rules = reply_rules(&world.schema);
+        let calendars = Calendars::only(yours(&read_settings(db.root())));
+        Ok(Loop {
+            world,
+            rules,
+            calendars,
+        })
+    }
+
+    pub fn scoring(&self) -> Scoring<'_> {
+        Scoring::new(&self.world, self.rules.clone(), self.calendars.clone())
+    }
+
+    /// Whether `record` could open a question: a rule names its type and fields.
+    fn could_open(&self, record: &Event) -> bool {
+        self.rules.iter().any(|r| {
+            r.on == record.kind && r.when.iter().all(|(k, v)| record.fields.get(k) == Some(v))
+        })
+    }
+}
+
+struct ScoringHooks<M> {
+    found: Loop,
+    model: PhantomData<M>,
+}
+
+impl<M: Model> Hooks for ScoringHooks<M> {
+    fn open(&self, db: &Db, record: &Event, now: Time) -> Result<(), String> {
+        // Reading the whole log for a record no rule names would cost every import
+        // dearly, and open nothing.
+        if !self.found.could_open(record) {
+            return Ok(());
+        }
+        M::open(&self.found.scoring(), db, record, now)
+    }
+
+    fn settle(&self, db: &Db, now: Time) -> Result<(), String> {
+        if !has_forecasts(db)? {
+            return Ok(());
+        }
+        self.found
+            .scoring()
+            .settle(db, now)
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+}
+
+/// The hooks when the world does not load: each says why, so a sync stops with the
+/// reason instead of storing records no forecast was opened for.
+struct Broken(String);
+
+impl Hooks for Broken {
+    fn open(&self, _: &Db, _: &Event, _: Time) -> Result<(), String> {
+        Err(self.0.clone())
+    }
+
+    fn settle(&self, _: &Db, _: Time) -> Result<(), String> {
+        Err(self.0.clone())
+    }
+}
+
+fn has_forecasts(db: &Db) -> Result<bool, String> {
+    db.read_sql(|c| c.query_row("SELECT EXISTS (SELECT 1 FROM forecasts)", [], |r| r.get(0)))
+        .map_err(|e| e.0)
+}
+
+// ---------------------------------------------------------------------------
+// The world
+
+/// Every pack in `packs/`, each loaded after the packs it uses. A pack that does not
+/// load, or uses one that is not there, is an error naming it.
+pub fn packs(root: &Path) -> Result<Vec<Pack>, String> {
+    let dir = root.join(PACKS);
+    let mut waiting: Vec<(String, std::path::PathBuf, Vec<String>)> = Vec::new();
+    let Ok(entries) = std::fs::read_dir(&dir) else {
+        return Ok(Vec::new());
+    };
+    let mut folders: Vec<_> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.join("pack.yaml").is_file())
+        .collect();
+    folders.sort();
+    for folder in folders {
+        let name = folder
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let uses = manifest_uses(&folder).map_err(|e| format!("pack {name}: {e}"))?;
+        waiting.push((name, folder, uses));
+    }
+    let mut loaded: Vec<Pack> = Vec::new();
+    while !waiting.is_empty() {
+        let ready = waiting.iter().position(|(_, _, uses)| {
+            uses.iter()
+                .all(|u| loaded.iter().any(|p| p.manifest.pack == *u))
+        });
+        let Some(i) = ready else {
+            let names: Vec<String> = waiting
+                .iter()
+                .map(|(n, _, uses)| format!("{n} (uses {})", uses.join(", ")))
+                .collect();
+            return Err(format!(
+                "these packs use a pack that is not in {PACKS}/: {}",
+                names.join("; ")
+            ));
+        };
+        let (name, folder, uses) = waiting.remove(i);
+        let used: Vec<&Pack> = loaded
+            .iter()
+            .filter(|p| uses.contains(&p.manifest.pack))
+            .collect();
+        let pack = load_pack(&folder, &used).map_err(|e| format!("pack {name}: {e}"))?;
+        loaded.push(pack);
+    }
+    Ok(loaded)
+}
+
+fn manifest_uses(folder: &Path) -> Result<Vec<String>, String> {
+    let text = std::fs::read_to_string(folder.join("pack.yaml")).map_err(|e| e.to_string())?;
+    let manifest: Manifest =
+        serde_saphyr::from_str(&text).map_err(|e| format!("pack.yaml: {e}"))?;
+    Ok(manifest.uses)
+}
+
+/// The schema of every pack, merged. A name two packs define is an error.
+pub fn schema(packs: &[Pack]) -> Result<Schema, String> {
+    let mut schema = Schema::default();
+    for pack in packs {
+        let problems = schema.merge(&pack.schema);
+        if !problems.is_empty() {
+            return Err(format!(
+                "pack {}: {}",
+                pack.manifest.pack,
+                problems.join("; ")
+            ));
+        }
+    }
+    Ok(schema)
+}
+
+/// The world the data folder holds: its packs' schema, and the stored entities of the
+/// kinds that schema has.
+pub fn world(db: &Db) -> Result<World, String> {
+    let schema = schema(&packs(db.root())?)?;
+    let entities = entities(db, &schema)?;
+    Ok(World {
+        schema,
+        entities,
+        relations: Vec::new(),
+    })
+}
+
+fn entities(db: &Db, schema: &Schema) -> Result<BTreeMap<EntityId, Entity>, String> {
+    let rows: Vec<(String, String, String, String)> = db
+        .read_sql(|c| {
+            let mut q = c.prepare(
+                "SELECT id, kind, keys, stated FROM entities
+                 WHERE erased = 0 AND id IS NOT NULL ORDER BY id",
+            )?;
+            let rows = q.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?;
+            rows.collect()
+        })
+        .map_err(|e| e.0)?;
+    let mut out = BTreeMap::new();
+    for (id, kind, keys, stated) in rows {
+        let kind = KindId::new(kind);
+        if !schema.kinds.contains_key(&kind) {
+            continue;
+        }
+        let entity = Entity {
+            id: EntityId::new(&id),
+            kind,
+            keys: serde_json::from_str(&keys).map_err(|e| format!("entity {id}: {e}"))?,
+            stated: serde_json::from_str(&stated).map_err(|e| format!("entity {id}: {e}"))?,
+        };
+        out.insert(entity.id.clone(), entity);
+    }
+    Ok(out)
+}
+
+/// A message you send opens each template a reply settles.
+pub fn reply_rules(schema: &Schema) -> Vec<OpenRule> {
+    schema
+        .questions
+        .values()
+        .filter(|t| t.settle.is_none() && t.observer.as_deref() == Some(REPLY))
+        .map(|t| OpenRule {
+            on: EventType::new(MESSAGE),
+            when: BTreeMap::from([("is_from_self".to_owned(), Value::Bool(true))]),
+            via: Vec::new(),
+            opens: t.question.clone(),
+            window: window(t.horizon),
+        })
+        .collect()
+}
+
+/// A template's horizon in working time: whole days as working days, whole hours as
+/// working hours, anything else on the clock.
+pub fn window(horizon: Span) -> Window {
+    const HOUR: i64 = 3_600;
+    const DAY: i64 = 86_400;
+    let s = horizon.0;
+    if s > 0 && s % DAY == 0 {
+        Window::WorkingDays(u32::try_from(s / DAY).unwrap_or(u32::MAX))
+    } else if s > 0 && s % HOUR == 0 {
+        Window::WorkingHours(u32::try_from(s / HOUR).unwrap_or(u32::MAX))
+    } else {
+        Window::Horizon
+    }
+}
+
+/// The settings in the data folder; the defaults when the file is missing or does not
+/// read, as the server itself does.
+pub fn read_settings(root: &Path) -> Settings {
+    std::fs::read_to_string(root.join(SETTINGS_FILE))
+        .ok()
+        .and_then(|text| settings::parse(&text).ok())
+        .unwrap_or_default()
+}
+
+/// Your working hours from the settings, in the machine's time zone.
+pub fn yours(settings: &Settings) -> WorkingHours {
+    let mut hours = WorkingHours::office(TimeZone::system());
+    hours.days = [false; 7];
+    for day in &settings.working_hours.days {
+        let i = match day {
+            Weekday::Mon => 0,
+            Weekday::Tue => 1,
+            Weekday::Wed => 2,
+            Weekday::Thu => 3,
+            Weekday::Fri => 4,
+            Weekday::Sat => 5,
+            Weekday::Sun => 6,
+        };
+        hours.days[i] = true;
+    }
+    hours.start = minutes(&settings.working_hours.start.to_string());
+    hours.end = minutes(&settings.working_hours.end.to_string());
+    hours
+}
+
+fn minutes(hm: &str) -> u32 {
+    let (h, m) = hm.split_once(':').unwrap_or(("0", "0"));
+    h.parse::<u32>().unwrap_or(0) * 60 + m.parse::<u32>().unwrap_or(0)
+}
+
+// ---------------------------------------------------------------------------
+// The scheduled job
+
+fn settle_job<W: Wire>(cx: &JobContext<'_>) -> Result<(), String> {
+    W::hooks(cx.db).settle(cx.db, cx.now)
+}
+
+/// The scheduled job `settle`: every 30 minutes while the server runs, in the settle
+/// stage, so silence settles and a forecast past its grace is voided with no new record.
+pub fn jobs<W: Wire>() -> JobModule {
+    JobModule {
+        name: "scoring",
+        jobs: vec![JobSpec {
+            name: "settle",
+            every: cadence::EVERY_30_MINUTES,
+            stage: Stage::Settle,
+            run: settle_job::<W>,
+        }],
+    }
+}
