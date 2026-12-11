@@ -1,0 +1,11 @@
+# An invented world: one bin and the supplier that fills it.
+entities:
+  - {id: bin-1, kind: _forms/bin, keys: {tag: B1}, stated: {capacity: 60, use_per_day: 8}}
+  - {id: supplier-1, kind: _forms/supplier, keys: {code: S1}, stated: {load: 3, ack_rate: 0.7}}
+relations:
+  - {type: _forms/stocked_by, from: bin-1, to: supplier-1, since: 2026-01-01T00:00:00Z}
+# The observed log. `recorded_at` is when the app learned of each event.
+events:
+  - {id: ev-01, type: _forms/order, at: 2026-02-23T09:00:00Z, recorded_at: 2026-02-23T09:00:00Z, entities: [supplier-1]}
+  - {id: ev-02, type: _forms/shipped, at: 2026-02-23T15:00:00Z, recorded_at: 2026-02-23T15:10:00Z, entities: [supplier-1]}
+  - {id: ev-03, type: _forms/count, at: 2026-03-02T08:00:00Z, recorded_at: 2026-03-02T08:05:00Z, entities: [bin-1], fields: {units: 30}}

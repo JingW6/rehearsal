@@ -1,0 +1,11 @@
+# The pack's seeded run: one order, twelve times over, one seed each. It must
+# reproduce `expected` byte for byte.
+frame:
+  as_of: 2026-03-02T09:00:00Z
+  recorded_at: 2026-03-02T09:00:00Z
+  horizon: 2026-03-16T09:00:00Z
+  seed: 20261210
+question: _forms/shipped_by-v1
+choice: {template: _forms/order, subject: supplier-1}
+runs: 12
+expected: expected-run.json

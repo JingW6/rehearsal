@@ -1,0 +1,12 @@
+behaviour: _forms/supplier_confirm-v1
+kind: _forms/supplier
+about: the more orders the supplier has open, the less often it confirms a date
+governs: {event: _forms/confirmed}
+form: regression
+form_version: "1"
+grounding: fitted
+backtest: fixtures only
+on: [_forms/order]
+reads: [load]
+emits: [_forms/confirmed]
+params: {intercept: 0.5, coef.load: -0.4, after: 1, unit: hours}

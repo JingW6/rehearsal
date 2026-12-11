@@ -1,0 +1,22 @@
+# The forms crate's own test world. Invented: a bin of parts and the supplier that
+# fills it. Every shipped form runs in it once.
+pack: _forms
+version: 0.1.0
+kernel: ">=0.1 <0.2"
+purpose: run every shipped form through the kernel's own seeded replay
+not_modelled: [prices, a second supplier, parts taken out unevenly]
+uses: []
+adds:
+  kinds: [_forms/bin, _forms/supplier]
+  behaviours:
+    - _forms/bin_count-v1
+    - _forms/bin_empty-v1
+    - _forms/supplier_ack-v1
+    - _forms/supplier_confirm-v1
+    - _forms/supplier_ship-v1
+    - _forms/supplier_deliver-v1
+    - _forms/supplier_invoice-v1
+  questions: [_forms/shipped_by-v1]
+  choices: [_forms/order, _forms/wait]
+permissions: {network: none, model: none}
+code: none

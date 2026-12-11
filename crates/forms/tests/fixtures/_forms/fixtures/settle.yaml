@@ -1,0 +1,7 @@
+# The earlier order shipped six hours after it was sent.
+- question: _forms/shipped_by-v1
+  subject: supplier-1
+  opened: 2026-02-23T09:00:00Z
+  now: 2026-02-26T09:00:00Z
+  read_to: 2026-02-26T09:00:00Z
+  expect: {value: "yes"}

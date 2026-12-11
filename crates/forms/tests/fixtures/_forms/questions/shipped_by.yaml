@@ -1,0 +1,7 @@
+question: _forms/shipped_by-v1
+about: _forms/supplier
+text: does the supplier ship within two days of an order?
+answer: {outcomes: ["yes", "no"]}
+horizon: 2d
+settle: {event_by: {event: _forms/shipped}}
+controlled_by: others
