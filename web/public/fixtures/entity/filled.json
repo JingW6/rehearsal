@@ -1,0 +1,269 @@
+{
+  "screen": "entity",
+  "name": "Maya Okafor",
+  "initials": "MO",
+  "kind": "person",
+  "summary": "Engineering manager · your manager since Oct 2024 · Slack DM, email, calendar · 1,840 messages over 26 months",
+  "modelled": [
+    {
+      "part": "reply timing",
+      "grounding": "fitted"
+    },
+    {
+      "part": "words",
+      "grounding": "voice"
+    }
+  ],
+  "settings": [
+    {
+      "key": "working_hours.days",
+      "line": 13,
+      "value": "[\"mon\", \"tue\", \"wed\", \"thu\", \"fri\"]"
+    },
+    {
+      "key": "working_hours.start",
+      "line": 14,
+      "value": "\"09:00\""
+    },
+    {
+      "key": "working_hours.end",
+      "line": 15,
+      "value": "\"18:00\""
+    }
+  ],
+  "panels": {
+    "beliefs": {
+      "status": "ready",
+      "data": {
+        "note": "card v14 · every row links to its evidence",
+        "rows": [
+          {
+            "when": "a date is at risk",
+            "then": "wants to hear the same day, in writing, with a proposed fix",
+            "confidence": 0.82,
+            "evidence": "14 for, 1 against",
+            "lastSeen": "28 Nov",
+            "state": {
+              "text": "Active",
+              "tone": "good"
+            }
+          },
+          {
+            "when": "shown a plan that changes scope",
+            "then": "asks whether the PM has seen it before approving",
+            "confidence": 0.74,
+            "evidence": "6 of 9 slips",
+            "lastSeen": "14 Nov",
+            "state": {
+              "text": "Active",
+              "tone": "good"
+            }
+          },
+          {
+            "when": "it is Friday",
+            "then": "replies about three times slower",
+            "confidence": 0.7,
+            "evidence": "11 observations",
+            "lastSeen": "5 Dec",
+            "state": {
+              "text": "Active",
+              "tone": "good"
+            }
+          },
+          {
+            "when": "Q4 dates come up",
+            "then": "checks with Tomás before she answers",
+            "confidence": 0.55,
+            "evidence": "4 messages",
+            "lastSeen": "20 Nov",
+            "state": {
+              "text": "Expires 31 Dec",
+              "tone": "neutral"
+            }
+          },
+          {
+            "when": "surprised in a group meeting",
+            "then": "raises it with you in private afterwards",
+            "confidence": 0.5,
+            "evidence": "2 episodes",
+            "lastSeen": "9 Oct",
+            "state": {
+              "text": "Candidate, needs 3",
+              "tone": "warn"
+            }
+          },
+          {
+            "when": "asked to cut scope without numbers",
+            "then": "approves anyway",
+            "confidence": 0.44,
+            "evidence": "3 for, 4 against",
+            "lastSeen": "3 Dec",
+            "state": {
+              "text": "Lowered from 0.60",
+              "tone": "serious"
+            }
+          }
+        ],
+        "quote": {
+          "text": "Flag it the day you know, even if the plan isn't ready.",
+          "source": "Slack DM, 12 Mar 2026 · supports row 1"
+        },
+        "footnote": "Rows are written as situation and behaviour, not as traits. There are no type labels, no trait scores and no reading of sincerity. They are a reading of your messages with Maya, describe your experience of her, and can be wrong. Edit or delete any row; your edit is kept as a user-stated belief.",
+        "untested": {
+          "count": 3,
+          "text": "Three forecasts about Maya stopped you from asking, so there is no result to score. They are counted here."
+        }
+      }
+    },
+    "goals": {
+      "status": "ready",
+      "data": {
+        "items": [
+          {
+            "title": "Hold the customer-facing date for Atlas",
+            "quote": "The 19th is the one date I can't move.",
+            "source": "Slack DM, 21 Nov 2026"
+          },
+          {
+            "title": "Grow the team by two in the first quarter",
+            "quote": "I'm asking for two heads in the Q1 plan.",
+            "source": "Staff meeting notes, 6 Nov 2026"
+          }
+        ]
+      }
+    },
+    "changes": {
+      "status": "ready",
+      "data": {
+        "items": [
+          {
+            "title": "5 Dec · Friday reply time 1.2 h to 3.5 h",
+            "detail": [
+              "11 observed replies. Timing model refit."
+            ]
+          },
+          {
+            "title": "3 Dec · “Approves scope cuts without numbers” 0.60 to 0.44",
+            "detail": [
+              "Two forecasts missed, one bounded step each. Both times she asked for a burn-down first. A situational reading (quarter-end) was tested and did not explain it."
+            ]
+          },
+          {
+            "title": "28 Nov · “Wants to hear the same day” confirmed",
+            "detail": [
+              "Forecast hit. Confidence +0.02."
+            ]
+          }
+        ]
+      }
+    },
+    "communicates": {
+      "status": "ready",
+      "data": {
+        "figures": [
+          {
+            "label": "Median reply, Slack DM",
+            "value": "47 min"
+          },
+          {
+            "label": "Median reply, email",
+            "value": "5 h 10 m"
+          },
+          {
+            "label": "Replies to you within a day",
+            "value": "91%"
+          },
+          {
+            "label": "Typical length",
+            "value": "31 words"
+          }
+        ],
+        "hours": [
+          4,
+          4,
+          4,
+          4,
+          4,
+          6,
+          14,
+          38,
+          72,
+          96,
+          88,
+          64,
+          40,
+          70,
+          84,
+          78,
+          62,
+          44,
+          22,
+          14,
+          20,
+          16,
+          8,
+          4
+        ]
+      }
+    },
+    "between": {
+      "status": "ready",
+      "data": {
+        "figures": [
+          {
+            "label": "Tie strength",
+            "value": "0.78"
+          },
+          {
+            "label": "You asked / she granted",
+            "value": "23 / 17"
+          },
+          {
+            "label": "She asked / you met",
+            "value": "41 / 38"
+          },
+          {
+            "label": "Dates she gave / kept",
+            "value": "9 / 6"
+          },
+          {
+            "label": "She relies on you for",
+            "value": "Atlas, on-call cover"
+          },
+          {
+            "label": "You rely on her for",
+            "value": "headcount, review case"
+          }
+        ]
+      }
+    },
+    "fidelity": {
+      "status": "ready",
+      "data": {
+        "note": "backtest, last 20% of history",
+        "figures": [
+          {
+            "label": "Stance predicted, 64 replies",
+            "value": "64%"
+          },
+          {
+            "label": "Baseline, her commonest stance",
+            "value": "53%"
+          },
+          {
+            "label": "Reply or no reply, AUC",
+            "value": "0.74 vs 0.69"
+          },
+          {
+            "label": "Reply-time error, median",
+            "value": "38 min"
+          },
+          {
+            "label": "Calibration error",
+            "value": "0.05"
+          }
+        ]
+      }
+    }
+  }
+}

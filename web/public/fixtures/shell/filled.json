@@ -1,0 +1,54 @@
+{
+  "view": "shell",
+  "nav": [
+    {
+      "screen": "today",
+      "label": "Today",
+      "href": "/today",
+      "count": 3
+    },
+    {
+      "screen": "compare",
+      "label": "Compare",
+      "href": "/s/atlas-slip"
+    },
+    {
+      "screen": "runs",
+      "label": "Runs",
+      "href": "/s/atlas-slip/runs/0417"
+    },
+    {
+      "screen": "rehearse",
+      "label": "Rehearse",
+      "href": "/chat/maya"
+    },
+    {
+      "screen": "world",
+      "label": "World",
+      "href": "/world",
+      "count": 10
+    },
+    {
+      "screen": "entity",
+      "label": "Entity card",
+      "href": "/world/person/maya"
+    },
+    {
+      "screen": "ledger",
+      "label": "Ledger",
+      "href": "/ledger",
+      "count": 23
+    },
+    {
+      "screen": "sources",
+      "label": "Sources",
+      "href": "/sources",
+      "count": 6
+    }
+  ],
+  "foot": [
+    "Local only",
+    "Model: on this machine",
+    "Cannot send, post or pay"
+  ]
+}

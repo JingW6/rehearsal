@@ -1,0 +1,11 @@
+behaviour: _forms/supplier_ship-v1
+kind: _forms/supplier
+about: the supplier ships most orders inside two days, after a heavy-tailed delay
+governs: {event: _forms/shipped}
+form: timing
+form_version: "1"
+grounding: fitted
+backtest: fixtures only
+on: [_forms/order]
+emits: [_forms/shipped]
+params: {reply: 0.8, q0: 2, q10: 4, q25: 6, q50: 10, q75: 16, q90: 24, q100: 40, unit: hours}

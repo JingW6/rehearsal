@@ -1,0 +1,31 @@
+{
+  "screen": "world",
+  "summary": "11 entities of 6 kinds, joined by 9 relations. Five kinds come from three packs and one is your own. 4 things found in your records are waiting for a yes or a no, with 1 possible merge and 1 thing that fits no kind. One of them, Northwind, is in intake now and drawn dashed.",
+  "settings": [
+    {
+      "key": "endpoints.default",
+      "line": 22,
+      "value": "\"local\""
+    }
+  ],
+  "panels": {
+    "graph": {
+      "status": "loading"
+    },
+    "kinds": {
+      "status": "loading"
+    },
+    "found": {
+      "status": "loading"
+    },
+    "packs": {
+      "status": "loading"
+    },
+    "intake": {
+      "status": "loading"
+    },
+    "methods": {
+      "status": "loading"
+    }
+  }
+}

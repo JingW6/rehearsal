@@ -1,0 +1,37 @@
+{
+  "screen": "world",
+  "summary": "11 entities of 6 kinds, joined by 9 relations. Five kinds come from three packs and one is your own. 4 things found in your records are waiting for a yes or a no, with 1 possible merge and 1 thing that fits no kind. One of them, Northwind, is in intake now and drawn dashed.",
+  "settings": [
+    {
+      "key": "endpoints.default",
+      "line": 22,
+      "value": "\"local\""
+    }
+  ],
+  "panels": {
+    "graph": {
+      "status": "failed",
+      "error": "The store could not be opened: another process holds its lock."
+    },
+    "kinds": {
+      "status": "failed",
+      "error": "The server did not answer for this panel. It will be read again at the next sync."
+    },
+    "found": {
+      "status": "failed",
+      "error": "The server did not answer for this panel. It will be read again at the next sync."
+    },
+    "packs": {
+      "status": "failed",
+      "error": "The server did not answer for this panel. It will be read again at the next sync."
+    },
+    "intake": {
+      "status": "failed",
+      "error": "The intake interview stopped: the model endpoint did not answer. Your answers so far are kept."
+    },
+    "methods": {
+      "status": "failed",
+      "error": "The server did not answer for this panel. It will be read again at the next sync."
+    }
+  }
+}

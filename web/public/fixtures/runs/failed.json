@@ -1,0 +1,27 @@
+{
+  "screen": "runs",
+  "title": "Runs · choice B",
+  "summary": "Ask Daniel for two engineers first, then tell Maya. 200 runs, seed range 0400 to 0599.",
+  "settings": [
+    {
+      "key": "endpoints.default",
+      "line": 22,
+      "value": "\"local\""
+    },
+    {
+      "key": "budget.per_job_usd",
+      "line": 19,
+      "value": "0.80"
+    }
+  ],
+  "panels": {
+    "tree": {
+      "status": "failed",
+      "error": "The server did not answer for this panel. It will be read again at the next sync."
+    },
+    "run": {
+      "status": "failed",
+      "error": "Run 0417 could not be replayed: its persona cards v14 are missing from the store."
+    }
+  }
+}

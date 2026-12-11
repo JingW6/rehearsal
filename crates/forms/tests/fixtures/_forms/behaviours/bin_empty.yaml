@@ -1,0 +1,11 @@
+behaviour: _forms/bin_empty-v1
+kind: _forms/bin
+about: from each count, the bin runs out when daily use has taken every part
+governs: {event: _forms/empty}
+form: stock_flow
+form_version: "1"
+grounding: rule
+on: [_forms/count]
+reads: [use_per_day]
+emits: [_forms/empty]
+params: {stock: trigger.units, outflow: use_per_day, unit: days}

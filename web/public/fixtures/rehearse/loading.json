@@ -1,0 +1,35 @@
+{
+  "screen": "rehearse",
+  "title": "Rehearse · choice A with Maya",
+  "summary": "You type, the model answers as Maya. Nothing leaves this machine and nothing is sent to her.",
+  "modes": [
+    "Talk to Maya",
+    "Ask about Maya"
+  ],
+  "settings": [
+    {
+      "key": "endpoints.work",
+      "line": 23,
+      "value": "\"local\""
+    },
+    {
+      "key": "budget.per_job_usd",
+      "line": 19,
+      "value": "0.80"
+    }
+  ],
+  "panels": {
+    "chat": {
+      "status": "loading"
+    },
+    "replies": {
+      "status": "loading"
+    },
+    "notes": {
+      "status": "loading"
+    },
+    "variations": {
+      "status": "loading"
+    }
+  }
+}

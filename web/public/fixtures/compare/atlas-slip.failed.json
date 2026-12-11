@@ -1,0 +1,44 @@
+{
+  "screen": "compare",
+  "decision": "outcomes",
+  "title": "Atlas migration will miss 19 Dec by about two weeks",
+  "settings": [
+    {
+      "key": "budget.daily_usd",
+      "line": 18,
+      "value": "2.00"
+    },
+    {
+      "key": "budget.per_job_usd",
+      "line": 19,
+      "value": "0.80"
+    },
+    {
+      "key": "endpoints.default",
+      "line": 22,
+      "value": "\"local\""
+    }
+  ],
+  "panels": {
+    "outcomes": {
+      "status": "failed",
+      "error": "The simulation job stopped: the model endpoint did not answer twice. Nothing was scored."
+    },
+    "split": {
+      "status": "failed",
+      "error": "The server did not answer for this panel. It will be read again at the next sync."
+    },
+    "trust": {
+      "status": "failed",
+      "error": "The server did not answer for this panel. It will be read again at the next sync."
+    },
+    "ranking": {
+      "status": "failed",
+      "error": "The server did not answer for this panel. It will be read again at the next sync."
+    },
+    "take": {
+      "status": "failed",
+      "error": "The server did not answer for this panel. It will be read again at the next sync."
+    }
+  }
+}

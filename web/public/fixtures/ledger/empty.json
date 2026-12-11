@@ -1,0 +1,53 @@
+{
+  "screen": "ledger",
+  "settings": [
+    {
+      "key": "working_hours.days",
+      "line": 13,
+      "value": "[\"mon\", \"tue\", \"wed\", \"thu\", \"fri\"]"
+    },
+    {
+      "key": "working_hours.start",
+      "line": 14,
+      "value": "\"09:00\""
+    },
+    {
+      "key": "working_hours.end",
+      "line": 15,
+      "value": "\"18:00\""
+    }
+  ],
+  "panels": {
+    "tiles": {
+      "status": "ready",
+      "data": {
+        "tiles": []
+      }
+    },
+    "forecasts": {
+      "status": "ready",
+      "data": {
+        "rows": []
+      }
+    },
+    "reliability": {
+      "status": "ready",
+      "data": {
+        "note": "no scored forecasts",
+        "bins": [],
+        "caption": "Points appear once forecasts are scored."
+      }
+    },
+    "detection": {
+      "status": "ready",
+      "data": {}
+    },
+    "judge": {
+      "status": "ready",
+      "data": {
+        "answers": [],
+        "figures": []
+      }
+    }
+  }
+}

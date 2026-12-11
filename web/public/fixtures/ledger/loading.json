@@ -1,0 +1,37 @@
+{
+  "screen": "ledger",
+  "settings": [
+    {
+      "key": "working_hours.days",
+      "line": 13,
+      "value": "[\"mon\", \"tue\", \"wed\", \"thu\", \"fri\"]"
+    },
+    {
+      "key": "working_hours.start",
+      "line": 14,
+      "value": "\"09:00\""
+    },
+    {
+      "key": "working_hours.end",
+      "line": 15,
+      "value": "\"18:00\""
+    }
+  ],
+  "panels": {
+    "tiles": {
+      "status": "loading"
+    },
+    "forecasts": {
+      "status": "loading"
+    },
+    "reliability": {
+      "status": "loading"
+    },
+    "detection": {
+      "status": "loading"
+    },
+    "judge": {
+      "status": "loading"
+    }
+  }
+}

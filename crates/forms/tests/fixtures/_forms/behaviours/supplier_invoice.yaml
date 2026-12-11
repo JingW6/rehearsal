@@ -1,0 +1,11 @@
+behaviour: _forms/supplier_invoice-v1
+kind: _forms/supplier
+about: the invoice falls due three working days after delivery
+governs: {event: _forms/invoice}
+form: schedule
+form_version: "1"
+grounding: rule
+on: [_forms/delivered]
+emits: [_forms/invoice]
+settable: [after]
+params: {after: 3, unit: days, working: true}

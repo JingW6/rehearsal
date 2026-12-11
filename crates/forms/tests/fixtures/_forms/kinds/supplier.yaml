@@ -1,0 +1,34 @@
+kind: _forms/supplier
+version: 1
+about: a supplier that ships parts when ordered, such as supplier S1
+keys: [code]
+attributes:
+  load:
+    type: number
+    unit: orders
+    about: orders the supplier has open, stated
+  ack_rate:
+    type: number
+    unit: share
+    about: the share of orders the supplier acknowledges, stated
+events:
+  _forms/order:
+    version: 1
+    about: an order sent to the supplier
+  _forms/ack:
+    version: 1
+    about: the supplier acknowledges an order
+  _forms/confirmed:
+    version: 1
+    about: the supplier confirms a delivery date
+  _forms/shipped:
+    version: 1
+    about: the supplier ships the order
+  _forms/delivered:
+    version: 1
+    about: the parts arrive
+    fields:
+      units: {type: number, unit: parts}
+  _forms/invoice:
+    version: 1
+    about: the supplier's invoice falls due
