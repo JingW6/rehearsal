@@ -1,0 +1,18 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Invented//Rehearsal fixture//EN
+BEGIN:VEVENT
+UID:fine@example.org
+DTSTAMP:20261201T090000Z
+DTSTART:20261210T093000Z
+SUMMARY:A fine event
+END:VEVENT
+BEGIN:VEVENT
+UID:no-start@example.org
+DTSTAMP:20261201T090000Z
+SUMMARY:An event with no start
+END:VEVENT
+BEGIN:VEVENT
+UID:never-closed@example.org
+DTSTART:20261211T093000Z
+SUMMARY:The file ends inside this event

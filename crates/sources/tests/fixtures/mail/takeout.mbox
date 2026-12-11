@@ -1,0 +1,32 @@
+From 1851234567890123456@xxx Tue Dec 08 10:43:12 +0000 2026
+X-GM-THRID: 1851234567890123456
+X-Gmail-Labels: Inbox,Important,Opened
+Delivered-To: sam@example.com
+Message-ID: <m1.ada@example.org>
+Date: Tue, 8 Dec 2026 11:43:12 +0100
+From: "Ada Quill" <ADA@example.org>
+To: sam@example.com
+Cc: Ben Marsh <ben@example.net>
+Subject: Pump schedule
+MIME-Version: 1.0
+Content-Type: text/plain; charset="UTF-8"
+Content-Transfer-Encoding: base64
+
+SGkgU2FtLA0KDQpDYW4gd2UgbW92ZSB0aGUgcHVtcCBjaGVjayB0byBUaHVyc2RheT8gVGhlIHRh
+bmsgaXMgYXQgMzAgbGl0cmVzIOKAlCB3ZSBoYXZlIHRpbWUuDQpGcm9tIHdoYXQgSSBzYXcgaXQg
+ZmlsbHMgaW4gYWJvdXQgdGhyZWUgaG91cnMuDQoNCkFkYQ0K
+
+From 1851234567890123999@xxx Tue Dec 08 11:02:40 +0000 2026
+X-GM-THRID: 1851234567890123456
+X-Gmail-Labels: Sent
+Message-ID: <m2.sam@example.com>
+In-Reply-To: <m1.ada@example.org>
+References: <m1.ada@example.org>
+Date: Tue, 08 Dec 2026 12:02:40 +0100
+From: Sam Ferro <sam.ferro.home@example.com>
+To: Ada Quill <ada@example.org>
+Subject: Re: Pump schedule
+Content-Type: text/plain; charset=utf-8
+
+Thursday works. I will bring the log.
+

@@ -1,0 +1,12 @@
+# An invented bank's CSV layout, for the tests of the generic importer. A real
+# layout ships in a pack's sources/ folder; the money pack adds its own.
+source: tests/invented_bank_csv
+about: an invented bank's statement download, two title lines above the header
+record: transaction
+skip_lines: 2
+at: {column: Date, format: "%d/%m/%Y"}
+fields:
+  amount: {credit: Paid in, debit: Paid out}
+  counterparty: {column: Description}
+  memo: {column: Reference}
+  currency: {value: USD}

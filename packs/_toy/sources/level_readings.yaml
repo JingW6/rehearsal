@@ -1,0 +1,11 @@
+# The toy logger's CSV of tank readings, one row a reading. A pack adds a file layout
+# as data: the generic importer of sources/files reads it, with no code.
+source: _toy/level_readings
+about: tank level readings, one row a reading, as the toy logger writes them
+event: _toy/level
+at: {column: read at, format: "%Y-%m-%d %H:%M", zone: UTC}
+entities:
+  - {column: tank}
+fields:
+  litres: {column: litres, type: number}
+key: [read at, tank]

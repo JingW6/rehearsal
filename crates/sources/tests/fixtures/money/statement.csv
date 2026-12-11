@@ -1,0 +1,8 @@
+Invented Bank plc
+Statement for account 00001234
+Date,Description,Reference,Paid out,Paid in,Balance
+08/12/2026,Corner Bakery,CARD 1111,12.50,,987.50
+09/12/2026,"Invented Payroll, Ltd",SALARY,,"1,234.56","2,222.06"
+09/12/2026,Corner Bakery,CARD 1111,3.50,,"2,218.56"
+09/12/2026,Corner Bakery,CARD 1111,3.50,,"2,215.06"
+10/12/2026,Big Number Test,TEST,,12345678901234567.89,
