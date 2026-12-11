@@ -1,0 +1,827 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "settings": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/SettingLine"
+      },
+      "description": "The settings.toml lines that govern this screen."
+    },
+    "screen": {
+      "type": "string",
+      "const": "world"
+    },
+    "summary": {
+      "$ref": "#/definitions/Text"
+    },
+    "panels": {
+      "type": "object",
+      "properties": {
+        "graph": {
+          "$ref": "#/definitions/Panel%3CGraph%3E"
+        },
+        "kinds": {
+          "$ref": "#/definitions/Panel%3CKinds%3E"
+        },
+        "found": {
+          "$ref": "#/definitions/Panel%3CFound%3E"
+        },
+        "packs": {
+          "$ref": "#/definitions/Panel%3CPacks%3E"
+        },
+        "intake": {
+          "$ref": "#/definitions/Panel%3CIntake%3E"
+        },
+        "methods": {
+          "$ref": "#/definitions/Panel%3CMethods%3E"
+        }
+      },
+      "required": [
+        "graph",
+        "kinds",
+        "found",
+        "packs",
+        "intake",
+        "methods"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "panels",
+    "screen",
+    "settings",
+    "summary"
+  ],
+  "additionalProperties": false,
+  "definitions": {
+    "SettingLine": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "$ref": "#/definitions/Text",
+          "description": "The dotted key, such as advisor.daily_limit."
+        },
+        "line": {
+          "type": "number",
+          "description": "The line number in settings.toml, counted from 1.",
+          "minimum": 1
+        },
+        "value": {
+          "$ref": "#/definitions/Text",
+          "description": "The value as written in the file."
+        }
+      },
+      "required": [
+        "key",
+        "line",
+        "value"
+      ],
+      "additionalProperties": false,
+      "description": "One line of settings.toml that governs a screen."
+    },
+    "Text": {
+      "type": "string",
+      "description": "Text shown to the person. Never empty.",
+      "minLength": 1
+    },
+    "Panel<Graph>": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/Loading"
+        },
+        {
+          "$ref": "#/definitions/Failed"
+        },
+        {
+          "$ref": "#/definitions/Ready%3CGraph%3E"
+        }
+      ],
+      "description": "Every panel is in one of four states: filled or empty (ready), loading, failed."
+    },
+    "Loading": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "const": "loading"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "additionalProperties": false,
+      "description": "A panel that is still being filled."
+    },
+    "Failed": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "const": "failed"
+        },
+        "error": {
+          "$ref": "#/definitions/Text"
+        }
+      },
+      "required": [
+        "status",
+        "error"
+      ],
+      "additionalProperties": false,
+      "description": "A panel whose data could not be read. The error says what failed, in words."
+    },
+    "Ready<Graph>": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "const": "ready"
+        },
+        "caveat": {
+          "$ref": "#/definitions/Caveat"
+        },
+        "data": {
+          "$ref": "#/definitions/Graph"
+        }
+      },
+      "required": [
+        "status",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "A panel with its data. Empty data renders the panel's empty state."
+    },
+    "Caveat": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "partial",
+            "stale"
+          ]
+        },
+        "text": {
+          "$ref": "#/definitions/Text"
+        }
+      },
+      "required": [
+        "kind",
+        "text"
+      ],
+      "additionalProperties": false,
+      "description": "Data that is partial or stale says so in words."
+    },
+    "Graph": {
+      "type": "object",
+      "properties": {
+        "description": {
+          "$ref": "#/definitions/Text",
+          "description": "The graph in words, for a screen reader."
+        },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/GraphNode"
+          }
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/GraphEdge"
+          }
+        }
+      },
+      "required": [
+        "description",
+        "nodes",
+        "edges"
+      ],
+      "additionalProperties": false
+    },
+    "GraphNode": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/Text"
+        },
+        "label": {
+          "$ref": "#/definitions/Text"
+        },
+        "kind": {
+          "$ref": "#/definitions/Text"
+        },
+        "col": {
+          "type": "number",
+          "description": "Grid column, from 0.",
+          "minimum": 0
+        },
+        "row": {
+          "type": "number",
+          "description": "Grid row, from 0.",
+          "minimum": 0
+        },
+        "scored": {
+          "type": "boolean",
+          "description": "Scored or exact (solid), or assumed and not scored yet (dashed)."
+        },
+        "you": {
+          "type": "boolean",
+          "description": "The person using the app."
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "kind",
+        "col",
+        "row",
+        "scored"
+      ],
+      "additionalProperties": false
+    },
+    "GraphEdge": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "$ref": "#/definitions/Text"
+        },
+        "to": {
+          "$ref": "#/definitions/Text"
+        },
+        "label": {
+          "$ref": "#/definitions/Text"
+        }
+      },
+      "required": [
+        "from",
+        "to",
+        "label"
+      ],
+      "additionalProperties": false
+    },
+    "Panel<Kinds>": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/Loading"
+        },
+        {
+          "$ref": "#/definitions/Failed"
+        },
+        {
+          "$ref": "#/definitions/Ready%3CKinds%3E"
+        }
+      ],
+      "description": "Every panel is in one of four states: filled or empty (ready), loading, failed."
+    },
+    "Ready<Kinds>": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "const": "ready"
+        },
+        "caveat": {
+          "$ref": "#/definitions/Caveat"
+        },
+        "data": {
+          "$ref": "#/definitions/Kinds"
+        }
+      },
+      "required": [
+        "status",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "A panel with its data. Empty data renders the panel's empty state."
+    },
+    "Kinds": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Kind"
+          }
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "additionalProperties": false
+    },
+    "Kind": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "$ref": "#/definitions/Text"
+        },
+        "count": {
+          "type": "number",
+          "minimum": 0
+        },
+        "modelled": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Modelled"
+          }
+        },
+        "badge": {
+          "$ref": "#/definitions/StateBadge"
+        }
+      },
+      "required": [
+        "name",
+        "count",
+        "modelled",
+        "badge"
+      ],
+      "additionalProperties": false
+    },
+    "Modelled": {
+      "type": "object",
+      "properties": {
+        "part": {
+          "$ref": "#/definitions/Text"
+        },
+        "grounding": {
+          "$ref": "#/definitions/Grounding"
+        },
+        "detail": {
+          "$ref": "#/definitions/Text"
+        }
+      },
+      "required": [
+        "part",
+        "grounding"
+      ],
+      "additionalProperties": false,
+      "description": "How a part of a kind is modelled, with its grounding."
+    },
+    "Grounding": {
+      "type": "string",
+      "enum": [
+        "observed",
+        "rule",
+        "fitted",
+        "voice",
+        "assumed"
+      ],
+      "description": "The closed list of groundings (design section 03)."
+    },
+    "StateBadge": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "$ref": "#/definitions/Text"
+        },
+        "tone": {
+          "$ref": "#/definitions/Tone"
+        }
+      },
+      "required": [
+        "text",
+        "tone"
+      ],
+      "additionalProperties": false,
+      "description": "A state badge: a word or two, with a tone."
+    },
+    "Tone": {
+      "type": "string",
+      "enum": [
+        "neutral",
+        "good",
+        "warn",
+        "serious",
+        "crit"
+      ],
+      "description": "The tone of a state badge. The badge always carries its words as well."
+    },
+    "Panel<Found>": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/Loading"
+        },
+        {
+          "$ref": "#/definitions/Failed"
+        },
+        {
+          "$ref": "#/definitions/Ready%3CFound%3E"
+        }
+      ],
+      "description": "Every panel is in one of four states: filled or empty (ready), loading, failed."
+    },
+    "Ready<Found>": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "const": "ready"
+        },
+        "caveat": {
+          "$ref": "#/definitions/Caveat"
+        },
+        "data": {
+          "$ref": "#/definitions/Found"
+        }
+      },
+      "required": [
+        "status",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "A panel with its data. Empty data renders the panel's empty state."
+    },
+    "Found": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Proposal"
+          }
+        },
+        "merges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Proposal"
+          },
+          "description": "Merge proposals: the same thing twice."
+        },
+        "unclassified": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Proposal"
+          },
+          "description": "Things that fit no kind."
+        }
+      },
+      "required": [
+        "items",
+        "merges",
+        "unclassified"
+      ],
+      "additionalProperties": false
+    },
+    "Proposal": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "$ref": "#/definitions/Text"
+        },
+        "kind": {
+          "$ref": "#/definitions/Text"
+        },
+        "detail": {
+          "$ref": "#/definitions/Text"
+        },
+        "badge": {
+          "$ref": "#/definitions/StateBadge"
+        },
+        "actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Text"
+          }
+        }
+      },
+      "required": [
+        "name",
+        "detail"
+      ],
+      "additionalProperties": false
+    },
+    "Panel<Packs>": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/Loading"
+        },
+        {
+          "$ref": "#/definitions/Failed"
+        },
+        {
+          "$ref": "#/definitions/Ready%3CPacks%3E"
+        }
+      ],
+      "description": "Every panel is in one of four states: filled or empty (ready), loading, failed."
+    },
+    "Ready<Packs>": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "const": "ready"
+        },
+        "caveat": {
+          "$ref": "#/definitions/Caveat"
+        },
+        "data": {
+          "$ref": "#/definitions/Packs"
+        }
+      },
+      "required": [
+        "status",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "A panel with its data. Empty data renders the panel's empty state."
+    },
+    "Packs": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Pack"
+          }
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "additionalProperties": false
+    },
+    "Pack": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "$ref": "#/definitions/Text"
+        },
+        "version": {
+          "$ref": "#/definitions/Text"
+        },
+        "detail": {
+          "$ref": "#/definitions/Text",
+          "description": "What the pack defines, and whether it is data only or carries code."
+        },
+        "tier": {
+          "$ref": "#/definitions/Tier"
+        },
+        "tierName": {
+          "$ref": "#/definitions/Text"
+        }
+      },
+      "required": [
+        "name",
+        "detail",
+        "tier",
+        "tierName"
+      ],
+      "additionalProperties": false
+    },
+    "Tier": {
+      "type": "number",
+      "enum": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "description": "A pack's tier (design section 03, \"What a pack is\")."
+    },
+    "Panel<Intake>": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/Loading"
+        },
+        {
+          "$ref": "#/definitions/Failed"
+        },
+        {
+          "$ref": "#/definitions/Ready%3CIntake%3E"
+        }
+      ],
+      "description": "Every panel is in one of four states: filled or empty (ready), loading, failed."
+    },
+    "Ready<Intake>": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "const": "ready"
+        },
+        "caveat": {
+          "$ref": "#/definitions/Caveat"
+        },
+        "data": {
+          "$ref": "#/definitions/Intake"
+        }
+      },
+      "required": [
+        "status",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "A panel with its data. Empty data renders the panel's empty state."
+    },
+    "Intake": {
+      "type": "object",
+      "properties": {
+        "messages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/IntakeMessage"
+          }
+        },
+        "draft": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/DraftRow"
+          },
+          "description": "The draft shown before anything is saved."
+        },
+        "footnote": {
+          "$ref": "#/definitions/Text"
+        }
+      },
+      "required": [
+        "messages",
+        "draft",
+        "footnote"
+      ],
+      "additionalProperties": false
+    },
+    "IntakeMessage": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "string",
+          "enum": [
+            "you",
+            "app"
+          ]
+        },
+        "meta": {
+          "$ref": "#/definitions/Text"
+        },
+        "text": {
+          "$ref": "#/definitions/Text"
+        }
+      },
+      "required": [
+        "from",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "DraftRow": {
+      "type": "object",
+      "properties": {
+        "term": {
+          "$ref": "#/definitions/Text"
+        },
+        "value": {
+          "$ref": "#/definitions/Text"
+        },
+        "tag": {
+          "$ref": "#/definitions/Text"
+        },
+        "grounding": {
+          "$ref": "#/definitions/Grounding"
+        },
+        "sub": {
+          "$ref": "#/definitions/Text"
+        }
+      },
+      "required": [
+        "term",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "Panel<Methods>": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/Loading"
+        },
+        {
+          "$ref": "#/definitions/Failed"
+        },
+        {
+          "$ref": "#/definitions/Ready%3CMethods%3E"
+        }
+      ],
+      "description": "Every panel is in one of four states: filled or empty (ready), loading, failed."
+    },
+    "Ready<Methods>": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "const": "ready"
+        },
+        "caveat": {
+          "$ref": "#/definitions/Caveat"
+        },
+        "data": {
+          "$ref": "#/definitions/Methods"
+        }
+      },
+      "required": [
+        "status",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "A panel with its data. Empty data renders the panel's empty state."
+    },
+    "Methods": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Method"
+          }
+        },
+        "playbook": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Item"
+          },
+          "description": "Playbook lessons with their helped and harmed counts."
+        }
+      },
+      "required": [
+        "items",
+        "playbook"
+      ],
+      "additionalProperties": false
+    },
+    "Method": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "$ref": "#/definitions/Text"
+        },
+        "source": {
+          "$ref": "#/definitions/Text"
+        },
+        "detail": {
+          "$ref": "#/definitions/Text"
+        },
+        "badge": {
+          "$ref": "#/definitions/StateBadge"
+        }
+      },
+      "required": [
+        "name",
+        "source",
+        "detail",
+        "badge"
+      ],
+      "additionalProperties": false
+    },
+    "Item": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "$ref": "#/definitions/Text"
+        },
+        "detail": {
+          "$ref": "#/definitions/Rich"
+        },
+        "late": {
+          "type": "boolean",
+          "description": "Marked as late or ranked down. The detail says which, in words."
+        }
+      },
+      "required": [
+        "title"
+      ],
+      "additionalProperties": false,
+      "description": "One entry of a plain list: a bold line and the detail under it."
+    },
+    "Rich": {
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "$ref": "#/definitions/Text"
+          },
+          {
+            "$ref": "#/definitions/Quote"
+          }
+        ]
+      },
+      "description": "Text with quoted evidence inline: plain runs and quotes from a record."
+    },
+    "Quote": {
+      "type": "object",
+      "properties": {
+        "quote": {
+          "$ref": "#/definitions/Text",
+          "description": "The words as they appear in the record, without quotation marks."
+        }
+      },
+      "required": [
+        "quote"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "$id": "world.schema.json",
+  "title": "WorldView: the view model of the world screen"
+}

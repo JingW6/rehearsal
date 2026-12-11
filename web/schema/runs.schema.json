@@ -1,0 +1,415 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "settings": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/SettingLine"
+      },
+      "description": "The settings.toml lines that govern this screen."
+    },
+    "screen": {
+      "type": "string",
+      "const": "runs"
+    },
+    "title": {
+      "$ref": "#/definitions/Text"
+    },
+    "summary": {
+      "$ref": "#/definitions/Text"
+    },
+    "panels": {
+      "type": "object",
+      "properties": {
+        "tree": {
+          "$ref": "#/definitions/Panel%3CRunTree%3E"
+        },
+        "run": {
+          "$ref": "#/definitions/Panel%3CRun%3E"
+        }
+      },
+      "required": [
+        "tree",
+        "run"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "panels",
+    "screen",
+    "settings",
+    "summary",
+    "title"
+  ],
+  "additionalProperties": false,
+  "definitions": {
+    "SettingLine": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "$ref": "#/definitions/Text",
+          "description": "The dotted key, such as advisor.daily_limit."
+        },
+        "line": {
+          "type": "number",
+          "description": "The line number in settings.toml, counted from 1.",
+          "minimum": 1
+        },
+        "value": {
+          "$ref": "#/definitions/Text",
+          "description": "The value as written in the file."
+        }
+      },
+      "required": [
+        "key",
+        "line",
+        "value"
+      ],
+      "additionalProperties": false,
+      "description": "One line of settings.toml that governs a screen."
+    },
+    "Text": {
+      "type": "string",
+      "description": "Text shown to the person. Never empty.",
+      "minLength": 1
+    },
+    "Panel<RunTree>": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/Loading"
+        },
+        {
+          "$ref": "#/definitions/Failed"
+        },
+        {
+          "$ref": "#/definitions/Ready%3CRunTree%3E"
+        }
+      ],
+      "description": "Every panel is in one of four states: filled or empty (ready), loading, failed."
+    },
+    "Loading": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "const": "loading"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "additionalProperties": false,
+      "description": "A panel that is still being filled."
+    },
+    "Failed": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "const": "failed"
+        },
+        "error": {
+          "$ref": "#/definitions/Text"
+        }
+      },
+      "required": [
+        "status",
+        "error"
+      ],
+      "additionalProperties": false,
+      "description": "A panel whose data could not be read. The error says what failed, in words."
+    },
+    "Ready<RunTree>": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "const": "ready"
+        },
+        "caveat": {
+          "$ref": "#/definitions/Caveat"
+        },
+        "data": {
+          "$ref": "#/definitions/RunTree"
+        }
+      },
+      "required": [
+        "status",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "A panel with its data. Empty data renders the panel's empty state."
+    },
+    "Caveat": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "partial",
+            "stale"
+          ]
+        },
+        "text": {
+          "$ref": "#/definitions/Text"
+        }
+      },
+      "required": [
+        "kind",
+        "text"
+      ],
+      "additionalProperties": false,
+      "description": "Data that is partial or stale says so in words."
+    },
+    "RunTree": {
+      "type": "object",
+      "properties": {
+        "heading": {
+          "$ref": "#/definitions/Text"
+        },
+        "root": {
+          "type": "object",
+          "properties": {
+            "label": {
+              "$ref": "#/definitions/Text"
+            },
+            "count": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "label",
+            "count"
+          ],
+          "additionalProperties": false
+        },
+        "branches": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Branch"
+          }
+        },
+        "note": {
+          "$ref": "#/definitions/Text"
+        }
+      },
+      "required": [
+        "heading",
+        "root",
+        "branches",
+        "note"
+      ],
+      "additionalProperties": false
+    },
+    "Branch": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "$ref": "#/definitions/Text"
+        },
+        "share": {
+          "$ref": "#/definitions/Percent"
+        },
+        "count": {
+          "type": "number",
+          "minimum": 0
+        },
+        "selected": {
+          "type": "boolean",
+          "description": "On the path of the run shown."
+        },
+        "thisRun": {
+          "type": "boolean",
+          "description": "The run shown ended here."
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Branch"
+          }
+        }
+      },
+      "required": [
+        "label",
+        "share"
+      ],
+      "additionalProperties": false
+    },
+    "Percent": {
+      "type": "number",
+      "description": "A share in percent.",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "Panel<Run>": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/Loading"
+        },
+        {
+          "$ref": "#/definitions/Failed"
+        },
+        {
+          "$ref": "#/definitions/Ready%3CRun%3E"
+        }
+      ],
+      "description": "Every panel is in one of four states: filled or empty (ready), loading, failed."
+    },
+    "Ready<Run>": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "const": "ready"
+        },
+        "caveat": {
+          "$ref": "#/definitions/Caveat"
+        },
+        "data": {
+          "$ref": "#/definitions/Run"
+        }
+      },
+      "required": [
+        "status",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "A panel with its data. Empty data renders the panel's empty state."
+    },
+    "Run": {
+      "type": "object",
+      "properties": {
+        "heading": {
+          "$ref": "#/definitions/Text"
+        },
+        "note": {
+          "$ref": "#/definitions/Text"
+        },
+        "events": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/RunEvent"
+          }
+        }
+      },
+      "required": [
+        "heading",
+        "note",
+        "events"
+      ],
+      "additionalProperties": false
+    },
+    "RunEvent": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/YourEvent"
+        },
+        {
+          "$ref": "#/definitions/SimulatedEvent"
+        }
+      ]
+    },
+    "YourEvent": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "yours"
+        },
+        "time": {
+          "$ref": "#/definitions/Text"
+        },
+        "glyph": {
+          "$ref": "#/definitions/Text"
+        },
+        "who": {
+          "$ref": "#/definitions/Text"
+        },
+        "channel": {
+          "$ref": "#/definitions/Text"
+        },
+        "text": {
+          "$ref": "#/definitions/Text"
+        }
+      },
+      "required": [
+        "kind",
+        "time",
+        "glyph",
+        "who",
+        "channel",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "SimulatedEvent": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "simulated"
+        },
+        "time": {
+          "$ref": "#/definitions/Text"
+        },
+        "glyph": {
+          "$ref": "#/definitions/Text"
+        },
+        "who": {
+          "$ref": "#/definitions/Text"
+        },
+        "channel": {
+          "$ref": "#/definitions/Text"
+        },
+        "text": {
+          "$ref": "#/definitions/Text"
+        },
+        "grounded": {
+          "$ref": "#/definitions/Text",
+          "description": "What this simulated message is grounded in. Every simulated message cites it."
+        },
+        "state": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/StateLine"
+          }
+        }
+      },
+      "required": [
+        "kind",
+        "time",
+        "glyph",
+        "who",
+        "channel",
+        "text",
+        "grounded"
+      ],
+      "additionalProperties": false
+    },
+    "StateLine": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string",
+          "enum": [
+            "state",
+            "outcome"
+          ]
+        },
+        "text": {
+          "$ref": "#/definitions/Text"
+        }
+      },
+      "required": [
+        "label",
+        "text"
+      ],
+      "additionalProperties": false,
+      "description": "What the engine changed, printed in its own voice."
+    }
+  },
+  "$id": "runs.schema.json",
+  "title": "RunsView: the view model of the runs screen"
+}

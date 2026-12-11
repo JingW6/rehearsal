@@ -1,0 +1,198 @@
+{
+  "screen": "sources",
+  "settings": [
+    {
+      "key": "endpoints.work",
+      "line": 23,
+      "value": "\"local\""
+    },
+    {
+      "key": "endpoints.personal",
+      "line": 24,
+      "value": "\"local\""
+    },
+    {
+      "key": "handoff.unattended",
+      "line": 27,
+      "value": "false"
+    }
+  ],
+  "panels": {
+    "sources": {
+      "status": "ready",
+      "data": {
+        "rows": [
+          {
+            "name": "Outlook mail and calendar",
+            "area": "work",
+            "how": "Coding agent's connector, top-ups",
+            "howNote": "no token stored here · history from a PST export",
+            "scope": "5 people, 26 months",
+            "records": "9,480",
+            "lastSync": "4 min ago",
+            "state": {
+              "text": "Synced",
+              "tone": "good"
+            }
+          },
+          {
+            "name": "Slack",
+            "area": "work",
+            "how": "Coding agent's connector, top-ups",
+            "howNote": "no token stored here",
+            "scope": "4 DMs, #atlas",
+            "records": "11,930",
+            "lastSync": "4 min ago",
+            "state": {
+              "text": "Synced",
+              "tone": "good"
+            }
+          },
+          {
+            "name": "Gmail",
+            "area": "personal",
+            "how": "Gmail API, read-only",
+            "howNote": "your own Cloud project · history from Takeout",
+            "scope": "14 people, label “household”",
+            "records": "6,210",
+            "lastSync": "4 min ago",
+            "state": {
+              "text": "Synced",
+              "tone": "good"
+            }
+          },
+          {
+            "name": "Calendar",
+            "area": "personal",
+            "how": "Calendar API, read-only",
+            "scope": "events with modelled people",
+            "records": "1,274",
+            "lastSync": "2 days ago",
+            "state": {
+              "text": "Needs sign-in",
+              "tone": "crit"
+            },
+            "stateNote": "ran out on 6 Dec · sign in again"
+          },
+          {
+            "name": "WhatsApp",
+            "how": "Chat export files",
+            "howNote": "dropped in ~/Rehearsal/inbox",
+            "scope": "2 chats",
+            "records": "3,102",
+            "lastSync": "6 days ago",
+            "state": {
+              "text": "Stale",
+              "tone": "warn"
+            },
+            "stateNote": "nothing new in 6 days · re-export to refresh"
+          },
+          {
+            "name": "Bank and card",
+            "how": "OFX and CSV files",
+            "howNote": "or a plain-text ledger",
+            "scope": "3 accounts, 38 months",
+            "records": "4,655",
+            "lastSync": "2 days ago",
+            "state": {
+              "text": "Synced",
+              "tone": "good"
+            }
+          }
+        ],
+        "footnote": "While a source is stale or signed out, a silence it could have carried is not settled."
+      }
+    },
+    "inbox": {
+      "status": "ready",
+      "data": {
+        "items": [
+          {
+            "name": "atlas-sync-thu.m4a",
+            "type": "audio · 31 min",
+            "detail": "Transcribed on this machine · filed as a meeting, 148 turns · 3 speakers, 2 matched from the invite",
+            "badge": {
+              "text": "Name 1 speaker",
+              "tone": "warn"
+            }
+          },
+          {
+            "name": "negotiation-book.pdf",
+            "type": "document",
+            "detail": "Reads as a method, not a record · 14 statements drafted, each with its page",
+            "badge": {
+              "text": "Review drafts",
+              "tone": "neutral"
+            }
+          },
+          {
+            "name": "vendor-pricing.xlsx",
+            "type": "table",
+            "detail": "Reads as reference data for kind vendor · 3 columns mapped",
+            "badge": {
+              "text": "Review mapping",
+              "tone": "neutral"
+            }
+          },
+          {
+            "name": "notes-misc.txt",
+            "type": "text",
+            "detail": "Fits no route · stays here until you say what it is",
+            "badge": {
+              "text": "Unclassified",
+              "tone": "neutral"
+            }
+          }
+        ]
+      }
+    },
+    "home": {
+      "status": "ready",
+      "data": {
+        "figures": [
+          {
+            "label": "Database",
+            "value": "~/Rehearsal/rehearsal.db"
+          },
+          {
+            "label": "Size",
+            "value": "412 MB, encrypted"
+          },
+          {
+            "label": "Model endpoint",
+            "value": "local"
+          },
+          {
+            "label": "Snapshots",
+            "value": "daily · 7 kept · last today 03:00"
+          },
+          {
+            "label": "Telemetry",
+            "value": "none"
+          },
+          {
+            "label": "Outbound actions",
+            "value": "none"
+          }
+        ],
+        "deletes": [
+          "~/Rehearsal/rehearsal.db: 36,651 records from 6 sources, 412 MB",
+          "11 entity cards and their 148 scored forecasts",
+          "4 files waiting in ~/Rehearsal/inbox",
+          "7 daily snapshots"
+        ]
+      }
+    },
+    "never": {
+      "status": "ready",
+      "data": {
+        "items": [
+          "#hr-private",
+          "anything labelled Legal",
+          "2 people you excluded",
+          "attachments"
+        ]
+      }
+    }
+  }
+}

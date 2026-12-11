@@ -1,0 +1,39 @@
+{
+  "screen": "runs",
+  "title": "Runs · choice B",
+  "summary": "Ask Daniel for two engineers first, then tell Maya. No run has finished yet.",
+  "settings": [
+    {
+      "key": "endpoints.default",
+      "line": 22,
+      "value": "\"local\""
+    },
+    {
+      "key": "budget.per_job_usd",
+      "line": 19,
+      "value": "0.80"
+    }
+  ],
+  "panels": {
+    "tree": {
+      "status": "ready",
+      "data": {
+        "heading": "Where the 200 runs went",
+        "root": {
+          "label": "B · Ask Daniel first",
+          "count": 0
+        },
+        "branches": [],
+        "note": "Paths are grouped once runs finish."
+      }
+    },
+    "run": {
+      "status": "ready",
+      "data": {
+        "heading": "Run",
+        "note": "no run selected",
+        "events": []
+      }
+    }
+  }
+}

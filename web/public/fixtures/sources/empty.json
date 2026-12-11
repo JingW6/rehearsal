@@ -1,0 +1,48 @@
+{
+  "screen": "sources",
+  "settings": [
+    {
+      "key": "endpoints.work",
+      "line": 23,
+      "value": "\"local\""
+    },
+    {
+      "key": "endpoints.personal",
+      "line": 24,
+      "value": "\"local\""
+    },
+    {
+      "key": "handoff.unattended",
+      "line": 27,
+      "value": "false"
+    }
+  ],
+  "panels": {
+    "sources": {
+      "status": "ready",
+      "data": {
+        "rows": [],
+        "footnote": "While a source is stale or signed out, a silence it could have carried is not settled."
+      }
+    },
+    "inbox": {
+      "status": "ready",
+      "data": {
+        "items": []
+      }
+    },
+    "home": {
+      "status": "ready",
+      "data": {
+        "figures": [],
+        "deletes": []
+      }
+    },
+    "never": {
+      "status": "ready",
+      "data": {
+        "items": []
+      }
+    }
+  }
+}

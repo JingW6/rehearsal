@@ -1,0 +1,700 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "settings": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/SettingLine"
+      },
+      "description": "The settings.toml lines that govern this screen."
+    },
+    "screen": {
+      "type": "string",
+      "const": "entity"
+    },
+    "name": {
+      "$ref": "#/definitions/Text"
+    },
+    "initials": {
+      "$ref": "#/definitions/Text"
+    },
+    "kind": {
+      "$ref": "#/definitions/Text"
+    },
+    "summary": {
+      "$ref": "#/definitions/Text"
+    },
+    "modelled": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "part": {
+            "$ref": "#/definitions/Text"
+          },
+          "grounding": {
+            "$ref": "#/definitions/Grounding"
+          }
+        },
+        "required": [
+          "part",
+          "grounding"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "panels": {
+      "type": "object",
+      "properties": {
+        "beliefs": {
+          "$ref": "#/definitions/Panel%3CBeliefs%3E"
+        },
+        "goals": {
+          "$ref": "#/definitions/Panel%3CGoals%3E"
+        },
+        "changes": {
+          "$ref": "#/definitions/Panel%3CChangeLog%3E"
+        },
+        "communicates": {
+          "$ref": "#/definitions/Panel%3CCommunicates%3E"
+        },
+        "between": {
+          "$ref": "#/definitions/Panel%3CBetween%3E"
+        },
+        "fidelity": {
+          "$ref": "#/definitions/Panel%3CFidelity%3E"
+        }
+      },
+      "required": [
+        "beliefs",
+        "goals",
+        "changes",
+        "communicates",
+        "between",
+        "fidelity"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "initials",
+    "kind",
+    "modelled",
+    "name",
+    "panels",
+    "screen",
+    "settings",
+    "summary"
+  ],
+  "additionalProperties": false,
+  "definitions": {
+    "SettingLine": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "$ref": "#/definitions/Text",
+          "description": "The dotted key, such as advisor.daily_limit."
+        },
+        "line": {
+          "type": "number",
+          "description": "The line number in settings.toml, counted from 1.",
+          "minimum": 1
+        },
+        "value": {
+          "$ref": "#/definitions/Text",
+          "description": "The value as written in the file."
+        }
+      },
+      "required": [
+        "key",
+        "line",
+        "value"
+      ],
+      "additionalProperties": false,
+      "description": "One line of settings.toml that governs a screen."
+    },
+    "Text": {
+      "type": "string",
+      "description": "Text shown to the person. Never empty.",
+      "minLength": 1
+    },
+    "Grounding": {
+      "type": "string",
+      "enum": [
+        "observed",
+        "rule",
+        "fitted",
+        "voice",
+        "assumed"
+      ],
+      "description": "The closed list of groundings (design section 03)."
+    },
+    "Panel<Beliefs>": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/Loading"
+        },
+        {
+          "$ref": "#/definitions/Failed"
+        },
+        {
+          "$ref": "#/definitions/Ready%3CBeliefs%3E"
+        }
+      ],
+      "description": "Every panel is in one of four states: filled or empty (ready), loading, failed."
+    },
+    "Loading": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "const": "loading"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "additionalProperties": false,
+      "description": "A panel that is still being filled."
+    },
+    "Failed": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "const": "failed"
+        },
+        "error": {
+          "$ref": "#/definitions/Text"
+        }
+      },
+      "required": [
+        "status",
+        "error"
+      ],
+      "additionalProperties": false,
+      "description": "A panel whose data could not be read. The error says what failed, in words."
+    },
+    "Ready<Beliefs>": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "const": "ready"
+        },
+        "caveat": {
+          "$ref": "#/definitions/Caveat"
+        },
+        "data": {
+          "$ref": "#/definitions/Beliefs"
+        }
+      },
+      "required": [
+        "status",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "A panel with its data. Empty data renders the panel's empty state."
+    },
+    "Caveat": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "partial",
+            "stale"
+          ]
+        },
+        "text": {
+          "$ref": "#/definitions/Text"
+        }
+      },
+      "required": [
+        "kind",
+        "text"
+      ],
+      "additionalProperties": false,
+      "description": "Data that is partial or stale says so in words."
+    },
+    "Beliefs": {
+      "type": "object",
+      "properties": {
+        "note": {
+          "$ref": "#/definitions/Text"
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Belief"
+          }
+        },
+        "quote": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "$ref": "#/definitions/Text"
+            },
+            "source": {
+              "$ref": "#/definitions/Text"
+            }
+          },
+          "required": [
+            "text",
+            "source"
+          ],
+          "additionalProperties": false
+        },
+        "footnote": {
+          "$ref": "#/definitions/Text"
+        },
+        "untested": {
+          "type": "object",
+          "properties": {
+            "count": {
+              "type": "number",
+              "minimum": 0
+            },
+            "text": {
+              "$ref": "#/definitions/Text"
+            }
+          },
+          "required": [
+            "count",
+            "text"
+          ],
+          "additionalProperties": false,
+          "description": "Forecasts that stopped you from asking, so there is no result to score."
+        }
+      },
+      "required": [
+        "note",
+        "rows",
+        "footnote",
+        "untested"
+      ],
+      "additionalProperties": false
+    },
+    "Belief": {
+      "type": "object",
+      "properties": {
+        "when": {
+          "$ref": "#/definitions/Text"
+        },
+        "then": {
+          "$ref": "#/definitions/Text"
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "evidence": {
+          "$ref": "#/definitions/Text"
+        },
+        "lastSeen": {
+          "$ref": "#/definitions/Text"
+        },
+        "state": {
+          "$ref": "#/definitions/StateBadge",
+          "description": "Active, candidate, expiring, lowered."
+        }
+      },
+      "required": [
+        "when",
+        "then",
+        "confidence",
+        "evidence",
+        "lastSeen",
+        "state"
+      ],
+      "additionalProperties": false,
+      "description": "A belief, written as situation and behaviour. No type labels and no trait scores."
+    },
+    "StateBadge": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "$ref": "#/definitions/Text"
+        },
+        "tone": {
+          "$ref": "#/definitions/Tone"
+        }
+      },
+      "required": [
+        "text",
+        "tone"
+      ],
+      "additionalProperties": false,
+      "description": "A state badge: a word or two, with a tone."
+    },
+    "Tone": {
+      "type": "string",
+      "enum": [
+        "neutral",
+        "good",
+        "warn",
+        "serious",
+        "crit"
+      ],
+      "description": "The tone of a state badge. The badge always carries its words as well."
+    },
+    "Panel<Goals>": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/Loading"
+        },
+        {
+          "$ref": "#/definitions/Failed"
+        },
+        {
+          "$ref": "#/definitions/Ready%3CGoals%3E"
+        }
+      ],
+      "description": "Every panel is in one of four states: filled or empty (ready), loading, failed."
+    },
+    "Ready<Goals>": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "const": "ready"
+        },
+        "caveat": {
+          "$ref": "#/definitions/Caveat"
+        },
+        "data": {
+          "$ref": "#/definitions/Goals"
+        }
+      },
+      "required": [
+        "status",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "A panel with its data. Empty data renders the panel's empty state."
+    },
+    "Goals": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Goal"
+          }
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "additionalProperties": false
+    },
+    "Goal": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "$ref": "#/definitions/Text"
+        },
+        "quote": {
+          "$ref": "#/definitions/Text"
+        },
+        "source": {
+          "$ref": "#/definitions/Text"
+        }
+      },
+      "required": [
+        "title",
+        "quote",
+        "source"
+      ],
+      "additionalProperties": false
+    },
+    "Panel<ChangeLog>": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/Loading"
+        },
+        {
+          "$ref": "#/definitions/Failed"
+        },
+        {
+          "$ref": "#/definitions/Ready%3CChangeLog%3E"
+        }
+      ],
+      "description": "Every panel is in one of four states: filled or empty (ready), loading, failed."
+    },
+    "Ready<ChangeLog>": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "const": "ready"
+        },
+        "caveat": {
+          "$ref": "#/definitions/Caveat"
+        },
+        "data": {
+          "$ref": "#/definitions/ChangeLog"
+        }
+      },
+      "required": [
+        "status",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "A panel with its data. Empty data renders the panel's empty state."
+    },
+    "ChangeLog": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Item"
+          }
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "additionalProperties": false
+    },
+    "Item": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "$ref": "#/definitions/Text"
+        },
+        "detail": {
+          "$ref": "#/definitions/Rich"
+        },
+        "late": {
+          "type": "boolean",
+          "description": "Marked as late or ranked down. The detail says which, in words."
+        }
+      },
+      "required": [
+        "title"
+      ],
+      "additionalProperties": false,
+      "description": "One entry of a plain list: a bold line and the detail under it."
+    },
+    "Rich": {
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "$ref": "#/definitions/Text"
+          },
+          {
+            "$ref": "#/definitions/Quote"
+          }
+        ]
+      },
+      "description": "Text with quoted evidence inline: plain runs and quotes from a record."
+    },
+    "Quote": {
+      "type": "object",
+      "properties": {
+        "quote": {
+          "$ref": "#/definitions/Text",
+          "description": "The words as they appear in the record, without quotation marks."
+        }
+      },
+      "required": [
+        "quote"
+      ],
+      "additionalProperties": false
+    },
+    "Panel<Communicates>": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/Loading"
+        },
+        {
+          "$ref": "#/definitions/Failed"
+        },
+        {
+          "$ref": "#/definitions/Ready%3CCommunicates%3E"
+        }
+      ],
+      "description": "Every panel is in one of four states: filled or empty (ready), loading, failed."
+    },
+    "Ready<Communicates>": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "const": "ready"
+        },
+        "caveat": {
+          "$ref": "#/definitions/Caveat"
+        },
+        "data": {
+          "$ref": "#/definitions/Communicates"
+        }
+      },
+      "required": [
+        "status",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "A panel with its data. Empty data renders the panel's empty state."
+    },
+    "Communicates": {
+      "type": "object",
+      "properties": {
+        "figures": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Figure"
+          }
+        },
+        "hours": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Percent"
+          },
+          "description": "Share of messages by hour of day, 24 values.",
+          "minItems": 24,
+          "maxItems": 24
+        }
+      },
+      "required": [
+        "figures",
+        "hours"
+      ],
+      "additionalProperties": false
+    },
+    "Figure": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "$ref": "#/definitions/Text"
+        },
+        "value": {
+          "$ref": "#/definitions/Text"
+        }
+      },
+      "required": [
+        "label",
+        "value"
+      ],
+      "additionalProperties": false,
+      "description": "A measured or stated figure: a label and its value."
+    },
+    "Percent": {
+      "type": "number",
+      "description": "A share in percent.",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "Panel<Between>": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/Loading"
+        },
+        {
+          "$ref": "#/definitions/Failed"
+        },
+        {
+          "$ref": "#/definitions/Ready%3CBetween%3E"
+        }
+      ],
+      "description": "Every panel is in one of four states: filled or empty (ready), loading, failed."
+    },
+    "Ready<Between>": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "const": "ready"
+        },
+        "caveat": {
+          "$ref": "#/definitions/Caveat"
+        },
+        "data": {
+          "$ref": "#/definitions/Between"
+        }
+      },
+      "required": [
+        "status",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "A panel with its data. Empty data renders the panel's empty state."
+    },
+    "Between": {
+      "type": "object",
+      "properties": {
+        "figures": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Figure"
+          }
+        }
+      },
+      "required": [
+        "figures"
+      ],
+      "additionalProperties": false
+    },
+    "Panel<Fidelity>": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/Loading"
+        },
+        {
+          "$ref": "#/definitions/Failed"
+        },
+        {
+          "$ref": "#/definitions/Ready%3CFidelity%3E"
+        }
+      ],
+      "description": "Every panel is in one of four states: filled or empty (ready), loading, failed."
+    },
+    "Ready<Fidelity>": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "const": "ready"
+        },
+        "caveat": {
+          "$ref": "#/definitions/Caveat"
+        },
+        "data": {
+          "$ref": "#/definitions/Fidelity"
+        }
+      },
+      "required": [
+        "status",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "A panel with its data. Empty data renders the panel's empty state."
+    },
+    "Fidelity": {
+      "type": "object",
+      "properties": {
+        "note": {
+          "$ref": "#/definitions/Text"
+        },
+        "figures": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Figure"
+          }
+        }
+      },
+      "required": [
+        "note",
+        "figures"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "$id": "entity.schema.json",
+  "title": "EntityView: the view model of the entity screen"
+}

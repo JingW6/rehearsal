@@ -1,0 +1,287 @@
+{
+  "screen": "compare",
+  "decision": "outcomes",
+  "title": "Atlas migration will miss 19 Dec by about two weeks",
+  "settings": [
+    {
+      "key": "budget.daily_usd",
+      "line": 18,
+      "value": "2.00"
+    },
+    {
+      "key": "budget.per_job_usd",
+      "line": 19,
+      "value": "0.80"
+    },
+    {
+      "key": "endpoints.default",
+      "line": 22,
+      "value": "\"local\""
+    }
+  ],
+  "panels": {
+    "outcomes": {
+      "status": "ready",
+      "data": {
+        "heading": "Outcomes across 200 runs per choice",
+        "note": "dot = estimate · bar = 80% interval · each track runs 0 to 100%",
+        "choices": [
+          {
+            "label": "A · Tell Maya today",
+            "series": 1
+          },
+          {
+            "label": "B · Ask Daniel first",
+            "series": 2
+          },
+          {
+            "label": "C · Wait for Thursday",
+            "series": 3
+          }
+        ],
+        "rows": [
+          {
+            "kind": "interval",
+            "label": "Scope cut approved by 19 Dec",
+            "sub": "the result you asked for",
+            "short": "Cut approved",
+            "cells": [
+              {
+                "estimate": 64,
+                "lo": 52,
+                "hi": 74
+              },
+              {
+                "estimate": 58,
+                "lo": 41,
+                "hi": 72
+              },
+              {
+                "estimate": 31,
+                "lo": 20,
+                "hi": 45
+              }
+            ]
+          },
+          {
+            "kind": "interval",
+            "label": "Maya hears it from someone else first",
+            "sub": "the result to avoid",
+            "short": "Hears it second-hand",
+            "cells": [
+              {
+                "estimate": 4,
+                "lo": 1,
+                "hi": 9
+              },
+              {
+                "estimate": 22,
+                "lo": 12,
+                "hi": 35
+              },
+              {
+                "estimate": 47,
+                "lo": 34,
+                "hi": 60
+              }
+            ]
+          },
+          {
+            "kind": "interval",
+            "label": "Daniel lends at least one engineer",
+            "short": "Engineer lent",
+            "cells": [
+              {
+                "estimate": 35,
+                "lo": 22,
+                "hi": 49
+              },
+              {
+                "estimate": 52,
+                "lo": 36,
+                "hi": 67
+              },
+              {
+                "estimate": 18,
+                "lo": 9,
+                "hi": 30
+              }
+            ]
+          },
+          {
+            "kind": "interval",
+            "label": "Reaches Tomás as an escalation",
+            "sub": "depends on a thin persona",
+            "short": "Escalation",
+            "cells": [
+              {
+                "estimate": 12,
+                "lo": 4,
+                "hi": 26
+              },
+              {
+                "estimate": 19,
+                "lo": 7,
+                "hi": 38
+              },
+              {
+                "estimate": 33,
+                "lo": 15,
+                "hi": 55
+              }
+            ]
+          },
+          {
+            "kind": "value",
+            "label": "Median days until a decision",
+            "cells": [
+              {
+                "value": "2.1",
+                "unit": "days"
+              },
+              {
+                "value": "4.3",
+                "unit": "days"
+              },
+              {
+                "value": "6.0",
+                "unit": "days"
+              }
+            ]
+          },
+          {
+            "kind": "failed",
+            "label": "Run failed",
+            "sub": "a model call failed twice · in no outcome above",
+            "cells": [
+              {
+                "value": "1%"
+              },
+              {
+                "value": "2%"
+              },
+              {
+                "value": "1.5%"
+              }
+            ]
+          }
+        ],
+        "job": {
+          "state": "running",
+          "badge": "Running",
+          "text": "84 of 120 runs · stops once the lead is known to within 5 points",
+          "progress": 70
+        }
+      },
+      "caveat": {
+        "kind": "partial",
+        "text": "84 of 120 runs so far. Every share below is partial and will move."
+      }
+    },
+    "split": {
+      "status": "ready",
+      "data": {
+        "items": [
+          {
+            "series": 1,
+            "choice": "A",
+            "text": "in 71% of runs Maya proposes the cut herself once she sees the plan. The misses are runs where she asks for numbers you do not have yet."
+          },
+          {
+            "series": 2,
+            "choice": "B",
+            "text": "Daniel declines in 48% of runs and tells Maya first in 22%. When he does, her opening message is about how she found out."
+          },
+          {
+            "series": 3,
+            "choice": "C",
+            "text": "Priya raises the date in the sync before you in 44% of runs, and the meeting turns to the date instead of the plan."
+          }
+        ],
+        "record": {
+          "headline": "Your own record agrees in direction.",
+          "text": "Early warnings to Maya: 7 of 9 accepted without escalation. Late ones: 1 of 4.",
+          "source": "13 past episodes, counted from your messages, no model involved."
+        }
+      }
+    },
+    "trust": {
+      "status": "ready",
+      "data": {
+        "people": [
+          {
+            "person": {
+              "initials": "MO",
+              "name": "Maya"
+            },
+            "share": 64,
+            "baseline": 53,
+            "value": "64%"
+          },
+          {
+            "person": {
+              "initials": "PN",
+              "name": "Priya"
+            },
+            "share": 61,
+            "baseline": 51,
+            "value": "61%"
+          },
+          {
+            "person": {
+              "initials": "DR",
+              "name": "Daniel"
+            },
+            "share": 55,
+            "baseline": 49,
+            "value": "55%"
+          }
+        ],
+        "note": "Read the order of the choices, not the size of the gaps. Gaps are shrunk toward your own record before display, because language models overstate how strongly people react. A and B are inside each other's intervals, so neither is marked recommended; C is clearly behind. Daniel runs on his base rates and Tomás on a role prior, so the last two rows are the weakest."
+      }
+    },
+    "ranking": {
+      "status": "ready",
+      "data": {
+        "items": [
+          {
+            "title": "Daniel's team is over capacity this sprint",
+            "detail": [
+              "Model believes 40%. If true, B's approval falls from 58% to 39%."
+            ]
+          },
+          {
+            "title": "Priya has already told Maya",
+            "detail": [
+              "Model believes 15%. If true, A and C converge near 45%."
+            ]
+          },
+          {
+            "title": "You weight the relationship above the date",
+            "detail": [
+              "A still leads. B falls behind C only if the second-hand risk counts triple."
+            ]
+          }
+        ]
+      }
+    },
+    "take": {
+      "status": "ready",
+      "data": {
+        "lead": "If you take A:",
+        "text": "6 forecasts go into the ledger, the first due in 4 working hours. The app detects which choice you took from your own sent message.",
+        "actions": [
+          {
+            "label": "Open the runs",
+            "href": "/s/atlas-slip/runs/0417"
+          },
+          {
+            "label": "Rehearse A",
+            "href": "/chat/maya",
+            "primary": true
+          }
+        ]
+      }
+    }
+  }
+}

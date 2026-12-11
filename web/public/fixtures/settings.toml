@@ -1,0 +1,27 @@
+# Rehearsal settings. Example file: every value is invented.
+# Edit by hand, or with `rehearsal set <key> <value>`.
+
+[advisor]
+daily_limit = 3
+batch_times = ["09:00", "13:00", "17:00"]
+
+[notifications]
+enabled = false
+due_within_hours = 24
+
+[working_hours]
+days = ["mon", "tue", "wed", "thu", "fri"]
+start = "09:00"
+end = "18:00"
+
+[budget]
+daily_usd = 2.00
+per_job_usd = 0.80
+
+[endpoints]
+default = "local"
+work = "local"
+personal = "local"
+
+[handoff]
+unattended = false

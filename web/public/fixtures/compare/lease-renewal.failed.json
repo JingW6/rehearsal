@@ -1,0 +1,44 @@
+{
+  "screen": "compare",
+  "decision": "paths",
+  "title": "Lease renewal came in at +9%: renew, move, or buy",
+  "settings": [
+    {
+      "key": "budget.daily_usd",
+      "line": 18,
+      "value": "2.00"
+    },
+    {
+      "key": "budget.per_job_usd",
+      "line": 19,
+      "value": "0.80"
+    },
+    {
+      "key": "endpoints.default",
+      "line": 22,
+      "value": "\"local\""
+    }
+  ],
+  "panels": {
+    "paths": {
+      "status": "failed",
+      "error": "The money engine stopped: the transactions file could not be read."
+    },
+    "table": {
+      "status": "failed",
+      "error": "The server did not answer for this panel. It will be read again at the next sync."
+    },
+    "inputs": {
+      "status": "failed",
+      "error": "The server did not answer for this panel. It will be read again at the next sync."
+    },
+    "moves": {
+      "status": "failed",
+      "error": "The server did not answer for this panel. It will be read again at the next sync."
+    },
+    "about": {
+      "status": "failed",
+      "error": "The server did not answer for this panel. It will be read again at the next sync."
+    }
+  }
+}
