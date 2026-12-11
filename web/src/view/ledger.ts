@@ -33,10 +33,13 @@ export interface VoidRow extends RowBase {
 }
 
 export interface ScoredRow extends RowBase {
-  result: "yes" | "no" | "silent";
+  /** `value`: a number question, settled on the value read. */
+  result: "yes" | "no" | "silent" | "value";
   outcome: Text;
   outcomeNote?: Text;
   score: Text;
+  /** The best baseline's score on the same forecast, and which baseline it is. */
+  baseline?: Text;
   changed: Text;
   /** A correction that replaced an earlier row in every score. */
   correction?: boolean;

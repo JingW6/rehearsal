@@ -1,0 +1,608 @@
+//! Package 2.4 over real HTTP, on a server started in this process: the screens served
+//! from inside the binary, the browser's door (a link that becomes a cookie), scoring
+//! wired into a sync and a scheduled settle, and the Ledger and Sources view models,
+//! each checked against the screen's JSON Schema in `web/schema/`.
+//!
+//! The world is an invented pack in the data folder's `packs/` and two invented people
+//! in the store. A fixed model says 62% for Maya and 27% for Dan, so a test sees which
+//! probability reached the screen; the app's own model is the kernel's engine.
+
+mod support;
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::io::{BufRead, BufReader, Write};
+use std::net::{Ipv4Addr, SocketAddr, TcpStream};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use kernel::engine::Frame;
+use kernel::nouns::{Entity, EntityId, Event, KindId, Time};
+use kernel::questions::{Distribution, Question};
+use scoring::{Predictor, Scoring, Seen};
+use server::ServerFile;
+use server::wire::{self, Model, Scored};
+use store::Db;
+use support::*;
+
+fn manifest() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+}
+
+fn fixture(rel: &str) -> PathBuf {
+    manifest().join("tests/fixtures").join(rel)
+}
+
+fn copy_dir(from: &Path, to: &Path) {
+    fs::create_dir_all(to).unwrap();
+    for entry in fs::read_dir(from).unwrap().flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            copy_dir(&path, &to.join(entry.file_name()));
+        } else {
+            fs::copy(&path, to.join(entry.file_name())).unwrap();
+        }
+    }
+}
+
+/// A data folder with the invented pack and its two people.
+fn world_folder(name: &str) -> PathBuf {
+    let root = folder(name);
+    copy_dir(&fixture("packs/fx"), &root.join("packs/fx"));
+    let db = Db::open(&root).unwrap();
+    let packs = wire::packs(&root).expect("the fixture pack loads");
+    let at = t("2026-12-01T09:00:00Z");
+    for kind in packs[0].schema.kinds.values() {
+        db.put_kind(kind, at).unwrap();
+    }
+    for (id, email) in [("maya", "maya@example.org"), ("dan", "dan@example.org")] {
+        db.put_entity(
+            &Entity {
+                id: EntityId::new(id),
+                kind: KindId::new("fx/person"),
+                keys: BTreeMap::from([("email".to_owned(), email.into())]),
+                stated: BTreeMap::new(),
+            },
+            at,
+        )
+        .unwrap();
+    }
+    root
+}
+
+/// The fixed model: 62% that Maya replies, 27% that Dan does.
+struct Fixed;
+
+struct Says;
+
+impl Predictor for Says {
+    fn predict(&self, q: &Question, _: &Frame, _: &Seen) -> Result<Distribution, String> {
+        let yes = match q.subject.as_str() {
+            "maya" => 0.62,
+            "dan" => 0.27,
+            _ => 0.5,
+        };
+        Ok(Distribution::Outcomes(BTreeMap::from([
+            ("yes".into(), yes),
+            ("no".into(), 1.0 - yes),
+        ])))
+    }
+}
+
+impl Model for Fixed {
+    fn open(scoring: &Scoring<'_>, db: &Db, record: &Event, now: Time) -> Result<(), String> {
+        scoring
+            .open(db, record, now, &Says)
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+}
+
+type W = Scored<Fixed>;
+
+fn screens_server(root: &Path, clock: &std::sync::Arc<schedule::ManualClock>) -> server::Running {
+    start(options(root, clock).routes(vec![
+        server::core_routes(),
+        server::ingest_routes::routes::<W>(),
+        server::screens::routes::<W>(),
+    ]))
+}
+
+fn add(file: &ServerFile, archive: &str, source: &str) -> serde_json::Value {
+    let (code, body) = send_json(
+        file,
+        "POST",
+        "/add",
+        &serde_json::json!({
+            "path": fixture(archive),
+            "format": "mbox",
+            "source": source,
+            "me": ["sam@example.com"],
+        }),
+    );
+    assert_eq!(code, 200, "{body}");
+    body
+}
+
+fn schema(screen: &str) -> serde_json::Value {
+    let path = manifest().join(format!("../../web/schema/{screen}.schema.json"));
+    serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap()
+}
+
+/// The view model of `screen`, checked against the screen's JSON Schema.
+fn view(file: &ServerFile, screen: &str) -> serde_json::Value {
+    let (code, body) = get(file, &format!("/view/{screen}"));
+    assert_eq!(code, 200, "{body}");
+    let json: serde_json::Value = serde_json::from_str(&body).unwrap();
+    let validator = jsonschema::validator_for(&schema(screen)).unwrap();
+    let errors: Vec<String> = validator
+        .iter_errors(&json)
+        .map(|e| format!("{} at {}", e, e.instance_path()))
+        .collect();
+    assert!(
+        errors.is_empty(),
+        "{screen} does not fit its schema: {errors:#?}\n{json:#}"
+    );
+    json
+}
+
+fn rows(ledger: &serde_json::Value) -> Vec<serde_json::Value> {
+    ledger["panels"]["forecasts"]["data"]["rows"]
+        .as_array()
+        .cloned()
+        .unwrap()
+}
+
+fn tile<'a>(ledger: &'a serde_json::Value, label: &str) -> &'a serde_json::Value {
+    ledger["panels"]["tiles"]["data"]["tiles"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["label"] == label)
+        .unwrap_or_else(|| panic!("no tile {label} in {ledger:#}"))
+}
+
+fn row<'a>(rows: &'a [serde_json::Value], who: &str) -> &'a serde_json::Value {
+    rows.iter()
+        .find(|r| r["text"].as_str().unwrap().starts_with(who))
+        .unwrap_or_else(|| panic!("no row for {who} in {rows:#?}"))
+}
+
+/// An open event stream, as the screens hold one.
+struct Stream(BufReader<TcpStream>);
+
+impl Stream {
+    fn open(file: &ServerFile) -> Stream {
+        let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, file.port));
+        let mut s = TcpStream::connect(addr).unwrap();
+        s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+        write!(
+            s,
+            "GET /events HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nCookie: rehearsal-{}={}\r\n\r\n",
+            file.port, file.port, file.token
+        )
+        .unwrap();
+        let mut reader = BufReader::new(s);
+        let mut status = String::new();
+        reader.read_line(&mut status).unwrap();
+        assert!(status.starts_with("HTTP/1.1 200"), "{status}");
+        Stream(reader)
+    }
+
+    /// The next event's name and data.
+    fn next(&mut self) -> (String, serde_json::Value) {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let mut name = None;
+        loop {
+            assert!(Instant::now() < deadline, "no event within ten seconds");
+            let mut line = String::new();
+            self.0.read_line(&mut line).unwrap();
+            let line = line.trim_end();
+            if let Some(n) = line.strip_prefix("event: ") {
+                name = Some(n.to_owned());
+            } else if let Some(d) = line.strip_prefix("data: ") {
+                return (
+                    name.take().expect("a named event"),
+                    serde_json::from_str(d).unwrap(),
+                );
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Sentence 1, done when 4: the screens come from inside the binary.
+
+#[test]
+fn every_screen_and_its_files_are_served_from_inside_the_binary() {
+    let dist = manifest().join("../../web/dist");
+    assert!(
+        server::screens::file("index.html").is_some(),
+        "this binary was built without web/dist"
+    );
+    let root = folder("screens-served");
+    let running = start_with(&root, vec![server::screens::routes::<W>()], vec![]);
+    let file = running.info().clone();
+
+    let built = fs::read_to_string(dist.join("index.html")).unwrap();
+    let script = built
+        .split('"')
+        .find(|s| s.starts_with("/assets/index-") && s.ends_with(".js"))
+        .unwrap()
+        .to_owned();
+    for path in [
+        "/",
+        "/today",
+        "/s/a-situation",
+        "/s/a-situation/runs/r1",
+        "/chat/someone",
+        "/world",
+        "/world/person/someone",
+        "/ledger",
+        "/sources",
+    ] {
+        let (code, head, body) = exchange(file.port, &format!("GET {path}"), &good(&file), b"");
+        let body = String::from_utf8(body).unwrap();
+        assert_eq!(code, 200, "{path}: {body}");
+        assert_eq!(header(&head, "cache-control"), Some("no-store"), "{path}");
+        assert!(
+            header(&head, "content-type")
+                .unwrap()
+                .starts_with("text/html"),
+            "{path}"
+        );
+        assert!(
+            body.contains(r#"<meta name="rehearsal-data" content="live">"#),
+            "{path} is not marked live: {body}"
+        );
+        assert!(body.contains(&script), "{path} does not load {script}");
+    }
+
+    // Every built file is served byte for byte, under its path.
+    let mut assets = 0;
+    for entry in fs::read_dir(dist.join("assets")).unwrap().flatten() {
+        let name = entry.file_name().into_string().unwrap();
+        let (code, head, body) =
+            exchange(file.port, &format!("GET /assets/{name}"), &good(&file), b"");
+        assert_eq!(code, 200, "{name}");
+        assert_eq!(body, fs::read(entry.path()).unwrap(), "{name} differs");
+        if name.ends_with(".js") {
+            assert_eq!(
+                header(&head, "content-type"),
+                Some("text/javascript; charset=utf-8")
+            );
+        }
+        assets += 1;
+    }
+    assert!(assets > 0);
+    assert_eq!(
+        server::screens::files()
+            .filter(|p| p.starts_with("assets/"))
+            .count(),
+        assets
+    );
+    // The screens' own fixtures are invented data and stay out.
+    assert!(server::screens::files().all(|p| !p.starts_with("fixtures/")));
+    assert_eq!(get(&file, "/fixtures/ledger/filled.json").0, 404);
+    assert_eq!(get(&file, "/assets/none.js").0, 404);
+}
+
+// ---------------------------------------------------------------------------
+// The browser's door: the link `up` prints becomes a cookie.
+
+#[test]
+fn the_link_from_up_becomes_a_cookie_that_opens_the_screens_and_nothing_else_does() {
+    let root = folder("screens-cookie");
+    let running = start_with(&root, vec![server::screens::routes::<W>()], vec![]);
+    let file = running.info().clone();
+    let host = ("Host", format!("127.0.0.1:{}", file.port));
+    let name = format!("rehearsal-{}", file.port);
+
+    let (code, head, _) = exchange(
+        file.port,
+        &format!("GET /ledger?token={}&fixture=x", file.token),
+        std::slice::from_ref(&host),
+        b"",
+    );
+    assert_eq!(code, 303);
+    assert_eq!(header(&head, "location"), Some("/ledger?fixture=x"));
+    let cookie = header(&head, "set-cookie").unwrap();
+    assert_eq!(
+        cookie,
+        format!("{name}={}; Path=/; HttpOnly; SameSite=Strict", file.token)
+    );
+    assert_eq!(header(&head, "referrer-policy"), Some("no-referrer"));
+
+    let with = |cookie: String| vec![host.clone(), ("Cookie", cookie)];
+    let call =
+        |line: &str, headers: Vec<(&str, String)>| exchange(file.port, line, &headers, b"").0;
+    assert_eq!(
+        call(
+            "GET /view/ledger",
+            with(format!("a=b; {name}={}", file.token))
+        ),
+        200
+    );
+    assert_eq!(call("GET /view/ledger", with(format!("{name}=wrong"))), 401);
+    assert_eq!(
+        call(
+            "GET /view/ledger",
+            with(format!("rehearsal-1={}", file.token))
+        ),
+        401,
+        "another server's cookie"
+    );
+    assert_eq!(
+        call("GET /view/ledger?token=wrong", vec![host.clone()]),
+        401
+    );
+    assert_eq!(
+        call(
+            &format!("POST /drop?name=a.mbox&token={}", file.token),
+            vec![host.clone()]
+        ),
+        401,
+        "the token in a query opens a GET only"
+    );
+    let mut elsewhere = with(format!("{name}={}", file.token));
+    elsewhere.push(("Origin", "http://example.net".into()));
+    assert_eq!(call("GET /view/ledger", elsewhere), 403);
+}
+
+// ---------------------------------------------------------------------------
+// Sentences 2, 3, 5; done when 1 and 2.
+
+#[test]
+fn forecasts_open_on_one_archive_and_settle_on_a_later_one() {
+    let root = world_folder("screens-loop");
+    let clock = clock();
+    clock.set(t("2026-12-07T10:30:00Z"));
+    let running = screens_server(&root, &clock);
+    let file = running.info().clone();
+
+    // No forecast yet: the ledger is empty, and says so in its empty state.
+    let empty = view(&file, "ledger");
+    assert!(rows(&empty).is_empty());
+    assert!(
+        empty["panels"]["tiles"]["data"]["tiles"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+
+    add(&file, "mail/first.mbox", "mail");
+    let ledger = view(&file, "ledger");
+    let open = rows(&ledger);
+    assert_eq!(open.len(), 2, "{ledger:#}");
+    let (maya, dan) = (row(&open, "Maya"), row(&open, "Dan"));
+    assert_eq!(maya["text"], "Maya: replies within a working day");
+    assert_eq!(maya["result"], "open");
+    assert_eq!(dan["result"], "open");
+    assert_eq!(tile(&ledger, "Open forecasts")["value"], "2");
+
+    // The probability on the screen is the one committed.
+    let db = Db::open(&root).unwrap();
+    let committed = scoring::ledger::Ledger::read(&db, Time::LATEST).unwrap();
+    for f in committed.rows() {
+        let Distribution::Outcomes(p) = &f.said else {
+            panic!("a reply forecast is yes or no")
+        };
+        let shown = row(
+            &open,
+            if f.subject.as_str() == "maya" {
+                "Maya"
+            } else {
+                "Dan"
+            },
+        );
+        assert_eq!(shown["said"]["p"].as_f64().unwrap(), p["yes"] * 100.0);
+    }
+    assert_eq!(maya["said"]["p"], 62.0);
+    assert_eq!(dan["said"]["p"], 27.0);
+
+    // A later archive: Maya replied at noon; Dan did not, and the mail was read past
+    // his window.
+    clock.set(t("2026-12-10T12:00:00Z"));
+    add(&file, "mail/later.mbox", "mail");
+    let ledger = view(&file, "ledger");
+    let settled = rows(&ledger);
+    assert_eq!(settled.len(), 2, "{ledger:#}");
+    let (maya, dan) = (row(&settled, "Maya"), row(&settled, "Dan"));
+    assert_eq!(maya["result"], "yes", "{maya:#}");
+    assert_eq!(maya["outcome"], "Yes, 2 h");
+    assert_eq!(maya["said"]["p"], 62.0);
+    assert_eq!(dan["result"], "silent", "{dan:#}");
+    assert_eq!(dan["outcome"], "No reply");
+    // Brier, over both outcomes: (0.62 − 1)² + (0.38 − 0)² = 0.2888;
+    // (0.27 − 0)² + (0.73 − 1)² = 0.1458. Beside each, the best baseline's.
+    assert_eq!(maya["score"], "0.29");
+    assert_eq!(dan["score"], "0.15");
+    assert_eq!(maya["baseline"], "best baseline 0.50 (global base rate)");
+    assert_eq!(tile(&ledger, "Open forecasts")["value"], "0");
+    assert_eq!(tile(&ledger, "Brier score")["value"], "0.217");
+    let bins = ledger["panels"]["reliability"]["data"]["bins"]
+        .as_array()
+        .unwrap();
+    assert_eq!(
+        bins.iter().map(|b| b["n"].as_u64().unwrap()).sum::<u64>(),
+        2
+    );
+
+    // The same rows as CSV, with the values unrounded.
+    let (code, head, csv) = exchange(file.port, "GET /export/ledger.csv", &good(&file), b"");
+    assert_eq!(code, 200);
+    assert_eq!(
+        header(&head, "content-type"),
+        Some("text/csv; charset=utf-8")
+    );
+    let csv = String::from_utf8(csv).unwrap();
+    let lines: Vec<&str> = csv.lines().collect();
+    assert_eq!(
+        lines[0],
+        "forecast,question,subject,template,said,due,row,result,outcome,score,best_baseline,best_baseline_score,changed"
+    );
+    assert_eq!(lines.len(), 3, "{csv}");
+    assert!(csv.contains(",maya,fx/replies-v1,0.62,"), "{csv}");
+    assert!(csv.contains(",dan,fx/replies-v1,0.27,"), "{csv}");
+}
+
+// ---------------------------------------------------------------------------
+// Sentence 2: settling runs as a scheduled job.
+
+#[test]
+fn the_scheduled_settle_closes_a_forecast_past_its_grace_with_no_new_record() {
+    let root = world_folder("screens-job");
+    let clock = clock();
+    clock.set(t("2026-12-07T10:30:00Z"));
+    let running = start(
+        options(&root, &clock)
+            .routes(vec![
+                server::core_routes(),
+                server::ingest_routes::routes::<W>(),
+                server::screens::routes::<W>(),
+            ])
+            .jobs(vec![wire::jobs::<W>()]),
+    );
+    let file = running.info().clone();
+    add(&file, "mail/first.mbox", "mail");
+    assert!(
+        rows(&view(&file, "ledger"))
+            .iter()
+            .all(|r| r["result"] == "open")
+    );
+
+    // Nothing more is read. A week and more past the window, the job voids both.
+    clock.set(t("2026-12-18T12:00:00Z"));
+    eventually("the settle job voids both forecasts", || {
+        let rows = rows(&view(&file, "ledger"));
+        rows.len() == 2 && rows.iter().all(|r| r["result"] == "void")
+    });
+    let rows = rows(&view(&file, "ledger"));
+    assert!(
+        rows.iter()
+            .all(|r| r["reason"].as_str().is_some_and(|s| !s.is_empty()))
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Sentence 4: Sources.
+
+#[test]
+fn sources_show_state_scope_records_and_a_stale_mark() {
+    let root = world_folder("screens-sources");
+    let clock = clock();
+    clock.set(t("2026-12-07T10:30:00Z"));
+    let running = screens_server(&root, &clock);
+    let file = running.info().clone();
+
+    add(&file, "mail/first.mbox", "mail");
+    for change in [
+        serde_json::json!({"action": "add", "source": "chat"}),
+        serde_json::json!({"action": "add", "source": "slack", "work": true}),
+        serde_json::json!({"action": "block", "source": "chat", "on": "channel", "value": "private"}),
+    ] {
+        let (code, body) = send_json(&file, "POST", "/scope", &change);
+        assert_eq!(code, 200, "{change}: {body}");
+    }
+
+    let sources = view(&file, "sources");
+    let list = sources["panels"]["sources"]["data"]["rows"]
+        .as_array()
+        .unwrap();
+    let by = |name: &str| list.iter().find(|r| r["name"] == name).unwrap().clone();
+    let mail = by("mail");
+    assert_eq!(mail["state"]["text"], "Synced", "{mail:#}");
+    assert_eq!(mail["records"], "2");
+    assert_eq!(mail["how"], "Export files you added");
+    assert_eq!(by("chat")["state"]["text"], "Not read yet");
+    assert_eq!(by("chat")["records"], "0");
+    let slack = by("slack");
+    assert_eq!(slack["state"]["text"], "Off");
+    assert_eq!(slack["area"], "work");
+    let never = sources["panels"]["never"]["data"]["items"]
+        .as_array()
+        .unwrap();
+    assert!(
+        never.iter().any(|i| i == "channel private on chat"),
+        "{never:?}"
+    );
+    assert!(
+        never
+            .iter()
+            .any(|i| i.as_str().unwrap().starts_with("slack: a work source"))
+    );
+    let home = &sources["panels"]["home"]["data"];
+    assert!(
+        home["figures"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|f| f["label"] == "Outbound actions" && f["value"] == "none")
+    );
+
+    // Six days on, nothing new from mail: it is stale, and the ledger says what that
+    // means for its forecasts.
+    clock.set(t("2026-12-13T10:30:00Z"));
+    let sources = view(&file, "sources");
+    let list = sources["panels"]["sources"]["data"]["rows"]
+        .as_array()
+        .unwrap();
+    let mail = list.iter().find(|r| r["name"] == "mail").unwrap();
+    assert_eq!(mail["state"]["text"], "Stale", "{mail:#}");
+    assert_eq!(mail["state"]["tone"], "warn");
+    let ledger = view(&file, "ledger");
+    let caveat = &ledger["panels"]["forecasts"]["caveat"];
+    assert_eq!(caveat["kind"], "stale", "{ledger:#}");
+    assert!(caveat["text"].as_str().unwrap().contains("mail"));
+}
+
+// ---------------------------------------------------------------------------
+// Sentence 4: a file dropped on Sources.
+
+#[test]
+fn a_dropped_file_is_kept_in_the_inbox_read_and_announced() {
+    let root = world_folder("screens-drop");
+    let clock = clock();
+    clock.set(t("2026-12-07T10:30:00Z"));
+    let running = screens_server(&root, &clock);
+    let file = running.info().clone();
+    // You are known from a file added before, so the drop opens your forecasts.
+    add(&file, "mail/first.mbox", "mail");
+    let mut events = Stream::open(&file);
+    assert_eq!(events.next().0, "hello");
+
+    let bytes = fs::read(fixture("mail/later.mbox")).unwrap();
+    clock.set(t("2026-12-10T12:00:00Z"));
+    let (code, _, body) = exchange(
+        file.port,
+        "POST /drop?name=later%20export.mbox&source=mail",
+        &good(&file),
+        &bytes,
+    );
+    let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(code, 200, "{body}");
+    assert_eq!(body["file"], "later export.mbox");
+    assert_eq!(body["counts"]["added"], 2, "{body}");
+    assert_eq!(
+        fs::read(root.join("inbox/later export.mbox")).unwrap(),
+        bytes
+    );
+    let (kind, data) = events.next();
+    assert_eq!(kind, "drop");
+    assert_eq!(data["source"], "mail");
+    assert!(
+        rows(&view(&file, "ledger"))
+            .iter()
+            .all(|r| r["result"] != "open")
+    );
+
+    // A name with no importer stores nothing.
+    let (code, _, _) = exchange(
+        file.port,
+        "POST /drop?name=notes.txt",
+        &good(&file),
+        b"hello",
+    );
+    assert_eq!(code, 415);
+    assert!(!root.join("inbox/notes.txt").exists());
+}

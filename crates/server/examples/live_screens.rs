@@ -1,0 +1,202 @@
+//! A server for the screens' live end-to-end test (`web/e2e/live.spec.ts`, package 2.4):
+//! the app's own routes and screens over an invented world, with what a test needs to
+//! see the loop move.
+//!
+//!     live_screens <empty data folder> <crates/server/tests/fixtures>
+//!
+//! It prints one line, `ready <url> <token>`, and serves until killed.
+//!
+//! - The world: the invented pack `fx` in `packs/`, and two invented people, Maya and
+//!   Dan, in the store.
+//! - A fixed model, so the test sees which probability reached the screen: 62% that
+//!   Maya replies, 27% that Dan does. The app's own model is the kernel's engine.
+//! - One source the app reads by itself, `mailbox`: a file in the data folder, read by
+//!   the mbox importer when "Sync now" runs a sync.
+//! - A clock that moves only when told, from 2026-12-07T10:30:00Z: `POST
+//!   /test/clock?at=<time>`. `GET /test/committed`: each forecast's committed
+//!   probability of yes, from the store.
+//!
+//! Nothing here is in the app. Every name, address and message is invented.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, OnceLock};
+
+use axum::Json;
+use axum::extract::State;
+use axum::http::{StatusCode, Uri};
+use axum::response::{IntoResponse, Response};
+use ingest::Hooks;
+use ingest::job::Wire;
+use kernel::api::Source;
+use kernel::engine::Frame;
+use kernel::nouns::{Entity, EntityId, Event, KindId, SourceId, Time};
+use kernel::questions::{Distribution, Question};
+use privacy::{Book, Marks, On, Rule};
+use schedule::ManualClock;
+use scoring::{Predictor, Scoring, Seen};
+use server::wire::{self, Model};
+use server::{Bind, Options, Route, RouteModule, Shared};
+use sources::files::{FileSource, Format, Options as FileOptions};
+use store::Db;
+
+const MAILBOX: &str = "mailbox.mbox";
+
+static CLOCK: OnceLock<Arc<ManualClock>> = OnceLock::new();
+
+/// The fixed model: 62% that Maya replies, 27% that Dan does.
+struct Fixed;
+
+struct Says;
+
+impl Predictor for Says {
+    fn predict(&self, q: &Question, _: &Frame, _: &Seen) -> Result<Distribution, String> {
+        let yes = match q.subject.as_str() {
+            "maya" => 0.62,
+            "dan" => 0.27,
+            _ => 0.5,
+        };
+        Ok(Distribution::Outcomes(BTreeMap::from([
+            ("yes".into(), yes),
+            ("no".into(), 1.0 - yes),
+        ])))
+    }
+}
+
+impl Model for Fixed {
+    fn open(scoring: &Scoring<'_>, db: &Db, record: &Event, now: Time) -> Result<(), String> {
+        scoring
+            .open(db, record, now, &Says)
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+}
+
+/// The mailbox reader and the scoring hooks with the fixed model.
+struct Live;
+
+impl Wire for Live {
+    fn readers(db: &Db) -> Vec<(SourceId, Box<dyn Source>)> {
+        let id = SourceId::new("mailbox");
+        let fetched = CLOCK
+            .get()
+            .map(|c| schedule::Clock::now(&**c))
+            .unwrap_or(Time(0));
+        let reader = FileSource::new(id.clone(), db.root().join(MAILBOX), Format::Mbox, fetched)
+            .with_options(FileOptions {
+                me: vec!["sam@example.com".into()],
+                ..FileOptions::default()
+            });
+        vec![(id, Box::new(reader))]
+    }
+
+    fn hooks(db: &Db) -> Box<dyn Hooks + '_> {
+        wire::hooks::<Fixed>(db)
+    }
+}
+
+fn copy_dir(from: &Path, to: &Path) {
+    fs::create_dir_all(to).unwrap();
+    for entry in fs::read_dir(from).unwrap().flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            copy_dir(&path, &to.join(entry.file_name()));
+        } else {
+            fs::copy(&path, to.join(entry.file_name())).unwrap();
+        }
+    }
+}
+
+fn setup(root: &Path, fixtures: &Path) {
+    let db = Db::create(root).expect("an empty data folder");
+    copy_dir(&fixtures.join("packs/fx"), &root.join("packs/fx"));
+    fs::copy(fixtures.join("mail/mailbox.mbox"), root.join(MAILBOX)).unwrap();
+    let at = Time::parse("2026-12-01T09:00:00Z").unwrap();
+    let packs = wire::packs(root).expect("the fixture pack loads");
+    for kind in packs[0].schema.kinds.values() {
+        db.put_kind(kind, at).unwrap();
+    }
+    for (id, email) in [("maya", "maya@example.org"), ("dan", "dan@example.org")] {
+        db.put_entity(
+            &Entity {
+                id: EntityId::new(id),
+                kind: KindId::new("fx/person"),
+                keys: BTreeMap::from([("email".to_owned(), email.into())]),
+                stated: BTreeMap::new(),
+            },
+            at,
+        )
+        .unwrap();
+    }
+    ingest::Ingest::open(&db).unwrap();
+    let book = Book::open(&db).unwrap();
+    let mailbox = SourceId::new("mailbox");
+    book.add(&mailbox, Marks::default(), at).unwrap();
+    book.allow(&mailbox, &Rule::new(On::All, "")).unwrap();
+}
+
+/// `POST /test/clock?at=<time>`.
+async fn set_clock(uri: Uri) -> Response {
+    let at = uri
+        .query()
+        .and_then(|q| q.strip_prefix("at="))
+        .and_then(|t| Time::parse(t).ok());
+    match (at, CLOCK.get()) {
+        (Some(at), Some(clock)) => {
+            clock.set(at);
+            Json(serde_json::json!({ "now": at.to_string() })).into_response()
+        }
+        _ => (StatusCode::BAD_REQUEST, "at=<RFC 3339 time>").into_response(),
+    }
+}
+
+/// `GET /test/committed`: each forecast's committed probability of yes, by subject.
+async fn committed(State(shared): State<Shared>) -> Response {
+    let ledger = scoring::ledger::Ledger::read(shared.db(), Time::LATEST).unwrap();
+    let out: Vec<serde_json::Value> = ledger
+        .rows()
+        .iter()
+        .map(|f| {
+            let p = match &f.said {
+                Distribution::Outcomes(p) => p.get("yes").copied(),
+                Distribution::Quantiles { .. } => None,
+            };
+            serde_json::json!({ "subject": f.subject, "p": p, "live": f.live })
+        })
+        .collect();
+    Json(out).into_response()
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    let [_, root, fixtures] = args.as_slice() else {
+        eprintln!("usage: live_screens <empty data folder> <crates/server/tests/fixtures>");
+        std::process::exit(2);
+    };
+    let (root, fixtures) = (PathBuf::from(root), PathBuf::from(fixtures));
+    setup(&root, &fixtures);
+    let clock = Arc::new(ManualClock::new(
+        Time::parse("2026-12-07T10:30:00Z").unwrap(),
+    ));
+    let _ = CLOCK.set(clock.clone());
+    let options = Options::new(&root, "0.1.0-live").clock(clock).routes(vec![
+        server::core_routes(),
+        server::ingest_routes::routes::<Live>(),
+        server::screens::routes::<Live>(),
+        RouteModule {
+            name: "test",
+            routes: vec![
+                Route::post("/test/clock", set_clock),
+                Route::get("/test/committed", committed),
+            ],
+        },
+    ]);
+    let running = match server::bind(options) {
+        Ok(Bind::Bound(bound)) => bound.publish().expect("the server publishes"),
+        Ok(Bind::Held) => panic!("the folder is held by another server"),
+        Err(e) => panic!("{e}"),
+    };
+    println!("ready {} {}", running.info().url, running.info().token);
+    running.wait();
+}

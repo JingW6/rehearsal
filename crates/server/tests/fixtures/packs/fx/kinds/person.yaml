@@ -1,0 +1,4 @@
+kind: fx/person
+version: 1
+about: someone you write to, invented for the tests
+keys: [email]

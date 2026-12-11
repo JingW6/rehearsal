@@ -441,7 +441,9 @@ name = "cli"
 version = "0.1.0"
 dependencies = [
  "ingest",
+ "jiff",
  "kernel",
+ "memory",
  "schedule",
  "serde_json",
  "server",
@@ -1556,6 +1558,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 
 [[package]]
+name = "memory"
+version = "0.1.0"
+dependencies = [
+ "gateway",
+ "kernel",
+ "memory",
+ "schedule",
+ "schemars",
+ "serde",
+ "serde_json",
+ "spec",
+ "store",
+]
+
+[[package]]
 name = "micromap"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2560,13 +2577,18 @@ name = "server"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "forms",
  "futures-util",
  "getrandom 0.4.4",
  "ingest",
+ "jiff",
+ "jsonschema",
  "kernel",
  "privacy",
  "schedule",
+ "scoring",
  "serde",
+ "serde-saphyr",
  "serde_json",
  "server",
  "sources",

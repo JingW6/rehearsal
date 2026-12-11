@@ -12,8 +12,11 @@ pub fn routes() -> Vec<RouteModule> {
     vec![
         // 1.4 · server shell: /health, /status, /shutdown, /events.
         server::core_routes(),
-        // 2.1 · records in: /sync, /ingest, /add, /scope.
-        server::ingest_routes::routes::<ingest::Unwired>(),
+        // 2.1 · records in: /sync, /ingest, /add, /scope. 2.4 wires in scoring.
+        server::ingest_routes::routes::<server::wire::Scored>(),
+        // 2.4 · screens: every screen's page, /view/ledger, /view/sources,
+        // /export/ledger.csv, /settings.toml, /drop.
+        server::screens::routes::<server::wire::Scored>(),
     ]
 }
 
@@ -24,6 +27,8 @@ pub fn commands() -> Vec<CommandModule> {
         crate::shell::module(),
         // 2.1 · records in: sync, add, ingest --stdin, scope.
         crate::records::module(),
+        // 2.4 · screens: ledger.
+        crate::ledger::module(),
     ]
 }
 
@@ -32,7 +37,11 @@ pub fn jobs() -> Vec<JobModule> {
     vec![
         // 1.4 · server shell: the daily snapshot.
         schedule::snapshot::module(),
-        // 2.1 · records in: sync every 30 minutes.
-        ingest::job::module::<ingest::Unwired>(),
+        // 2.1 · records in: sync every 30 minutes. 2.4 wires in scoring.
+        ingest::job::module::<server::wire::Scored>(),
+        // 2.4 · scoring: settle every 30 minutes.
+        server::wire::jobs::<server::wire::Scored>(),
+        // 3.1 · memory: consolidate when due, rebuild and compare cards monthly.
+        memory::job::module(),
     ]
 }

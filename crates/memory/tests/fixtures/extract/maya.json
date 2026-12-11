@@ -1,0 +1,120 @@
+{
+  "w1": {
+    "candidates": [
+      {
+        "about": "person/maya",
+        "situation": "a date is at risk",
+        "behaviour": "asks for a written plan the same day",
+        "evidence": [
+          "w1"
+        ],
+        "op": "add",
+        "target": null
+      },
+      {
+        "about": "person/maya",
+        "situation": "a release slips",
+        "behaviour": "escalates to her director",
+        "evidence": [],
+        "op": "add",
+        "target": null
+      },
+      {
+        "about": "person/maya",
+        "situation": "always",
+        "behaviour": "is a perfectionist",
+        "evidence": [
+          "w1"
+        ],
+        "op": "add",
+        "target": null
+      },
+      {
+        "about": "person/maya",
+        "situation": "a demo is booked",
+        "behaviour": "asks for a dry run the day before",
+        "evidence": [
+          "x-not-in-this-episode"
+        ],
+        "op": "add",
+        "target": null
+      },
+      {
+        "about": "person/someone-else",
+        "situation": "a date is at risk",
+        "behaviour": "goes quiet for a day",
+        "evidence": [
+          "w2"
+        ],
+        "op": "add",
+        "target": null
+      }
+    ]
+  },
+  "w3": {
+    "candidates": [
+      {
+        "about": "person/maya",
+        "situation": "a date is at risk",
+        "behaviour": "asks for a written plan the same day",
+        "evidence": [
+          "w3"
+        ],
+        "op": "update",
+        "target": "n1"
+      },
+      {
+        "about": "person/maya",
+        "situation": "the weather comes up",
+        "behaviour": "mentions her commute",
+        "evidence": [
+          "w3"
+        ],
+        "op": "nothing",
+        "target": null
+      }
+    ]
+  },
+  "w4": {
+    "candidates": [
+      {
+        "about": "person/maya",
+        "situation": "a date is at risk",
+        "behaviour": "waits for the weekly sync to discuss it",
+        "evidence": [
+          "w4"
+        ],
+        "op": "close",
+        "target": "n1"
+      }
+    ]
+  },
+  "s1": {
+    "candidates": [
+      {
+        "about": "person/maya",
+        "situation": "Q4 dates come up",
+        "behaviour": "answers at once without checking with anyone",
+        "evidence": [
+          "s1"
+        ],
+        "op": "close",
+        "target": "n1"
+      }
+    ]
+  },
+  "x1": {
+    "candidates": [
+      {
+        "about": "person/maya",
+        "situation": "the harbour office calls",
+        "behaviour": "answers within the hour",
+        "evidence": [
+          "x1"
+        ],
+        "op": "update",
+        "target": "n1"
+      }
+    ]
+  }
+}
