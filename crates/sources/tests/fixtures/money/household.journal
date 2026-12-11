@@ -1,0 +1,15 @@
+; An invented household journal
+account assets:checking
+account expenses:food
+
+2026/12/08 * Corner Bakery | Bread and coffee
+    expenses:food            $12.50
+    assets:checking         $-12.50
+
+2026-12-07 ! (1042) Hardware Barn | Hose and fittings
+    liabilities:card        -45.00 USD   ; paid by card
+    expenses:garden
+
+2026-12-09=2026-12-10 Salary
+    assets:checking       1,234.56 USD
+    income:salary

@@ -1,0 +1,79 @@
+{
+ "name": "Ada Quill",
+ "type": "personal_chat",
+ "id": 4100000001,
+ "messages": [
+  {
+   "id": 101,
+   "type": "service",
+   "date": "2026-12-08T09:58:02",
+   "date_unixtime": "1796723882",
+   "actor": "Sam Ferro",
+   "actor_id": "user4100000002",
+   "action": "phone_call",
+   "duration_seconds": 64,
+   "text": "",
+   "text_entities": []
+  },
+  {
+   "id": 102,
+   "type": "message",
+   "date": "2026-12-08T10:43:12",
+   "date_unixtime": "1796726592",
+   "from": "Ada Quill",
+   "from_id": "user4100000001",
+   "text": "Is the pump running?",
+   "text_entities": [
+    {
+     "type": "plain",
+     "text": "Is the pump running?"
+    }
+   ]
+  },
+  {
+   "id": 103,
+   "type": "message",
+   "date": "2026-12-08T10:45:30",
+   "date_unixtime": "1796726730",
+   "edited": "2026-12-08T10:52:00",
+   "edited_unixtime": "1796727120",
+   "from": "Sam Ferro",
+   "from_id": "user4100000002",
+   "text": [
+    "Not yet, see ",
+    {
+     "type": "link",
+     "text": "https://example.org/pump-log"
+    },
+    " for the log."
+   ],
+   "text_entities": [
+    {
+     "type": "plain",
+     "text": "Not yet, see "
+    },
+    {
+     "type": "link",
+     "text": "https://example.org/pump-log"
+    },
+    {
+     "type": "plain",
+     "text": " for the log."
+    }
+   ]
+  },
+  {
+   "id": 104,
+   "type": "message",
+   "date": "2026-12-08T10:45:51",
+   "date_unixtime": "1796726751",
+   "from": "Ada Quill",
+   "from_id": "user4100000001",
+   "photo": "photos/photo_1@08-12-2026_10-45-51.jpg",
+   "width": 1280,
+   "height": 960,
+   "text": "",
+   "text_entities": []
+  }
+ ]
+}

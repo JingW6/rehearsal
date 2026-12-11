@@ -1,0 +1,17 @@
+From ada@example.org Tue Dec  8 10:43:12 2026
+Message-ID: <b1.ada@example.org>
+Date: Tue, 08 Dec 2026 10:43:12 +0000
+From: Ada Quill <ada@example.org>
+To: sam@example.com
+Subject: A good message
+
+This one is fine.
+
+From MAILER-DAEMON
+Message-ID: <b2.ada@example.org>
+Date: someday soon
+From: Ada Quill <ada@example.org>
+To: sam@example.com
+Subject: A message with no date
+
+The Date header does not read.

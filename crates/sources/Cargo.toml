@@ -1,0 +1,20 @@
+[package]
+name = "sources"
+description = "One reader per source. files/: importers for exports and files, behind the kernel's Source trait."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+kernel = { path = "../kernel" }
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = "1.0.149"
+serde-saphyr = "3.0.0"
+sha2 = "0.11.0"
+csv = "1.4.0"
+mail-parser = "0.11"
+outlook-pst = "1.2.0"
+calamine = "0.40.0"
+lopdf = { version = "0.48.0", default-features = false }
+jiff = { version = "0.2", default-features = false, features = ["std", "tz-system", "tzdb-bundle-always"] }

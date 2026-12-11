@@ -1,0 +1,24 @@
+option "title" "Invented household"
+option "operating_currency" "USD"
+
+* Accounts
+2026-01-01 open Assets:Checking USD
+2026-01-01 open Liabilities:Card USD
+2026-01-01 open Expenses:Food
+2026-01-01 open Expenses:Garden
+2026-01-01 open Income:Salary
+
+2026-12-08 * "Corner Bakery" "Bread and coffee"
+  Expenses:Food                     12.50 USD
+  Assets:Checking                  -12.00 USD
+
+2026-12-07 ! "Hardware Barn" "Hose and fittings" #garden
+  receipt: "kept in the shed"
+  Liabilities:Card                 -45.00 USD
+  Expenses:Garden
+
+2026-12-09 txn "Salary"
+  Assets:Checking                 1234.56 USD
+  Income:Salary
+
+2026-12-10 balance Assets:Checking 1222.06 USD

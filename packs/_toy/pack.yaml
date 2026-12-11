@@ -11,6 +11,7 @@ adds:
   behaviours: [_toy/pump_fill-v1, _toy/tank_level-v1]
   questions: [_toy/filled_by-v1, _toy/level_at-v1]
   choices: [_toy/request_fill, _toy/boost, _toy/wait]
+  sources: [_toy/level_readings]
 permissions: {network: none, model: none}
 code: none
 settles_per_month: about 30
