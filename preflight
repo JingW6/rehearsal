@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Everything that must pass before a merge, run once, locally, in one command
+# (design §15, package 0.3). Nothing runs on push or on a pull request.
+#
+#   ./preflight
+#
+# Every step and every test file runs, even after one fails, and the summary names
+# the failures. The script exits non-zero if any step failed. The model check needs
+# Java 11 or later and spec/tools/tla2tools.jar; spec/README.md has the one-line
+# download.
+
+set -uo pipefail
+cd "$(dirname "$0")"
+
+failed=()
+
+step() {
+  local name=$1
+  shift
+  printf '\n==> %s\n    %s\n' "$name" "$*"
+  if "$@"; then
+    printf '<== %s: ok\n' "$name"
+  else
+    printf '<== %s: FAILED\n' "$name"
+    failed+=("$name")
+  fi
+}
+
+no_workflows() {
+  local found
+  found=$(find .github/workflows -type f 2>/dev/null)
+  if [[ -n $found ]]; then
+    printf 'No check may run on push or on a pull request. Remove:\n%s\n' "$found"
+    return 1
+  fi
+}
+
+step "no workflow files" no_workflows
+step "build" cargo build --workspace --all-targets --locked
+step "unit tests" cargo test --workspace --lib --bins --locked --no-fail-fast
+step "property tests: the 31 first wordings and 15 corrected cases" \
+  cargo test --locked --no-fail-fast -p spec --test '*'
+step "integration tests: fixture replays, property tests on real code, end-to-end" \
+  cargo test --locked --no-fail-fast --workspace --exclude spec --test '*'
+step "doc tests" cargo test --workspace --doc --locked --no-fail-fast
+step "model check: spec/check.py, 46 cases" python3 spec/check.py
+
+if ((${#failed[@]})); then
+  printf '\npreflight FAILED:\n'
+  printf '  - %s\n' "${failed[@]}"
+  exit 1
+fi
+printf '\npreflight passed\n'
