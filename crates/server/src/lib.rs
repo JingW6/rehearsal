@@ -1,0 +1,42 @@
+//! The process that owns the data folder (design §11, package 1.4). Safe to start from
+//! several sessions at once: one server per data folder.
+//!
+//! - [`folder`]: the lock, `server.json` and `settings.toml`. An exclusive
+//!   operating-system lock on the data folder, held for the server's whole life.
+//! - [`bind`] and [`Bound::publish`]: take the lock, bind 127.0.0.1 on a free port, put
+//!   in-flight jobs back in the queue, write `{port, url, token, version}` to a file only
+//!   you can read, and serve. [`Running`] is the server while it serves.
+//! - Every HTTP call carries the token, and the Host and Origin headers are checked
+//!   (`guard`). [`core_routes`]: `/health`, `/status`, `/shutdown` and the event stream
+//!   `/events` ([`events`]).
+//! - [`down`]: ask the server to stop over its own port, with the token. Nothing is
+//!   signalled by process id, name or port. A `server.json` with no lock behind it is
+//!   stale and is deleted.
+//! - [`status`]: whether a server runs, its URL and version, the queue and any paused
+//!   job. [`settings`]: `settings.toml`, read at start and whenever it changes.
+//! - Registries: [`Routes`] here, [`commands::Commands`] for the CLI, and
+//!   [`schedule::Jobs`] for scheduled jobs. Each is a list a package adds one module to;
+//!   a name registered twice fails at start, and the message names both modules.
+//! - [`client`]: how `up`, `down` and `status` reach a running server.
+
+#![forbid(unsafe_code)]
+
+pub mod client;
+pub mod commands;
+mod down;
+pub mod events;
+pub mod folder;
+mod guard;
+mod routes;
+mod run;
+pub mod settings;
+pub mod status;
+mod token;
+
+pub use down::{Down, DownError, down};
+#[cfg(feature = "first-wording")]
+pub use down::{FirstWording, down_as_first_worded};
+pub use folder::ServerFile;
+pub use routes::{Route, RouteModule, Routes, core_routes};
+pub use run::{Bind, Bound, Options, Running, Shared, StartError, bind};
+pub use status::Status;
