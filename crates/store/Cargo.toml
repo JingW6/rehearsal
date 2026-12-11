@@ -1,0 +1,28 @@
+[package]
+name = "store"
+description = "Where everything is kept: one SQLite file with three logs kept apart, the ledger, projections, snapshots and the erasure operation."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[features]
+# The SQLCipher build of the same crate (design §06). Keys come from package 6.3.
+encryption = ["rusqlite/bundled-sqlcipher-vendored-openssl"]
+# The rules as first worded, one switch per flaw, for the property tests of [Erase].
+# Never on in the app.
+first-wording = []
+
+[dependencies]
+kernel = { path = "../kernel" }
+# SQLite compiled in; the bundled build turns FTS5 on (design §06).
+rusqlite = { version = "0.44.0", default-features = false, features = ["bundled"] }
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = "1.0.149"
+sha2 = "0.11.0"
+
+[dev-dependencies]
+# The tests turn the first-wording switches on; the app never does.
+store = { path = ".", features = ["first-wording"] }
+spec = { path = "../../spec" }
+proptest = "1.12.0"

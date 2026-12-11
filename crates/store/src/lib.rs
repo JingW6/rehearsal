@@ -1,0 +1,249 @@
+//! Where everything is kept (design §04, package 0.2): one SQLite file in a data folder,
+//! with three logs kept apart. Append-only, except erasure.
+//!
+//! - [`Db`] opens a data folder ([`folder`]): `rehearsal.db`, `blobs/`, `snapshots/`,
+//!   `inbox/`, `kinds/` and `packs/`. Opening checks that the data is not newer than this
+//!   binary and runs SQLite's integrity check before anything is written, then applies
+//!   the migrations it lacks.
+//! - [`Db`] implements the kernel's [`Store`](kernel::api::Store): the observed, proposed
+//!   and simulated logs, the ledger (forecasts, resolutions, correction rows and scores,
+//!   each filed under its set-up key) and belief versions. One call writes records and
+//!   their cursor in one transaction.
+//! - The database itself refuses an update or a delete on a log row, except the one
+//!   update erasure makes (`src/sql/0001.sql`).
+//! - Projections are rebuilt from the logs: the full-text index over current records,
+//!   and one typed table per kind holding each entity's state ([`Projections`]).
+//! - Snapshots: local copies of the database, seven kept.
+//! - Erasure ([`Db::erase`]): content goes from every copy, each row stays with a
+//!   content-free marker, and runs that used the content are marked not replayable.
+//!
+//! Erasure is not a kernel verb and is not on `Store`. Library crates reach their own
+//! tables (jobs, the schedule) through [`Db::read_sql`] and [`Db::write_sql`].
+
+#![forbid(unsafe_code)]
+
+use std::fmt;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
+
+use kernel::api::StoreError;
+use rusqlite::{Connection, OpenFlags, Transaction};
+
+pub use rusqlite;
+
+mod copies;
+mod erase;
+pub mod folder;
+mod logs;
+mod migrate;
+mod project;
+mod runs;
+mod snapshot;
+
+#[cfg(feature = "first-wording")]
+pub use erase::FirstWording;
+pub use erase::{Erased, Target};
+pub use migrate::SCHEMA_VERSION;
+pub use project::{Projections, kind_table};
+pub use runs::RunRecord;
+pub use snapshot::SNAPSHOTS_KEPT;
+
+/// One data folder, open.
+pub struct Db {
+    root: PathBuf,
+    conn: Mutex<Connection>,
+}
+
+/// Why a data folder did not open. Nothing was written to it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum OpenError {
+    /// There is no database in this folder.
+    Missing(PathBuf),
+    /// `create` was asked for a folder that already holds a database.
+    Exists(PathBuf),
+    /// The data was written by a newer version of this program.
+    Newer { found: u32, supported: u32 },
+    /// The database fails SQLite's integrity check; what it found.
+    Corrupt(Vec<String>),
+    /// A file or folder could not be read or made.
+    Io(String),
+    /// SQLite refused something else.
+    Sqlite(String),
+}
+
+impl fmt::Display for OpenError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            OpenError::Missing(root) => {
+                write!(f, "there is no Rehearsal data in {}", root.display())
+            }
+            OpenError::Exists(root) => {
+                write!(f, "{} already holds Rehearsal data", root.display())
+            }
+            OpenError::Newer { found, supported } => write!(
+                f,
+                "this data folder was written by a newer version of Rehearsal (schema \
+                 {found}; this version reads up to schema {supported}). Install the newer \
+                 version to open it; nothing was changed."
+            ),
+            OpenError::Corrupt(found) => write!(
+                f,
+                "the database failed its integrity check and was not opened; nothing was \
+                 written to it. Restore a snapshot from snapshots/. What the check found: {}",
+                found.join("; ")
+            ),
+            OpenError::Io(why) => write!(f, "the data folder could not be opened: {why}"),
+            OpenError::Sqlite(why) => write!(f, "the database could not be opened: {why}"),
+        }
+    }
+}
+
+impl std::error::Error for OpenError {}
+
+fn sqlite_open(e: rusqlite::Error) -> OpenError {
+    OpenError::Sqlite(e.to_string())
+}
+
+/// SQLite's errors, as the kernel's store error.
+pub(crate) trait Sql<T> {
+    fn sql(self) -> Result<T, StoreError>;
+}
+
+impl<T> Sql<T> for rusqlite::Result<T> {
+    fn sql(self) -> Result<T, StoreError> {
+        self.map_err(|e| StoreError(e.to_string()))
+    }
+}
+
+impl<T> Sql<T> for serde_json::Result<T> {
+    fn sql(self) -> Result<T, StoreError> {
+        self.map_err(|e| StoreError(format!("a stored value: {e}")))
+    }
+}
+
+pub(crate) fn refuse<T>(why: impl Into<String>) -> Result<T, StoreError> {
+    Err(StoreError(why.into()))
+}
+
+/// The settings every connection to a store file runs with: deleted content is
+/// overwritten with zeros, so erasure leaves no text in free pages; the rollback journal
+/// is deleted at each commit; foreign keys hold.
+pub(crate) fn configure(conn: &Connection) -> rusqlite::Result<()> {
+    conn.pragma_update_and_check(None, "journal_mode", "DELETE", |r| r.get::<_, String>(0))?;
+    conn.pragma_update(None, "secure_delete", "ON")?;
+    conn.pragma_update(None, "foreign_keys", "ON")?;
+    Ok(())
+}
+
+impl Db {
+    /// Make a new data folder at `root`, with its folders and an empty database.
+    pub fn create(root: &Path) -> Result<Db, OpenError> {
+        let path = root.join(folder::DB_FILE);
+        if path.exists() {
+            return Err(OpenError::Exists(root.to_path_buf()));
+        }
+        folder::make(root).map_err(|e| OpenError::Io(e.to_string()))?;
+        let mut conn = Connection::open_with_flags(
+            &path,
+            OpenFlags::SQLITE_OPEN_READ_WRITE
+                | OpenFlags::SQLITE_OPEN_CREATE
+                | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )
+        .map_err(sqlite_open)?;
+        configure(&conn).map_err(sqlite_open)?;
+        migrate::up(&mut conn).map_err(sqlite_open)?;
+        Ok(Db {
+            root: root.to_path_buf(),
+            conn: Mutex::new(conn),
+        })
+    }
+
+    /// Open the data folder at `root`. Before anything is written, it refuses data newer
+    /// than this binary and a database that fails the integrity check. Then it applies
+    /// the migrations the database lacks and makes any missing folder.
+    pub fn open(root: &Path) -> Result<Db, OpenError> {
+        let path = root.join(folder::DB_FILE);
+        if !path.is_file() {
+            return Err(OpenError::Missing(root.to_path_buf()));
+        }
+        let mut conn = Connection::open_with_flags(
+            &path,
+            OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )
+        .map_err(sqlite_open)?;
+        // Reads only, until both checks pass.
+        let found = migrate::version(&conn).map_err(|e| OpenError::Corrupt(vec![e.to_string()]))?;
+        if found > SCHEMA_VERSION {
+            return Err(OpenError::Newer {
+                found,
+                supported: SCHEMA_VERSION,
+            });
+        }
+        let problems = migrate::integrity(&conn);
+        if !problems.is_empty() {
+            return Err(OpenError::Corrupt(problems));
+        }
+        configure(&conn).map_err(sqlite_open)?;
+        migrate::up(&mut conn).map_err(sqlite_open)?;
+        folder::make(root).map_err(|e| OpenError::Io(e.to_string()))?;
+        let db = Db {
+            root: root.to_path_buf(),
+            conn: Mutex::new(conn),
+        };
+        // Blob files an interrupted erasure left behind.
+        db.sweep_blobs().map_err(|e| OpenError::Io(e.0))?;
+        Ok(db)
+    }
+
+    /// The data folder.
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// The database file in it.
+    pub fn db_path(&self) -> PathBuf {
+        self.root.join(folder::DB_FILE)
+    }
+
+    /// The schema version the database is at.
+    pub fn schema_version(&self) -> Result<u32, StoreError> {
+        migrate::version(&self.lock()).sql()
+    }
+
+    /// Read with SQL, for a library crate's own tables. A log row cannot be changed this
+    /// way either: the database refuses it.
+    pub fn read_sql<T>(
+        &self,
+        f: impl FnOnce(&Connection) -> rusqlite::Result<T>,
+    ) -> Result<T, StoreError> {
+        f(&self.lock()).sql()
+    }
+
+    /// Write with SQL in one transaction, for a library crate's own tables.
+    pub fn write_sql<T>(
+        &self,
+        f: impl FnOnce(&Transaction) -> rusqlite::Result<T>,
+    ) -> Result<T, StoreError> {
+        self.tx(|tx| f(tx).sql())
+    }
+
+    pub(crate) fn lock(&self) -> MutexGuard<'_, Connection> {
+        self.conn
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// Run `f` in one immediate transaction: all of it commits, or none of it.
+    pub(crate) fn tx<T>(
+        &self,
+        f: impl FnOnce(&Transaction) -> Result<T, StoreError>,
+    ) -> Result<T, StoreError> {
+        let mut conn = self.lock();
+        let tx = conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .sql()?;
+        let out = f(&tx)?;
+        tx.commit().sql()?;
+        Ok(out)
+    }
+}
