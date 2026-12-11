@@ -238,6 +238,11 @@ pub fn sent(id: &str, at: Time, source: &str, to: &str) -> Event {
     message(id, at, source, YOU, &[to], true)
 }
 
+/// One message you sent to everyone in `to` through `source`.
+pub fn sent_to(id: &str, at: Time, source: &str, to: &[&str]) -> Event {
+    message(id, at, source, YOU, to, true)
+}
+
 /// A message `from` sent you through `source`.
 pub fn received(id: &str, at: Time, source: &str, from: &str) -> Event {
     message(id, at, source, from, &[YOU], false)
