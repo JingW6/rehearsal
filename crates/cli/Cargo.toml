@@ -18,3 +18,7 @@ server = { path = "../server" }
 ingest = { path = "../ingest" }
 memory = { path = "../memory" }
 serde_json = "1.0.149"
+
+[dev-dependencies]
+# The screens' tests write mail dated a minute ago.
+jiff = { version = "0.2", default-features = false, features = ["std"] }

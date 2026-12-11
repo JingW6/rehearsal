@@ -1,6 +1,6 @@
 [package]
 name = "server"
-description = "The process that owns the data folder: the folder lock, server.json and its token, the HTTP skeleton and event stream, settings, and the registries of routes and commands."
+description = "The process that owns the data folder: the folder lock, server.json and its token, the HTTP skeleton and event stream, settings, the registries of routes and commands, and the screens built into the binary."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -19,9 +19,16 @@ schedule = { path = "../schedule" }
 ingest = { path = "../ingest" }
 privacy = { path = "../privacy" }
 sources = { path = "../sources" }
+# Package 2.4: the scoring hooks of a sync, the engine's forms, and the Ledger and
+# Sources screens' times in your time zone.
+scoring = { path = "../scoring" }
+forms = { path = "../forms" }
+jiff = { version = "0.2", default-features = false, features = ["std", "tz-system", "tzdb-bundle-always"] }
+# The `uses` of a pack's manifest, read as the kernel reads it.
+serde-saphyr = "3.0.0"
 # Server and screens: axum 0.8 on tokio, progress over server-sent events (design §06).
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
-tokio = { version = "1.54.1", features = ["rt", "net", "sync", "time", "macros"] }
+tokio = { version = "1.54.1", features = ["rt", "net", "sync", "time", "macros", "fs", "io-util"] }
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 getrandom = "0.4.4"
 serde = { version = "1.0.228", features = ["derive"] }
@@ -33,3 +40,5 @@ toml_edit = "0.25.21"
 # The tests turn the first-wording switches on; the app never does.
 server = { path = ".", features = ["first-wording"] }
 spec = { path = "../../spec" }
+# The view models the server sends are checked against the screens' JSON Schemas.
+jsonschema = { version = "0.65.0", default-features = false }

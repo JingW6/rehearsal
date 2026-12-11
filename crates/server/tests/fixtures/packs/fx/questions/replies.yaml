@@ -1,0 +1,7 @@
+question: fx/replies-v1
+about: fx/person
+text: replies within a working day
+answer: {outcomes: ["yes", "no"]}
+horizon: 1d
+observer: scoring/reply
+controlled_by: others

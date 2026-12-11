@@ -1,6 +1,6 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type DragEvent } from "react";
 import type { DataHome, Panel as PanelState, SourcesView } from "../view";
-import { pick, useView } from "../data/source";
+import { isLive, pick, useView } from "../data/source";
 import { Frame } from "../app/App";
 import { Btn, Head } from "../app/common";
 import { Panel } from "../parts/Panel";
@@ -58,8 +58,8 @@ function Home({ d }: { d: DataHome }) {
               className="btn btn-s"
               type="button"
               onClick={() => {
-                // Deleting belongs to a later package; this build runs on example data.
-                setNote("Nothing was deleted: this build shows example data only.");
+                // Deleting belongs to a later package.
+                setNote(isLive() ? "Nothing was deleted: deleting comes in a later version." : "Nothing was deleted: this build shows example data only.");
                 close();
               }}
             >
@@ -77,16 +77,119 @@ function Home({ d }: { d: DataHome }) {
   );
 }
 
+/** What the server said, in words: its `error`, or the status. */
+async function refusal(res: Response): Promise<string> {
+  const said = await res.json().then(
+    (b: { error?: unknown }) => (typeof b?.error === "string" ? b.error : null),
+    () => null,
+  );
+  return said ?? `the server answered ${res.status}`;
+}
+
+type Count = { added?: number };
+
+/** "Sync now": one sync of every source the app reads by itself. The view follows by itself. */
+async function syncNow(): Promise<string> {
+  const res = await fetch("/sync", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+  if (!res.ok) return `Sync failed: ${await refusal(res)}.`;
+  const r = (await res.json()) as { sources?: { source: string; counts: Count }[]; failed?: [string, string][] };
+  const read = r.sources ?? [];
+  const failed = r.failed ?? [];
+  const added = read.reduce((n, s) => n + (s.counts.added ?? 0), 0);
+  if (failed.length > 0) return `Sync failed for ${failed.map(([s]) => s).join(", ")}.`;
+  if (read.length === 0) return "Synced: no source reads by itself yet. Add an export file to bring in more.";
+  return `Synced ${read.length} ${read.length === 1 ? "source" : "sources"}: ${added} new ${added === 1 ? "record" : "records"}.`;
+}
+
+/** A file dropped or chosen: kept in the inbox folder and read by the importer its name says. */
+async function dropFile(f: File): Promise<string> {
+  const res = await fetch(`/drop?name=${encodeURIComponent(f.name)}`, { method: "POST", body: f });
+  if (!res.ok) return `${f.name} was not read: ${await refusal(res)}.`;
+  const r = (await res.json()) as { source: string; counts: Count };
+  const added = r.counts.added ?? 0;
+  return `Read ${f.name} into ${r.source}: ${added} new ${added === 1 ? "record" : "records"}.`;
+}
+
 export function Sources({ which }: { which: string }) {
   const vs = useView<SourcesView>("sources", undefined, which);
   const p = <T,>(f: (v: SourcesView) => PanelState<T>) => pick(vs, f);
+  const live = isLive();
+  const [note, setNote] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [over, setOver] = useState(false);
+  const chooser = useRef<HTMLInputElement>(null);
+  const run = async (work: () => Promise<string>) => {
+    setBusy(true);
+    setNote(null);
+    try {
+      setNote(await work());
+    } catch (e) {
+      setNote(`The server did not answer: ${e instanceof Error ? e.message : String(e)}.`);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const files = (list: FileList | null) => {
+    const all = Array.from(list ?? []);
+    if (all.length > 0) run(async () => (await Promise.all(all.map(dropFile))).join(" "));
+  };
+  const drop = live
+    ? {
+        onDragOver: (e: DragEvent) => {
+          e.preventDefault();
+          setOver(true);
+        },
+        onDragLeave: () => setOver(false),
+        onDrop: (e: DragEvent) => {
+          e.preventDefault();
+          setOver(false);
+          files(e.dataTransfer.files);
+        },
+      }
+    : {};
   return (
     <Frame vs={vs} title="Sources" settings={vs.status === "ready" ? vs.view.settings : undefined}>
       <Head
         title="Sources"
         summary={vs.status === "failed" ? `Could not load this screen. ${vs.error}` : "Read-only. Each source lists exactly which people and channels it may read."}
-        actions={<Btn action={{ label: "Add a source" }} />}
+        actions={
+          <>
+            <button
+              className="btn"
+              type="button"
+              disabled={busy}
+              onClick={() => (live ? run(syncNow) : setNote("Nothing was synced: this build shows example data only."))}
+            >
+              Sync now
+            </button>
+            {live ? (
+              <>
+                <button className="btn" type="button" disabled={busy} onClick={() => chooser.current?.click()}>
+                  Add a source
+                </button>
+                <input
+                  ref={chooser}
+                  type="file"
+                  hidden
+                  multiple
+                  aria-label="An export file to add"
+                  onChange={(e) => {
+                    files(e.currentTarget.files);
+                    e.currentTarget.value = "";
+                  }}
+                />
+              </>
+            ) : (
+              <Btn action={{ label: "Add a source" }} />
+            )}
+          </>
+        }
       />
+      {note && (
+        <p className="done-note" role="status" data-note="">
+          {note}
+        </p>
+      )}
       <div className="stack">
         <Panel id="sources.sources" title="Sources" headless flush panel={p((v) => v.panels.sources)} isEmpty={(d) => d.rows.length === 0} empty="No source is connected. Add one, or drop an export into the inbox.">
           {(d) => (
@@ -120,21 +223,30 @@ export function Sources({ which }: { which: string }) {
             </>
           )}
         </Panel>
-        <Panel id="sources.inbox" title="Inbox" note="drop a file, paste a link, or let a coding agent push records" panel={p((v) => v.panels.inbox)} isEmpty={(d) => d.items.length === 0} empty="The inbox is empty. Drop a file into ~/Rehearsal/inbox.">
-          {(d) => (
-            <div className="klist">
-              {d.items.map((it) => (
-                <div key={it.name}>
-                  <b>
-                    {it.name} <span>{it.type}</span>
-                  </b>
-                  <small>{it.detail}</small>
-                  <StateBadge badge={it.badge} />
-                </div>
-              ))}
-            </div>
-          )}
-        </Panel>
+        <div className={over ? "drop over" : "drop"} data-drop={live ? "" : undefined} {...drop}>
+          <Panel
+            id="sources.inbox"
+            title="Inbox"
+            note="drop a file, paste a link, or let a coding agent push records"
+            panel={p((v) => v.panels.inbox)}
+            isEmpty={(d) => d.items.length === 0}
+            empty={live ? "Drop a mail, calendar or bank export here, or choose one with Add a source. It is kept in the inbox folder and read at once." : "The inbox is empty. Drop a file into ~/Rehearsal/inbox."}
+          >
+            {(d) => (
+              <div className="klist">
+                {d.items.map((it) => (
+                  <div key={it.name}>
+                    <b>
+                      {it.name} <span>{it.type}</span>
+                    </b>
+                    <small>{it.detail}</small>
+                    <StateBadge badge={it.badge} />
+                  </div>
+                ))}
+              </div>
+            )}
+          </Panel>
+        </div>
         <div className="two">
           <Panel id="sources.home" title="Where data lives" panel={p((v) => v.panels.home)} isEmpty={(d) => d.figures.length === 0} empty="No data is stored yet.">
             {(d) => <Home d={d} />}

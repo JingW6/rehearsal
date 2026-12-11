@@ -20,6 +20,9 @@
 //! - [`client`]: how `up`, `down` and `status` reach a running server.
 //! - [`ingest_routes`]: the routes of package 2.1 that `sync`, `add`, `ingest --stdin`
 //!   and `scope` call.
+//! - [`wire`], [`views`] and [`screens`] (package 2.4): scoring wired into a sync and a
+//!   scheduled settle, the Ledger and Sources view models, and the screens built into
+//!   the binary with the routes they read.
 
 #![forbid(unsafe_code)]
 
@@ -32,9 +35,12 @@ mod guard;
 pub mod ingest_routes;
 mod routes;
 mod run;
+pub mod screens;
 pub mod settings;
 pub mod status;
 mod token;
+pub mod views;
+pub mod wire;
 
 pub use down::{Down, DownError, down};
 #[cfg(feature = "first-wording")]

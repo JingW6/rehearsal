@@ -1,0 +1,13 @@
+# Invented for the screens' tests (package 2.4): two people you write to, and one
+# question a reply settles. Nothing in it is a real person or message.
+pack: fx
+version: 0.1.0
+kernel: ">=0.1 <0.2"
+purpose: test the Ledger and Sources screens on two invented people
+not_modelled: [what the people write, anything but whether they reply]
+uses: []
+adds:
+  kinds: [fx/person]
+  questions: [fx/replies-v1]
+permissions: {network: none, model: none}
+code: none

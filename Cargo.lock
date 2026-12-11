@@ -441,6 +441,7 @@ name = "cli"
 version = "0.1.0"
 dependencies = [
  "ingest",
+ "jiff",
  "kernel",
  "memory",
  "schedule",
@@ -2575,13 +2576,18 @@ name = "server"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "forms",
  "futures-util",
  "getrandom 0.4.4",
  "ingest",
+ "jiff",
+ "jsonschema",
  "kernel",
  "privacy",
  "schedule",
+ "scoring",
  "serde",
+ "serde-saphyr",
  "serde_json",
  "server",
  "sources",
