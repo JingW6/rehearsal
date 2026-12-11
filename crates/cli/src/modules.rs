@@ -41,5 +41,7 @@ pub fn jobs() -> Vec<JobModule> {
         ingest::job::module::<server::wire::Scored>(),
         // 2.4 · scoring: settle every 30 minutes.
         server::wire::jobs::<server::wire::Scored>(),
+        // 3.1 · memory: consolidate when due, rebuild and compare cards monthly.
+        memory::job::module(),
     ]
 }
