@@ -1,0 +1,164 @@
+// The Ledger and Sources screens on real data (package 2.4), served by the app's own
+// server from inside its binary. Each test starts the example server `live_screens` on
+// a fresh data folder: an invented pack and two invented people, a fixed model (62% that
+// Maya replies, 27% that Dan does), one mailbox the app reads by itself, and a clock the
+// test moves. The browser gets in by the link `rehearsal up` prints.
+import { test as base, expect, type Page } from "@playwright/test";
+import { spawn } from "node:child_process";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+
+const ROOT = join(import.meta.dirname, "..", "..");
+const EXAMPLE = join(ROOT, "target", "debug", "examples", "live_screens");
+const FIXTURES = join(ROOT, "crates", "server", "tests", "fixtures");
+
+type Live = { url: string; token: string };
+
+const test = base.extend<{ live: Live; guard: void }>({
+  live: async ({}, use) => {
+    if (!existsSync(EXAMPLE)) throw new Error("build the live server first: cargo build -p server --example live_screens");
+    const dir = mkdtempSync(join(tmpdir(), "rehearsal-live-"));
+    const child = spawn(EXAMPLE, [join(dir, "data"), FIXTURES], { stdio: ["ignore", "pipe", "inherit"] });
+    const exited = new Promise<void>((done) => child.once("exit", () => done()));
+    const line = await new Promise<string>((ok, fail) => {
+      createInterface({ input: child.stdout! }).once("line", ok);
+      child.once("exit", (code) => fail(new Error(`live_screens stopped before it was ready: ${code}`)));
+    });
+    const [, url, token] = line.split(" ");
+    await use({ url, token });
+    // Our own child, by its process id.
+    child.kill("SIGTERM");
+    await exited;
+    rmSync(dir, { recursive: true, force: true });
+  },
+  baseURL: async ({ live }, use) => use(live.url),
+  // Nothing leaves 127.0.0.1, and nothing errs in the page.
+  guard: [
+    async ({ page }, use) => {
+      const offsite: string[] = [];
+      const errors: string[] = [];
+      await page.route("**/*", (route) => {
+        const url = new URL(route.request().url());
+        if (url.hostname === "127.0.0.1") return route.continue();
+        offsite.push(url.href);
+        return route.abort("internetdisconnected");
+      });
+      page.on("pageerror", (e) => errors.push(String(e)));
+      await use();
+      expect(offsite, "requests that left 127.0.0.1").toEqual([]);
+      expect(errors, "errors in the page").toEqual([]);
+    },
+    { auto: true },
+  ],
+});
+
+const panel = (page: Page, screen: string, id: string) => page.locator(`[data-panel="${screen}.${id}"]`);
+const row = (page: Page, text: RegExp) => panel(page, "ledger", "forecasts").getByRole("row", { name: text });
+
+/** In by the link `up` prints: the token becomes a cookie, and the address loses it. */
+async function enter(page: Page, live: Live, path: string) {
+  await page.goto(`${path}?token=${live.token}`);
+  await expect(page).toHaveURL(new RegExp(`${path}$`));
+  await expect(page.locator("main[data-ready='true']")).toBeVisible();
+}
+
+/** Mark the page, so a later check can tell it was not reloaded. */
+async function mark(page: Page) {
+  await page.evaluate(() => ((window as unknown as { kept: boolean }).kept = true));
+}
+
+async function stillMarked(page: Page) {
+  expect(await page.evaluate(() => (window as unknown as { kept?: boolean }).kept), "the page was reloaded").toBe(true);
+}
+
+test("done when 1 and 2: forecasts open from one archive and settle from a later one, at the probability committed", async ({ page, live }) => {
+  await enter(page, live, "/ledger");
+  await expect(panel(page, "ledger", "forecasts")).toHaveAttribute("data-state", "empty");
+  await mark(page);
+
+  // Import the archive, as `rehearsal add` does. The screen follows without a reload.
+  const added = await page.request.post("/add", {
+    data: { path: join(FIXTURES, "mail", "first.mbox"), format: "mbox", source: "mail", me: ["sam@example.com"] },
+  });
+  expect(added.ok(), await added.text()).toBe(true);
+  const maya = row(page, /Maya: replies within a working day/);
+  const dan = row(page, /Dan: replies within a working day/);
+  await expect(maya).toContainText("62%");
+  await expect(maya).toContainText("Open");
+  await expect(dan).toContainText("27%");
+  await stillMarked(page);
+
+  // The probability on the screen is the one committed.
+  const committed = (await (await page.request.get("/test/committed")).json()) as { subject: string; p: number; live: boolean }[];
+  expect(committed).toHaveLength(2);
+  for (const f of committed) {
+    expect(f.live).toBe(true);
+    const shown = row(page, new RegExp(`^${f.subject[0].toUpperCase()}${f.subject.slice(1)}:`));
+    await expect(shown.locator("td.p").first()).toHaveText(`${Math.round(f.p * 1000) / 10}%`);
+  }
+
+  // Three days on, the later archive is dropped on Sources: Maya replied, Dan did not.
+  expect((await page.request.post("/test/clock?at=2026-12-10T12:00:00Z")).ok()).toBe(true);
+  await page.getByRole("link", { name: "Sources" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Sources" })).toBeVisible();
+  await page.getByLabel("An export file to add").setInputFiles(join(FIXTURES, "mail", "later.mbox"));
+  await expect(page.getByRole("status").filter({ hasText: "Read later.mbox into mail" })).toContainText("2 new records");
+  await expect(panel(page, "sources", "sources").getByRole("row", { name: /^mail Export/ }).locator("td.num")).toHaveText("4");
+
+  await page.getByRole("link", { name: "Ledger" }).click();
+  await expect(maya).toContainText("Yes, 2 h");
+  await expect(maya).toContainText("62%");
+  await expect(maya.locator("td[data-score]")).toContainText("0.29");
+  await expect(maya.locator("td[data-score]")).toContainText("best baseline");
+  await expect(dan).toContainText("No reply");
+  await expect(dan.locator("td[data-score]")).toContainText("0.15");
+  await expect(panel(page, "ledger", "tiles")).toContainText("Brier score");
+  await expect(panel(page, "ledger", "reliability")).toHaveAttribute("data-state", "filled");
+});
+
+test("done when 3: Sync now runs one sync and the screen updates without a reload", async ({ page, live }) => {
+  await enter(page, live, "/sources");
+  const mailbox = panel(page, "sources", "sources").getByRole("row", { name: /^mailbox / });
+  await expect(mailbox).toContainText("Not read yet");
+  await expect(mailbox.locator("td.num")).toHaveText("0");
+  await mark(page);
+
+  await page.getByRole("button", { name: "Sync now" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Synced" })).toHaveText("Synced 1 source: 2 new records.");
+  await expect(mailbox).toContainText("Synced");
+  await expect(mailbox.locator("td.num")).toHaveText("2");
+  await expect(mailbox).toContainText("just now");
+  await stillMarked(page);
+});
+
+test("the ledger exports its rows as CSV, and its settings link to the server's settings.toml", async ({ page, live }) => {
+  await enter(page, live, "/ledger");
+  const csv = page.getByRole("link", { name: "Export CSV" });
+  await expect(csv).toHaveAttribute("href", "/export/ledger.csv");
+  const [download] = await Promise.all([page.waitForEvent("download"), csv.click()]);
+  expect(download.suggestedFilename()).toBe("ledger.csv");
+
+  const links = page.locator("[data-settings] a");
+  await expect(links.first()).toHaveAttribute("href", /^\/settings\.toml#L\d+$/);
+  const settings = await page.request.get("/settings.toml");
+  expect(settings.ok()).toBe(true);
+  expect(await settings.text()).toContain("[working_hours]");
+});
+
+test("served live, no screen shows the example data the screens were built with", async ({ page, live }) => {
+  const asked: string[] = [];
+  page.on("request", (r) => asked.push(new URL(r.url()).pathname));
+  await enter(page, live, "/today");
+  // Every view is asked of the server, none of the built-in examples.
+  expect(asked).toContain("/view/today");
+  expect(asked).toContain("/view/shell");
+  expect(asked.filter((p) => p.startsWith("/fixtures/"))).toEqual([]);
+  // Today is not filled from the store yet (package 3.4): it says so, and shows no
+  // invented situation.
+  await expect(page.locator("main")).toContainText("Could not load this screen. No such route.");
+  await expect(page.locator(".side")).not.toContainText(/\d/);
+  const fixture = await page.request.get("/fixtures/ledger/filled.json");
+  expect(fixture.status()).toBe(404);
+});

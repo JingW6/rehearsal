@@ -399,8 +399,10 @@
           "enum": [
             "yes",
             "no",
-            "silent"
-          ]
+            "silent",
+            "value"
+          ],
+          "description": "`value`: a number question, settled on the value read."
         },
         "outcome": {
           "$ref": "#/definitions/Text"
@@ -410,6 +412,10 @@
         },
         "score": {
           "$ref": "#/definitions/Text"
+        },
+        "baseline": {
+          "$ref": "#/definitions/Text",
+          "description": "The best baseline's score on the same forecast, and which baseline it is."
         },
         "changed": {
           "$ref": "#/definitions/Text"

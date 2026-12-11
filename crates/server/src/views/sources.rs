@@ -1,0 +1,417 @@
+//! Sources (design §09; package 2.4, sentence 4): each source's status, scope and
+//! never-read list, last sync, and a mark on a source that has gone stale. "Sync now"
+//! and the place to drop a file are on the screen; they call `POST /sync` and
+//! `POST /drop`.
+//!
+//! A source is stale when nothing new has reached it in [`STALE_AFTER`]: how far it has
+//! been read, its watermark, lags the clock (§08 "Source": nothing new in its expected
+//! period). While it lags, a silence it could have carried is not settled.
+
+use std::path::Path;
+
+use kernel::nouns::{SourceId, Span, Time};
+use privacy::{Book, On, SourceScope};
+use serde::Serialize;
+use store::Db;
+use store::rusqlite::{OptionalExtension, params};
+
+use super::format;
+use super::{Figure, Panel, SettingLine, StateBadge, setting_lines};
+
+/// The period after which a source with nothing new is marked stale. Every source has
+/// this one period until connectors (package 6.1) bring their own.
+pub const STALE_AFTER: Span = Span(5 * 86_400);
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct SourcesView {
+    pub screen: &'static str,
+    pub settings: Vec<SettingLine>,
+    pub panels: Panels,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Panels {
+    pub sources: Panel<SourceList>,
+    pub inbox: Panel<Inbox>,
+    pub home: Panel<DataHome>,
+    pub never: Panel<NeverRead>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourceRow {
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub area: Option<String>,
+    pub how: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub how_note: Option<String>,
+    pub scope: String,
+    pub records: String,
+    pub last_sync: String,
+    pub state: StateBadge,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub state_note: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct SourceList {
+    pub rows: Vec<SourceRow>,
+    pub footnote: String,
+}
+
+/// Inbox receipts come with package 6.2.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct Inbox {
+    pub items: Vec<serde_json::Value>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct DataHome {
+    pub figures: Vec<Figure>,
+    pub deletes: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct NeverRead {
+    pub items: Vec<String>,
+}
+
+pub const FOOTNOTE: &str =
+    "While a source is stale or signed out, a silence it could have carried is not settled.";
+
+/// What the store knows of one source.
+struct Seen {
+    records: usize,
+    methods: Vec<String>,
+    watermark: Option<Time>,
+    last_sync: Option<Time>,
+    last_failed: bool,
+}
+
+fn seen(db: &Db, source: &SourceId) -> Result<Seen, String> {
+    let s = source.as_str();
+    db.read_sql(|c| {
+        let records: i64 = c.query_row(
+            "SELECT count(DISTINCT l.record) FROM ingest_lines l
+             WHERE l.source = ?1 AND EXISTS (SELECT 1 FROM observed o WHERE o.id = l.record)",
+            [s],
+            |r| r.get(0),
+        )?;
+        let mut q = c.prepare(
+            "SELECT DISTINCT json_extract(o.fields, '$.method') FROM ingest_lines l
+             JOIN observed o ON o.id = l.record WHERE l.source = ?1",
+        )?;
+        let methods: Vec<String> = q
+            .query_map([s], |r| r.get::<_, Option<String>>(0))?
+            .filter_map(|m| m.transpose())
+            .collect::<Result<_, _>>()?;
+        let watermark: Option<i64> = c
+            .query_row(
+                "SELECT watermark FROM watermarks WHERE source = ?1",
+                [s],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let last: Option<(i64, Option<String>)> = c
+            .query_row(
+                "SELECT j.last_run_at, (SELECT state FROM job_seeds WHERE job = j.id LIMIT 1)
+                 FROM jobs j WHERE j.subject = ?1 AND j.last_run_at IS NOT NULL
+                 ORDER BY j.last_run_at DESC, j.created_at DESC LIMIT 1",
+                params![format!("sync:{s}")],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        Ok(Seen {
+            records: usize::try_from(records).unwrap_or(0),
+            methods,
+            watermark: watermark.map(Time).filter(|t| *t != Time::EARLIEST),
+            last_sync: last.as_ref().map(|(t, _)| Time(*t)),
+            last_failed: last.is_some_and(|(_, seed)| seed.as_deref() == Some("failed")),
+        })
+    })
+    .map_err(|e| e.0)
+}
+
+/// The sources that are on and whose watermark lags the clock by more than
+/// [`STALE_AFTER`], by name.
+pub fn stale(db: &Db, now: Time) -> Result<Vec<String>, String> {
+    ingest::Ingest::open(db).map_err(|e| e.to_string())?;
+    let book = Book::open(db).map_err(|e| e.0)?;
+    let mut out = Vec::new();
+    for scope in book.list().map_err(|e| e.0)? {
+        if !scope.enabled {
+            continue;
+        }
+        let s = seen(db, &scope.source)?;
+        if s.watermark.is_some_and(|w| now.since(w) > STALE_AFTER) {
+            out.push(scope.source.to_string());
+        }
+    }
+    Ok(out)
+}
+
+fn scope_text(scope: &SourceScope) -> String {
+    if scope.allow.iter().any(|r| r.on == On::All) {
+        return "everyone in it".into();
+    }
+    let people = scope.allow.iter().filter(|r| r.on == On::Person).count();
+    let channels = scope.allow.iter().filter(|r| r.on == On::Channel).count();
+    let mut parts = Vec::new();
+    if people > 0 {
+        parts.push(format!(
+            "{people} {}",
+            if people == 1 { "person" } else { "people" }
+        ));
+    }
+    if channels > 0 {
+        parts.push(format!(
+            "{channels} {}",
+            if channels == 1 { "channel" } else { "channels" }
+        ));
+    }
+    if parts.is_empty() {
+        "nothing allowed yet".into()
+    } else {
+        parts.join(", ")
+    }
+}
+
+fn how(methods: &[String]) -> (String, Option<String>) {
+    let file = methods.iter().any(|m| m == "export");
+    let agent = methods.iter().any(|m| m == "agent");
+    match (file, agent) {
+        (true, true) => (
+            "Files you added and a coding agent's hand-off".into(),
+            Some("read-only".into()),
+        ),
+        (true, false) => (
+            "Export files you added".into(),
+            Some("rehearsal add, or dropped here".into()),
+        ),
+        (false, true) => (
+            "Handed in by a coding agent".into(),
+            Some("no token stored here".into()),
+        ),
+        (false, false) => ("Nothing read yet".into(), None),
+    }
+}
+
+fn row(db: &Db, scope: &SourceScope, now: Time) -> Result<SourceRow, String> {
+    let s = seen(db, &scope.source)?;
+    let mut area = Vec::new();
+    if scope.marks.work {
+        area.push("work");
+    }
+    if scope.marks.sensitive {
+        area.push("sensitive");
+    }
+    let (how, how_note) = how(&s.methods);
+    let badge = |text: &str, tone| StateBadge {
+        text: text.into(),
+        tone,
+    };
+    let (state, state_note) = if !scope.enabled {
+        (
+            badge("Off", "neutral"),
+            Some(if scope.marks.work {
+                format!(
+                    "work source · on with rehearsal scope enable {}",
+                    scope.source
+                )
+            } else {
+                format!("on with rehearsal scope enable {}", scope.source)
+            }),
+        )
+    } else if s.last_failed {
+        (
+            badge("Sync failed", "serious"),
+            Some("the last sync failed · rehearsal sync says why".into()),
+        )
+    } else {
+        match s.watermark {
+            None => (badge("Not read yet", "neutral"), None),
+            Some(w) if now.since(w) > STALE_AFTER => (
+                badge("Stale", "warn"),
+                Some(format!(
+                    "nothing new since {} · re-export to refresh",
+                    format::moment(w, now)
+                )),
+            ),
+            Some(_) => (badge("Synced", "good"), None),
+        }
+    };
+    Ok(SourceRow {
+        name: scope.source.to_string(),
+        area: (!area.is_empty()).then(|| area.join(" · ")),
+        how,
+        how_note,
+        scope: scope_text(scope),
+        records: format::count(s.records),
+        last_sync: s
+            .last_sync
+            .map(|t| format::ago(t, now))
+            .unwrap_or_else(|| "never".into()),
+        state,
+        state_note,
+    })
+}
+
+fn never(scopes: &[SourceScope]) -> NeverRead {
+    let mut items = Vec::new();
+    for scope in scopes {
+        for rule in &scope.block {
+            items.push(match rule.on {
+                On::All => format!("all of {}", scope.source),
+                _ => format!("{rule} on {}", scope.source),
+            });
+        }
+        if scope.marks.sensitive {
+            items.push(format!("{} by hand-off: sensitive", scope.source));
+        }
+        if scope.marks.work && !scope.enabled {
+            items.push(format!(
+                "{}: a work source, off until you enable it",
+                scope.source
+            ));
+        }
+    }
+    // Attachments are read by type: PDF, calendar, CSV and OFX on; images off (§08).
+    items.push("image attachments".into());
+    NeverRead { items }
+}
+
+fn size_of(path: &Path) -> u64 {
+    match std::fs::metadata(path) {
+        Ok(m) if m.is_file() => m.len(),
+        Ok(m) if m.is_dir() => std::fs::read_dir(path)
+            .map(|entries| entries.flatten().map(|e| size_of(&e.path())).sum())
+            .unwrap_or(0),
+        _ => 0,
+    }
+}
+
+fn files_in(path: &Path) -> usize {
+    std::fs::read_dir(path)
+        .map(|entries| {
+            entries
+                .flatten()
+                .map(|e| {
+                    let p = e.path();
+                    if p.is_dir() { files_in(&p) } else { 1 }
+                })
+                .sum()
+        })
+        .unwrap_or(0)
+}
+
+/// The folder as you would type it: under your home folder, with `~`.
+fn shown(path: &Path) -> String {
+    let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
+    match home.as_deref().and_then(|h| path.strip_prefix(h).ok()) {
+        Some(rest) => format!("~/{}", rest.display()),
+        None => path.display().to_string(),
+    }
+}
+
+fn home(db: &Db, root: &Path, sources: usize) -> Result<DataHome, String> {
+    let (records, forecasts): (i64, i64) = db
+        .read_sql(|c| {
+            Ok((
+                c.query_row("SELECT count(*) FROM observed", [], |r| r.get(0))?,
+                c.query_row("SELECT count(*) FROM forecasts", [], |r| r.get(0))?,
+            ))
+        })
+        .map_err(|e| e.0)?;
+    let database = db.db_path();
+    let mut size = size_of(&database);
+    for suffix in ["-wal", "-shm"] {
+        let mut side = database.clone().into_os_string();
+        side.push(suffix);
+        size += size_of(Path::new(&side));
+    }
+    let blobs = root.join("blobs");
+    let kept = files_in(&blobs);
+    let settings = crate::wire::read_settings(root);
+    let endpoint = settings
+        .endpoints
+        .get("default")
+        .cloned()
+        .unwrap_or_else(|| "local".into());
+    let n = |x: i64| format::count(usize::try_from(x).unwrap_or(0));
+    Ok(DataHome {
+        figures: vec![
+            Figure {
+                label: "Database".into(),
+                value: shown(&database),
+            },
+            Figure {
+                label: "Size".into(),
+                value: format::bytes(size),
+            },
+            Figure {
+                label: "Raw files kept".into(),
+                value: format!(
+                    "{} in blobs/, {}",
+                    format::count(kept),
+                    format::bytes(size_of(&blobs))
+                ),
+            },
+            Figure {
+                label: "Model endpoint".into(),
+                value: endpoint,
+            },
+            Figure {
+                label: "Telemetry".into(),
+                value: "none".into(),
+            },
+            Figure {
+                label: "Outbound actions".into(),
+                value: "none".into(),
+            },
+        ],
+        deletes: vec![
+            format!(
+                "{} records from {} {}",
+                n(records),
+                format::count(sources),
+                if sources == 1 { "source" } else { "sources" }
+            ),
+            format!(
+                "{} forecasts, with their resolutions and scores",
+                n(forecasts)
+            ),
+            format!("{} raw files kept in blobs/", format::count(kept)),
+            "settings.toml, the snapshots and the folder itself".into(),
+        ],
+    })
+}
+
+/// Sources as of `now`.
+pub fn view(db: &Db, now: Time) -> Result<SourcesView, String> {
+    let root = db.root().to_path_buf();
+    // The scope book's and ingest's tables are made by their own crates on first use.
+    ingest::Ingest::open(db).map_err(|e| e.to_string())?;
+    let book = Book::open(db).map_err(|e| e.0)?;
+    let scopes = book.list().map_err(|e| e.0)?;
+    let rows = scopes
+        .iter()
+        .map(|s| row(db, s, now))
+        .collect::<Result<Vec<_>, _>>()?;
+    let settings = std::fs::read_to_string(root.join(crate::folder::SETTINGS_FILE))
+        .map(|text| setting_lines(&text, |k| k.starts_with("endpoints.")))
+        .unwrap_or_default();
+    Ok(SourcesView {
+        screen: "sources",
+        settings,
+        panels: Panels {
+            sources: Panel::ready(SourceList {
+                rows,
+                footnote: FOOTNOTE.into(),
+            }),
+            inbox: Panel::ready(Inbox::default()),
+            home: Panel::ready(home(db, &root, scopes.len())?),
+            never: Panel::ready(never(&scopes)),
+        },
+    })
+}
