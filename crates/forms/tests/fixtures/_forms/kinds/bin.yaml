@@ -1,0 +1,33 @@
+kind: _forms/bin
+version: 1
+about: a bin of parts on a shelf, such as bin B1
+keys: [tag]
+attributes:
+  units:
+    type: number
+    unit: parts
+    about: parts in the bin, from the latest count
+    observer: {latest: {event: _forms/count, field: units}}
+  capacity:
+    type: number
+    unit: parts
+    about: the most the bin holds, stated when the bin is added
+  use_per_day:
+    type: number
+    unit: parts
+    about: parts taken out each day, stated
+events:
+  _forms/count:
+    version: 1
+    about: a count of the parts in one bin
+    fields:
+      units: {type: number, unit: parts}
+  _forms/empty:
+    version: 1
+    about: the bin runs out
+relations:
+  _forms/stocked_by:
+    version: 1
+    about: the supplier that fills this bin; the bin hears its deliveries
+    to: _forms/supplier
+    carries: [_forms/delivered]

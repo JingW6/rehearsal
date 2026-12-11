@@ -1,0 +1,20 @@
+[package]
+name = "stats"
+description = "The arithmetic of forecasting: scores, fits, calibration maps, resampling, shrinking and conformal coverage, each pinned to stored reference values."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+kernel = { path = "../kernel" }
+# Logistic fits come from a crate (design §06, row "Statistics").
+linfa = "0.9.0"
+linfa-logistic = "0.9.0"
+ndarray = "0.16.1"
+
+[dev-dependencies]
+proptest = "1.12.0"
+serde = { version = "1.0.228", features = ["derive"] }
+# Exact parsing, so stored reference values compare bit for bit.
+serde_json = { version = "1.0.149", features = ["float_roundtrip"] }

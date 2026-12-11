@@ -1,0 +1,5 @@
+choice: _forms/order
+for: _forms/supplier
+about: send the supplier an order, now
+change: {inject: [{event: _forms/order}]}
+opens: [_forms/shipped_by-v1]

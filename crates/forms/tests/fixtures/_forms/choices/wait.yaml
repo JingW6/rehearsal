@@ -1,0 +1,5 @@
+choice: _forms/wait
+for: _forms/supplier
+about: do nothing
+change: nothing
+opens: [_forms/shipped_by-v1]

@@ -1,0 +1,12 @@
+behaviour: _forms/supplier_ack-v1
+kind: _forms/supplier
+about: the supplier acknowledges an order at its stated rate, two hours later
+governs: {event: _forms/ack}
+form: base_rate
+form_version: "1"
+grounding: fitted
+backtest: fixtures only
+on: [_forms/order]
+reads: [ack_rate]
+emits: [_forms/ack]
+params: {rate: ack_rate, after: 2, unit: hours}

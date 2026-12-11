@@ -1,0 +1,12 @@
+behaviour: _forms/supplier_deliver-v1
+kind: _forms/supplier
+about: a shipment arrives in about two days, as you stated, with forty parts
+governs: {event: _forms/delivered}
+form: stated_range
+form_version: "1"
+grounding: assumed
+on: [_forms/shipped]
+emits: [_forms/delivered]
+settable: [delay]
+params: {delay: 2, unit: days, value: 40, field: units}
+assumed: {param: delay, low: 1, best: 2, high: 5, sure: 0.8}
