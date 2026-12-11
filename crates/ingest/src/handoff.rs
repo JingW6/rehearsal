@@ -1,0 +1,398 @@
+//! Hand-off (sentence 9; design §11, the `/sync` skill): pages of records an agent read
+//! through its own connectors. `rehearsal ingest --stdin` and the `ingest_records` tool
+//! call [`hand_in`]; it returns the ids it stored, so the agent resends only what is
+//! missing. A page is checked whole before anything is written: one malformed record
+//! refuses the page.
+//!
+//! ```json
+//! {"source": "chat", "account_id": "me@example.com",
+//!  "cursor": {"position": "…", "watermark": "2026-12-08T10:00:00Z"},
+//!  "records": [{"type": "message", "native_id": "…", "source_ts": "…", …,
+//!               "attachments": [{"name": "…", "media_type": "…", "data": "<base64>"}]}]}
+//! ```
+//!
+//! Record types and their fields are those of section 10: `message` (`thread_id`,
+//! `sender_id`, `recipients {to, cc}`, `subject`, `body_text`, `is_from_self`), `event`
+//! (`organiser`, `start`, `end`, `all_day`, `title`, `description`, `location`,
+//! `attendees`, `responses`, `recurrence`, `status`), `transaction` (`account`, `date`,
+//! `amount`, `currency`, `counterparty`, `memo`, `pending`) and `document` (`title`,
+//! `media_type`, `body_text`, `pages`). Every record has `native_id` and `source_ts`, and
+//! may have `edited_at`; `"deleted": true` with only those is a delete at the source.
+
+use std::collections::{BTreeMap, HashMap};
+
+use base64::Engine;
+use kernel::api::Cursor;
+use kernel::nouns::{Event, EventId, EventType, SourceId, Time, Value};
+use privacy::{Book, Route};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use sources::files::envelope::{
+    self, Body, CalendarEvent, Document, Message, Origin, Recipients, Record, Transaction, hex,
+};
+
+use crate::attach::{self, Attachment};
+use crate::commit::{Counts, Outcome};
+use crate::job::{self, Claim};
+use crate::stage::{Part, Raw, Staged};
+use crate::{Hooks, Ingest, IngestError, Line, Result};
+
+/// How records handed in by an agent arrived.
+pub const METHOD: &str = "agent";
+
+/// One page handed in.
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+pub struct Page {
+    pub source: String,
+    #[serde(default)]
+    pub account_id: String,
+    /// Where the agent read to, if the source has a cursor.
+    #[serde(default)]
+    pub cursor: Option<PageCursor>,
+    pub records: Vec<serde_json::Value>,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+pub struct PageCursor {
+    pub position: String,
+    pub watermark: String,
+}
+
+/// What became of one record of the page, in page order.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct StoredId {
+    pub native_id: String,
+    /// The record it is now; `None` if nothing was stored.
+    pub id: Option<EventId>,
+    pub outcome: Outcome,
+    /// The records read from its attachments.
+    pub children: Vec<EventId>,
+}
+
+/// What a page did.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct HandedIn {
+    pub source: SourceId,
+    pub stored: Vec<StoredId>,
+    pub counts: Counts,
+}
+
+/// Check a page and stage it. Nothing is written.
+pub fn stage(ingest: &Ingest, page: &Page, now: Time) -> Result<Part> {
+    let source = SourceId::new(page.source.as_str());
+    may_hand_in(ingest, &source)?;
+    let start = ingest.cursor(&source)?;
+    let end = match &page.cursor {
+        None => None,
+        Some(c) => Some(Cursor {
+            source: source.clone(),
+            position: c.position.clone(),
+            watermark: Time::parse(&c.watermark)
+                .map_err(|e| IngestError::Invalid(format!("the page's cursor: {e}")))?,
+        }),
+    };
+    let mut seen: HashMap<String, usize> = HashMap::new();
+    let mut staged = Vec::with_capacity(page.records.len());
+    for (n, item) in page.records.iter().enumerate() {
+        let s = stage_item(ingest, page, &source, item, now, &mut seen)
+            .map_err(|why| IngestError::Invalid(format!("record {}: {why}", n + 1)))?;
+        staged.push(s);
+    }
+    Ok(Part {
+        source,
+        staged,
+        start,
+        end,
+    })
+}
+
+/// Hand in one page: check it, then store it as one sync of its source. Returns what
+/// became of each record, in page order.
+pub fn hand_in(db: &store::Db, page: &Page, hooks: &dyn Hooks, now: Time) -> Result<HandedIn> {
+    let ingest = Ingest::open(db)?;
+    let part = stage(&ingest, page, now)?;
+    let source = part.source.clone();
+    let lease = match job::claim(db, &source, now)? {
+        Claim::Taken(lease) => lease,
+        Claim::Busy => {
+            return Err(IngestError::Refused(format!(
+                "a sync of {source} is running; hand the page in again when it ends"
+            )));
+        }
+    };
+    let result = ingest
+        .batch(vec![part])
+        .and_then(|batch| ingest.commit(&batch, hooks, now));
+    job::finish(
+        db,
+        lease,
+        result.as_ref().map(|_| ()).map_err(ToString::to_string),
+        now,
+    )?;
+    let committed = result?;
+    let counts = committed.counts.get(&source).copied().unwrap_or_default();
+    Ok(HandedIn {
+        source,
+        stored: committed
+            .done
+            .into_iter()
+            .map(|d| StoredId {
+                native_id: d.line.native_id,
+                id: d.id,
+                outcome: d.outcome,
+                children: d.children,
+            })
+            .collect(),
+        counts,
+    })
+}
+
+fn may_hand_in(ingest: &Ingest, source: &SourceId) -> Result<()> {
+    let scope = Book::open(ingest.db())?.get(source)?.ok_or_else(|| {
+        IngestError::Refused(format!(
+            "there is no source {source}; add it first: rehearsal scope add {source}"
+        ))
+    })?;
+    scope.may_read(Route::Handoff).map_err(IngestError::Refused)
+}
+
+type Fields<'a> = &'a serde_json::Map<String, serde_json::Value>;
+
+fn string(item: Fields, name: &str) -> Result<String, String> {
+    match item.get(name) {
+        Some(serde_json::Value::String(s)) => Ok(s.clone()),
+        Some(_) => Err(format!("`{name}` is not text")),
+        None => Err(format!("`{name}` is missing")),
+    }
+}
+
+fn optional(item: Fields, name: &str) -> Result<Option<String>, String> {
+    match item.get(name) {
+        None | Some(serde_json::Value::Null) => Ok(None),
+        Some(_) => string(item, name).map(Some),
+    }
+}
+
+fn flag(item: Fields, name: &str) -> Result<bool, String> {
+    match item.get(name) {
+        None | Some(serde_json::Value::Null) => Ok(false),
+        Some(serde_json::Value::Bool(b)) => Ok(*b),
+        Some(_) => Err(format!("`{name}` is not true or false")),
+    }
+}
+
+fn time(item: Fields, name: &str) -> Result<Time, String> {
+    let text = string(item, name)?;
+    Time::parse(&text).map_err(|e| format!("`{name}`: {e}"))
+}
+
+fn list(item: Fields, name: &str) -> Result<Vec<String>, String> {
+    match item.get(name) {
+        None | Some(serde_json::Value::Null) => Ok(Vec::new()),
+        Some(serde_json::Value::Array(xs)) => xs
+            .iter()
+            .map(|x| {
+                x.as_str()
+                    .map(str::to_owned)
+                    .ok_or_else(|| format!("`{name}` holds something that is not text"))
+            })
+            .collect(),
+        Some(_) => Err(format!("`{name}` is not a list")),
+    }
+}
+
+fn body(kind: &str, item: Fields) -> Result<Body, String> {
+    Ok(match kind {
+        "message" => {
+            let recipients = match item.get("recipients") {
+                None | Some(serde_json::Value::Null) => Recipients::default(),
+                Some(serde_json::Value::Object(r)) => Recipients {
+                    to: list(r, "to")?,
+                    cc: list(r, "cc")?,
+                },
+                Some(_) => return Err("`recipients` is not {to, cc}".into()),
+            };
+            Body::Message(Message {
+                thread_id: optional(item, "thread_id")?.unwrap_or_default(),
+                sender_id: string(item, "sender_id")?,
+                recipients,
+                subject: optional(item, "subject")?,
+                body_text: string(item, "body_text")?,
+                is_from_self: flag(item, "is_from_self")?,
+            })
+        }
+        "event" => {
+            let responses: BTreeMap<String, String> = match item.get("responses") {
+                None | Some(serde_json::Value::Null) => BTreeMap::new(),
+                Some(serde_json::Value::Object(r)) => r
+                    .iter()
+                    .map(|(k, v)| {
+                        v.as_str()
+                            .map(|s| (k.clone(), s.to_owned()))
+                            .ok_or_else(|| {
+                                "`responses` holds something that is not text".to_owned()
+                            })
+                    })
+                    .collect::<Result<_, _>>()?,
+                Some(_) => return Err("`responses` is not a map".into()),
+            };
+            Body::Event(CalendarEvent {
+                organiser: string(item, "organiser")?,
+                start: time(item, "start")?,
+                end: match item.get("end") {
+                    None | Some(serde_json::Value::Null) => None,
+                    Some(_) => Some(time(item, "end")?),
+                },
+                all_day: flag(item, "all_day")?,
+                title: string(item, "title")?,
+                description: optional(item, "description")?,
+                location: optional(item, "location")?,
+                attendees: list(item, "attendees")?,
+                responses,
+                recurrence: optional(item, "recurrence")?,
+                status: optional(item, "status")?,
+            })
+        }
+        "transaction" => {
+            let amount = sources::files::decimal::parse(&string(item, "amount")?, false)
+                .map_err(|e| format!("`amount`: {e}"))?;
+            Body::Transaction(Transaction {
+                account: string(item, "account")?,
+                date: string(item, "date")?,
+                amount,
+                currency: optional(item, "currency")?,
+                counterparty: string(item, "counterparty")?,
+                memo: optional(item, "memo")?,
+                pending: flag(item, "pending")?,
+                source_line: 0,
+            })
+        }
+        "document" => {
+            let text = string(item, "body_text")?;
+            Body::Document(Document {
+                sha256: hex(&Sha256::digest(text.as_bytes())),
+                media_type: optional(item, "media_type")?.unwrap_or_else(|| "text/plain".into()),
+                title: optional(item, "title")?,
+                body_text: text,
+                pages: item
+                    .get("pages")
+                    .and_then(serde_json::Value::as_u64)
+                    .unwrap_or(0) as u32,
+            })
+        }
+        other => {
+            return Err(format!(
+                "`type` is `{other}`; a record is a message, event, transaction or document"
+            ));
+        }
+    })
+}
+
+fn stage_item(
+    ingest: &Ingest,
+    page: &Page,
+    source: &SourceId,
+    item: &serde_json::Value,
+    now: Time,
+    seen: &mut HashMap<String, usize>,
+) -> Result<Staged, String> {
+    let fields = item.as_object().ok_or("it is not an object")?;
+    let kind = string(fields, "type")?;
+    let native_id = string(fields, "native_id")?;
+    if native_id.is_empty() {
+        return Err("`native_id` is empty".into());
+    }
+    let source_ts = time(fields, "source_ts")?;
+    let line = Line {
+        source: source.to_string(),
+        account_id: page.account_id.clone(),
+        native_id: native_id.clone(),
+    };
+    if flag(fields, "deleted")? {
+        let mut record = Event {
+            id: EventId::new(""),
+            kind: EventType::new(kind),
+            at: source_ts,
+            recorded_at: Time::EARLIEST,
+            entities: Vec::new(),
+            fields: BTreeMap::new(),
+            content_key: None,
+            supersedes: None,
+            deleted: true,
+            erased: false,
+        };
+        record.fields.insert(
+            "seen_via".into(),
+            Value::Text(serde_json::json!([line]).to_string()),
+        );
+        record
+            .fields
+            .insert("fetched_at".into(), Value::Text(now.to_string()));
+        record
+            .fields
+            .insert("method".into(), Value::Text(METHOD.into()));
+        return Ok(ingest.staged(record, line, Raw::None, true));
+    }
+
+    let edited_at = match fields.get("edited_at") {
+        None | Some(serde_json::Value::Null) => None,
+        Some(_) => Some(time(fields, "edited_at")?),
+    };
+    let attachments = match fields.get("attachments") {
+        None | Some(serde_json::Value::Null) => Vec::new(),
+        Some(serde_json::Value::Array(xs)) => xs
+            .iter()
+            .map(|a| {
+                let a = a.as_object().ok_or("an attachment is not an object")?;
+                let data = string(a, "data")?;
+                Ok(Attachment {
+                    name: string(a, "name")?,
+                    media_type: optional(a, "media_type")?.unwrap_or_default(),
+                    data: base64::engine::general_purpose::STANDARD
+                        .decode(data.as_bytes())
+                        .map_err(|e| format!("attachment data is not base64: {e}"))?,
+                })
+            })
+            .collect::<Result<Vec<_>, String>>()?,
+        Some(_) => return Err("`attachments` is not a list".into()),
+    };
+    // The raw item: the record as handed in, without its attachments, which are kept
+    // one by one.
+    let mut raw_item = fields.clone();
+    raw_item.remove("attachments");
+    let raw = serde_json::to_vec(&raw_item).expect("JSON writes");
+    let record = Record {
+        source_ts,
+        account_id: page.account_id.clone(),
+        native_id,
+        edited_at,
+        body: body(&kind, fields)?,
+    };
+    let n = seen.entry(record.content_key()).or_insert(0);
+    let occurrence = *n;
+    *n += 1;
+    let mut e = envelope::envelope(
+        record,
+        occurrence,
+        &Origin {
+            source: source.to_string(),
+            fetched_at: now,
+            raw_ref: format!("blob://{}", hex(&Sha256::digest(&raw))),
+        },
+    );
+    e.fields.insert("method".into(), Value::Text(METHOD.into()));
+    let mut staged = ingest.staged(e, line.clone(), Raw::Bytes(raw), false);
+    if !attachments.is_empty() {
+        let mut listed = Vec::new();
+        for a in &attachments {
+            let (entry, children) = attach::read(ingest, &line, a, now);
+            listed.push(entry);
+            staged.children.extend(children);
+        }
+        staged.record.fields.insert(
+            "attachments".into(),
+            Value::Text(serde_json::Value::Array(listed).to_string()),
+        );
+    }
+    Ok(staged)
+}

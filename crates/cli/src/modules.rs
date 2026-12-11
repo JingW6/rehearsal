@@ -12,6 +12,8 @@ pub fn routes() -> Vec<RouteModule> {
     vec![
         // 1.4 · server shell: /health, /status, /shutdown, /events.
         server::core_routes(),
+        // 2.1 · records in: /sync, /ingest, /add, /scope.
+        server::ingest_routes::routes::<ingest::Unwired>(),
     ]
 }
 
@@ -20,6 +22,8 @@ pub fn commands() -> Vec<CommandModule> {
     vec![
         // 1.4 · server shell: up, down, status, set.
         crate::shell::module(),
+        // 2.1 · records in: sync, add, ingest --stdin, scope.
+        crate::records::module(),
     ]
 }
 
@@ -28,5 +32,7 @@ pub fn jobs() -> Vec<JobModule> {
     vec![
         // 1.4 · server shell: the daily snapshot.
         schedule::snapshot::module(),
+        // 2.1 · records in: sync every 30 minutes.
+        ingest::job::module::<ingest::Unwired>(),
     ]
 }

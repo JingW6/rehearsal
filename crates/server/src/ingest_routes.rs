@@ -1,0 +1,250 @@
+//! The routes of package 2.1 (records in), which `rehearsal sync`, `add`, `ingest
+//! --stdin` and `scope` call, and "Sync now" on the Sources screen:
+//!
+//! - `POST /sync`: one sync of every source the app reads by itself, then settle.
+//! - `POST /ingest`: one hand-off page; returns the ids stored, in page order.
+//! - `POST /add`: one file, read through an importer and stored.
+//! - `GET /scope`: who and what may be read, with cursors and watermarks.
+//! - `POST /scope`: one change to the allow-list, the block rules or a source's marks.
+//!
+//! Each publishes what it did on the event stream: counts and source names, never
+//! content. What a sync reads and its forecast hooks come from a [`Wire`].
+
+use std::path::PathBuf;
+
+use axum::Json;
+use axum::extract::{Request, State};
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use ingest::files::{AddFile, add_file};
+use ingest::handoff::{Page, hand_in};
+use ingest::job::{self, Wire};
+use ingest::{Ingest, IngestError};
+use kernel::nouns::SourceId;
+use privacy::{Book, Change};
+use serde::Deserialize;
+use sources::files::{Format, Options};
+
+use crate::{Route, RouteModule, Shared};
+
+/// The largest body a route reads: a hand-off page with its attachments.
+const BODY_LIMIT: usize = 64 << 20;
+
+/// The routes, with what `W` wires in.
+pub fn routes<W: Wire + 'static>() -> RouteModule {
+    RouteModule {
+        name: "ingest",
+        routes: vec![
+            Route::post("/sync", sync::<W>),
+            Route::post("/ingest", ingest_page::<W>),
+            Route::post("/add", add::<W>),
+            Route::get("/scope", show_scope),
+            Route::post("/scope", change_scope),
+        ],
+    }
+}
+
+fn refused(status: StatusCode, why: impl Into<String>) -> Response {
+    (status, Json(serde_json::json!({ "error": why.into() }))).into_response()
+}
+
+fn error(e: IngestError) -> Response {
+    let status = match &e {
+        IngestError::Invalid(_) => StatusCode::BAD_REQUEST,
+        IngestError::Refused(_) => StatusCode::CONFLICT,
+        _ => StatusCode::INTERNAL_SERVER_ERROR,
+    };
+    refused(status, e.to_string())
+}
+
+/// Run `work` off the async thread: everything here reads and writes the database.
+async fn blocking(
+    shared: Shared,
+    work: impl FnOnce(&Shared) -> Result<Response, Response> + Send + 'static,
+) -> Response {
+    match tokio::task::spawn_blocking(move || work(&shared)).await {
+        Ok(Ok(r) | Err(r)) => r,
+        Err(e) => refused(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
+async fn body<T: serde::de::DeserializeOwned>(request: Request) -> Result<T, Response> {
+    let bytes = axum::body::to_bytes(request.into_body(), BODY_LIMIT)
+        .await
+        .map_err(|e| refused(StatusCode::PAYLOAD_TOO_LARGE, e.to_string()))?;
+    serde_json::from_slice(&bytes)
+        .map_err(|e| refused(StatusCode::BAD_REQUEST, format!("the body: {e}")))
+}
+
+/// `POST /sync`.
+async fn sync<W: Wire + 'static>(State(shared): State<Shared>) -> Response {
+    blocking(shared, |shared| {
+        let report = job::run::<W>(shared.db(), shared.now()).map_err(error)?;
+        shared.events().publish(
+            "sync",
+            serde_json::json!({
+                "sources": report.sources,
+                "busy": report.busy,
+                "off": report.off,
+                "failed": report.failed.iter().map(|(s, _)| s).collect::<Vec<_>>(),
+            }),
+        );
+        Ok(Json(report).into_response())
+    })
+    .await
+}
+
+/// `POST /ingest`: one page, `{source, account_id, cursor?, records}`.
+async fn ingest_page<W: Wire + 'static>(
+    State(shared): State<Shared>,
+    request: Request,
+) -> Response {
+    let page: Page = match body(request).await {
+        Ok(page) => page,
+        Err(r) => return r,
+    };
+    blocking(shared, move |shared| {
+        let hooks = W::hooks(shared.db());
+        let done = hand_in(shared.db(), &page, hooks.as_ref(), shared.now()).map_err(error)?;
+        shared.events().publish(
+            "ingest",
+            serde_json::json!({ "source": done.source, "counts": done.counts }),
+        );
+        Ok(Json(done).into_response())
+    })
+    .await
+}
+
+/// What `POST /add` reads.
+#[derive(Debug, Deserialize)]
+struct AddBody {
+    path: PathBuf,
+    /// The importer: mbox, takeout, pst, whatsapp, telegram, calendar, ofx, qfx,
+    /// beancount, hledger or pdf.
+    format: String,
+    source: String,
+    #[serde(default)]
+    me: Vec<String>,
+    #[serde(default)]
+    zone: Option<String>,
+    #[serde(default)]
+    account: Option<String>,
+    #[serde(default)]
+    day_first: Option<bool>,
+}
+
+/// The importer a name asks for.
+pub fn format(name: &str) -> Option<Format> {
+    Some(match name {
+        "mbox" => Format::Mbox,
+        "takeout" => Format::Takeout,
+        "pst" => Format::Pst,
+        "whatsapp" => Format::WhatsApp,
+        "telegram" => Format::Telegram,
+        "calendar" | "ics" => Format::Calendar,
+        "ofx" => Format::Ofx,
+        "qfx" => Format::Qfx,
+        "beancount" => Format::Beancount,
+        "hledger" | "ledger" => Format::Hledger,
+        "pdf" => Format::Pdf,
+        _ => return None,
+    })
+}
+
+/// `POST /add`.
+async fn add<W: Wire + 'static>(State(shared): State<Shared>, request: Request) -> Response {
+    let asked: AddBody = match body(request).await {
+        Ok(b) => b,
+        Err(r) => return r,
+    };
+    let Some(format) = format(&asked.format) else {
+        return refused(
+            StatusCode::BAD_REQUEST,
+            format!("there is no importer `{}`", asked.format),
+        );
+    };
+    blocking(shared, move |shared| {
+        let add = AddFile {
+            path: asked.path,
+            format,
+            options: Options {
+                me: asked.me,
+                zone: asked.zone,
+                account: asked.account,
+                day_first: asked.day_first,
+            },
+            source: SourceId::new(asked.source),
+        };
+        let hooks = W::hooks(shared.db());
+        let added = add_file(shared.db(), &add, hooks.as_ref(), shared.now()).map_err(error)?;
+        shared.events().publish(
+            "add",
+            serde_json::json!({ "source": add.source, "counts": added.counts }),
+        );
+        Ok(Json(serde_json::json!({
+            "source": add.source,
+            "source_added": added.source_added,
+            "receipt": added.receipt.to_string(),
+            "read": added.receipt.read,
+            "skipped": added.receipt.skipped.len(),
+            "sha256": added.receipt.sha256,
+            "counts": added.counts,
+        }))
+        .into_response())
+    })
+    .await
+}
+
+/// One source as `GET /scope` shows it.
+fn shown(shared: &Shared, scope: privacy::SourceScope) -> Result<serde_json::Value, Response> {
+    let ingest = Ingest::open(shared.db()).map_err(error)?;
+    let cursor = ingest.cursor(&scope.source).map_err(error)?;
+    let mut json = serde_json::to_value(&scope).expect("a scope is JSON");
+    json["allow"] = scope.allow.iter().map(ToString::to_string).collect();
+    json["block"] = scope.block.iter().map(ToString::to_string).collect();
+    json["added_at"] = scope.added_at.to_string().into();
+    json["cursor"] = cursor.position.into();
+    json["watermark"] = if cursor.watermark == kernel::nouns::Time::EARLIEST {
+        serde_json::Value::Null
+    } else {
+        cursor.watermark.to_string().into()
+    };
+    Ok(json)
+}
+
+/// `GET /scope`.
+async fn show_scope(State(shared): State<Shared>) -> Response {
+    blocking(shared, |shared| {
+        let book =
+            Book::open(shared.db()).map_err(|e| refused(StatusCode::INTERNAL_SERVER_ERROR, e.0))?;
+        let list = book
+            .list()
+            .map_err(|e| refused(StatusCode::INTERNAL_SERVER_ERROR, e.0))?;
+        let sources = list
+            .into_iter()
+            .map(|s| shown(shared, s))
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(Json(serde_json::json!({ "sources": sources })).into_response())
+    })
+    .await
+}
+
+/// `POST /scope`: one change, `{"action": …, "source": …}`.
+async fn change_scope(State(shared): State<Shared>, request: Request) -> Response {
+    let change: Change = match body(request).await {
+        Ok(c) => c,
+        Err(r) => return r,
+    };
+    blocking(shared, move |shared| {
+        let book =
+            Book::open(shared.db()).map_err(|e| refused(StatusCode::INTERNAL_SERVER_ERROR, e.0))?;
+        let scope = book
+            .apply(&change, shared.now())
+            .map_err(|e| refused(StatusCode::BAD_REQUEST, e.0))?;
+        shared
+            .events()
+            .publish("scope", serde_json::json!({ "source": scope.source }));
+        Ok(Json(shown(shared, scope)?).into_response())
+    })
+    .await
+}

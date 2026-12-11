@@ -1,0 +1,80 @@
+//! The library's own tables, beside the store's. None holds a record's content: lines
+//! name the route, episodes and gaps hold ids and times, identity links hold handles.
+//! `ingest_keeps` holds a raw item only between its record being planned and kept.
+
+use store::Db;
+
+use crate::Result;
+
+const SCHEMA: &str = "
+CREATE TABLE IF NOT EXISTS ingest_lines (
+    seq INTEGER PRIMARY KEY,
+    record TEXT NOT NULL,
+    source TEXT NOT NULL,
+    account TEXT NOT NULL,
+    native TEXT NOT NULL,
+    UNIQUE (record, source, account, native)
+) STRICT;
+CREATE INDEX IF NOT EXISTS ingest_lines_native ON ingest_lines (source, account, native);
+
+CREATE TABLE IF NOT EXISTS ingest_keeps (
+    record TEXT NOT NULL,
+    source TEXT NOT NULL,
+    hash TEXT NOT NULL,
+    path TEXT,
+    bytes BLOB,
+    PRIMARY KEY (record, hash)
+) STRICT;
+CREATE INDEX IF NOT EXISTS ingest_keeps_source ON ingest_keeps (source);
+
+CREATE TABLE IF NOT EXISTS ingest_episodes (
+    record TEXT PRIMARY KEY,
+    episode TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX IF NOT EXISTS ingest_episodes_episode ON ingest_episodes (episode, at);
+
+CREATE TABLE IF NOT EXISTS ingest_gaps (
+    episode TEXT NOT NULL,
+    item TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (episode, item)
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS ingest_identity (
+    handle TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    entity TEXT,
+    signals TEXT NOT NULL CHECK (json_valid(signals)),
+    merge TEXT,
+    recorded_at INTEGER NOT NULL,
+    PRIMARY KEY (handle, version)
+) STRICT;
+CREATE INDEX IF NOT EXISTS ingest_identity_entity ON ingest_identity (entity);
+
+CREATE TABLE IF NOT EXISTS ingest_merges (
+    id TEXT PRIMARY KEY,
+    from_entity TEXT NOT NULL,
+    into_entity TEXT NOT NULL,
+    signals TEXT NOT NULL CHECK (json_valid(signals)),
+    merged_at INTEGER NOT NULL,
+    unmerged_at INTEGER
+) STRICT;
+";
+
+/// Make the tables if this data folder lacks them.
+pub(crate) fn make(db: &Db) -> Result<()> {
+    let have: bool = db.read_sql(|c| {
+        c.query_row(
+            "SELECT count(*) = 1 FROM sqlite_schema WHERE name = 'ingest_merges'",
+            [],
+            |r| r.get(0),
+        )
+    })?;
+    if !have {
+        db.write_sql(|tx| tx.execute_batch(SCHEMA))?;
+    }
+    privacy::Book::open(db)?;
+    Ok(())
+}

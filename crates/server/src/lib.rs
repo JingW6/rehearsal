@@ -18,6 +18,8 @@
 //!   [`schedule::Jobs`] for scheduled jobs. Each is a list a package adds one module to;
 //!   a name registered twice fails at start, and the message names both modules.
 //! - [`client`]: how `up`, `down` and `status` reach a running server.
+//! - [`ingest_routes`]: the routes of package 2.1 that `sync`, `add`, `ingest --stdin`
+//!   and `scope` call.
 
 #![forbid(unsafe_code)]
 
@@ -27,6 +29,7 @@ mod down;
 pub mod events;
 pub mod folder;
 mod guard;
+pub mod ingest_routes;
 mod routes;
 mod run;
 pub mod settings;

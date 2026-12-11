@@ -15,6 +15,10 @@ first-wording = []
 kernel = { path = "../kernel" }
 store = { path = "../store" }
 schedule = { path = "../schedule" }
+# The routes of package 2.1: sync, hand-off, add and scope.
+ingest = { path = "../ingest" }
+privacy = { path = "../privacy" }
+sources = { path = "../sources" }
 # Server and screens: axum 0.8 on tokio, progress over server-sent events (design §06).
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
 tokio = { version = "1.54.1", features = ["rt", "net", "sync", "time", "macros"] }
