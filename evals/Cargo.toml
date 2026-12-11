@@ -1,0 +1,19 @@
+[package]
+name = "evals"
+description = "The date-split harness and the per-person fidelity test: tune on the oldest 60% of settled forecasts, accept on the next 20%, check the newest 20% monthly at most; predict each person's last 20% and judge the pass rule. Code only, never data."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+kernel = { path = "../crates/kernel" }
+stats = { path = "../crates/stats" }
+scoring = { path = "../crates/scoring" }
+gateway = { path = "../crates/gateway" }
+# The persona's typed reply: its schema comes from the type, and the gateway checks it.
+schemars = "1.2.3"
+serde = { version = "1.0.228", features = ["derive"] }
+
+[dev-dependencies]
+store = { path = "../crates/store" }
