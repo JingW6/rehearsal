@@ -1,0 +1,646 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "settings": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/SettingLine"
+      },
+      "description": "The settings.toml lines that govern this screen."
+    },
+    "screen": {
+      "type": "string",
+      "const": "ledger"
+    },
+    "panels": {
+      "type": "object",
+      "properties": {
+        "tiles": {
+          "$ref": "#/definitions/Panel%3CTiles%3E"
+        },
+        "forecasts": {
+          "$ref": "#/definitions/Panel%3CForecasts%3E"
+        },
+        "reliability": {
+          "$ref": "#/definitions/Panel%3CReliability%3E"
+        },
+        "detection": {
+          "$ref": "#/definitions/Panel%3CDetection%3E"
+        },
+        "judge": {
+          "$ref": "#/definitions/Panel%3CJudge%3E"
+        }
+      },
+      "required": [
+        "tiles",
+        "forecasts",
+        "reliability",
+        "detection",
+        "judge"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "panels",
+    "screen",
+    "settings"
+  ],
+  "additionalProperties": false,
+  "definitions": {
+    "SettingLine": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "$ref": "#/definitions/Text",
+          "description": "The dotted key, such as advisor.daily_limit."
+        },
+        "line": {
+          "type": "number",
+          "description": "The line number in settings.toml, counted from 1.",
+          "minimum": 1
+        },
+        "value": {
+          "$ref": "#/definitions/Text",
+          "description": "The value as written in the file."
+        }
+      },
+      "required": [
+        "key",
+        "line",
+        "value"
+      ],
+      "additionalProperties": false,
+      "description": "One line of settings.toml that governs a screen."
+    },
+    "Text": {
+      "type": "string",
+      "description": "Text shown to the person. Never empty.",
+      "minLength": 1
+    },
+    "Panel<Tiles>": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/Loading"
+        },
+        {
+          "$ref": "#/definitions/Failed"
+        },
+        {
+          "$ref": "#/definitions/Ready%3CTiles%3E"
+        }
+      ],
+      "description": "Every panel is in one of four states: filled or empty (ready), loading, failed."
+    },
+    "Loading": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "const": "loading"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "additionalProperties": false,
+      "description": "A panel that is still being filled."
+    },
+    "Failed": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "const": "failed"
+        },
+        "error": {
+          "$ref": "#/definitions/Text"
+        }
+      },
+      "required": [
+        "status",
+        "error"
+      ],
+      "additionalProperties": false,
+      "description": "A panel whose data could not be read. The error says what failed, in words."
+    },
+    "Ready<Tiles>": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "const": "ready"
+        },
+        "caveat": {
+          "$ref": "#/definitions/Caveat"
+        },
+        "data": {
+          "$ref": "#/definitions/Tiles"
+        }
+      },
+      "required": [
+        "status",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "A panel with its data. Empty data renders the panel's empty state."
+    },
+    "Caveat": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "partial",
+            "stale"
+          ]
+        },
+        "text": {
+          "$ref": "#/definitions/Text"
+        }
+      },
+      "required": [
+        "kind",
+        "text"
+      ],
+      "additionalProperties": false,
+      "description": "Data that is partial or stale says so in words."
+    },
+    "Tiles": {
+      "type": "object",
+      "properties": {
+        "tiles": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Tile"
+          }
+        }
+      },
+      "required": [
+        "tiles"
+      ],
+      "additionalProperties": false
+    },
+    "Tile": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "$ref": "#/definitions/Text"
+        },
+        "value": {
+          "$ref": "#/definitions/Text"
+        },
+        "note": {
+          "$ref": "#/definitions/Text"
+        }
+      },
+      "required": [
+        "label",
+        "value",
+        "note"
+      ],
+      "additionalProperties": false
+    },
+    "Panel<Forecasts>": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/Loading"
+        },
+        {
+          "$ref": "#/definitions/Failed"
+        },
+        {
+          "$ref": "#/definitions/Ready%3CForecasts%3E"
+        }
+      ],
+      "description": "Every panel is in one of four states: filled or empty (ready), loading, failed."
+    },
+    "Ready<Forecasts>": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "const": "ready"
+        },
+        "caveat": {
+          "$ref": "#/definitions/Caveat"
+        },
+        "data": {
+          "$ref": "#/definitions/Forecasts"
+        }
+      },
+      "required": [
+        "status",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "A panel with its data. Empty data renders the panel's empty state."
+    },
+    "Forecasts": {
+      "type": "object",
+      "properties": {
+        "rows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/LedgerRow"
+          }
+        }
+      },
+      "required": [
+        "rows"
+      ],
+      "additionalProperties": false
+    },
+    "LedgerRow": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/OpenRow"
+        },
+        {
+          "$ref": "#/definitions/VoidRow"
+        },
+        {
+          "$ref": "#/definitions/ScoredRow"
+        }
+      ]
+    },
+    "OpenRow": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "$ref": "#/definitions/Text"
+        },
+        "context": {
+          "$ref": "#/definitions/Text"
+        },
+        "said": {
+          "$ref": "#/definitions/Said"
+        },
+        "due": {
+          "$ref": "#/definitions/Text"
+        },
+        "result": {
+          "type": "string",
+          "const": "open"
+        }
+      },
+      "required": [
+        "due",
+        "result",
+        "said",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "Said": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "shape": {
+              "type": "string",
+              "const": "outcomes"
+            },
+            "p": {
+              "$ref": "#/definitions/Percent"
+            }
+          },
+          "required": [
+            "shape",
+            "p"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "shape": {
+              "type": "string",
+              "const": "number"
+            },
+            "lo": {
+              "type": "number"
+            },
+            "hi": {
+              "type": "number"
+            },
+            "unit": {
+              "$ref": "#/definitions/Text"
+            }
+          },
+          "required": [
+            "shape",
+            "lo",
+            "hi",
+            "unit"
+          ],
+          "additionalProperties": false
+        }
+      ],
+      "description": "What the forecast said, in its answer shape."
+    },
+    "Percent": {
+      "type": "number",
+      "description": "A share in percent.",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "VoidRow": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "$ref": "#/definitions/Text"
+        },
+        "context": {
+          "$ref": "#/definitions/Text"
+        },
+        "said": {
+          "$ref": "#/definitions/Said"
+        },
+        "due": {
+          "$ref": "#/definitions/Text"
+        },
+        "result": {
+          "type": "string",
+          "const": "void"
+        },
+        "reason": {
+          "$ref": "#/definitions/Text"
+        }
+      },
+      "required": [
+        "due",
+        "reason",
+        "result",
+        "said",
+        "text"
+      ],
+      "additionalProperties": false,
+      "description": "A forecast for a choice not taken: closed as void, never scored."
+    },
+    "ScoredRow": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "$ref": "#/definitions/Text"
+        },
+        "context": {
+          "$ref": "#/definitions/Text"
+        },
+        "said": {
+          "$ref": "#/definitions/Said"
+        },
+        "due": {
+          "$ref": "#/definitions/Text"
+        },
+        "result": {
+          "type": "string",
+          "enum": [
+            "yes",
+            "no",
+            "silent"
+          ]
+        },
+        "outcome": {
+          "$ref": "#/definitions/Text"
+        },
+        "outcomeNote": {
+          "$ref": "#/definitions/Text"
+        },
+        "score": {
+          "$ref": "#/definitions/Text"
+        },
+        "changed": {
+          "$ref": "#/definitions/Text"
+        },
+        "correction": {
+          "type": "boolean",
+          "description": "A correction that replaced an earlier row in every score."
+        },
+        "superseded": {
+          "type": "boolean",
+          "description": "Kept, but no longer scored: replaced by a correction."
+        }
+      },
+      "required": [
+        "changed",
+        "due",
+        "outcome",
+        "result",
+        "said",
+        "score",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "Panel<Reliability>": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/Loading"
+        },
+        {
+          "$ref": "#/definitions/Failed"
+        },
+        {
+          "$ref": "#/definitions/Ready%3CReliability%3E"
+        }
+      ],
+      "description": "Every panel is in one of four states: filled or empty (ready), loading, failed."
+    },
+    "Ready<Reliability>": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "const": "ready"
+        },
+        "caveat": {
+          "$ref": "#/definitions/Caveat"
+        },
+        "data": {
+          "$ref": "#/definitions/Reliability"
+        }
+      },
+      "required": [
+        "status",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "A panel with its data. Empty data renders the panel's empty state."
+    },
+    "Reliability": {
+      "type": "object",
+      "properties": {
+        "note": {
+          "$ref": "#/definitions/Text"
+        },
+        "bins": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Bin"
+          }
+        },
+        "caption": {
+          "$ref": "#/definitions/Text"
+        }
+      },
+      "required": [
+        "note",
+        "bins",
+        "caption"
+      ],
+      "additionalProperties": false
+    },
+    "Bin": {
+      "type": "object",
+      "properties": {
+        "stated": {
+          "$ref": "#/definitions/Percent"
+        },
+        "observed": {
+          "$ref": "#/definitions/Percent"
+        },
+        "n": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "stated",
+        "observed",
+        "n"
+      ],
+      "additionalProperties": false
+    },
+    "Panel<Detection>": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/Loading"
+        },
+        {
+          "$ref": "#/definitions/Failed"
+        },
+        {
+          "$ref": "#/definitions/Ready%3CDetection%3E"
+        }
+      ],
+      "description": "Every panel is in one of four states: filled or empty (ready), loading, failed."
+    },
+    "Ready<Detection>": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "const": "ready"
+        },
+        "caveat": {
+          "$ref": "#/definitions/Caveat"
+        },
+        "data": {
+          "$ref": "#/definitions/Detection"
+        }
+      },
+      "required": [
+        "status",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "A panel with its data. Empty data renders the panel's empty state."
+    },
+    "Detection": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "$ref": "#/definitions/Text",
+          "description": "Absent until a choice is detected."
+        }
+      },
+      "additionalProperties": false
+    },
+    "Panel<Judge>": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/Loading"
+        },
+        {
+          "$ref": "#/definitions/Failed"
+        },
+        {
+          "$ref": "#/definitions/Ready%3CJudge%3E"
+        }
+      ],
+      "description": "Every panel is in one of four states: filled or empty (ready), loading, failed."
+    },
+    "Ready<Judge>": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "const": "ready"
+        },
+        "caveat": {
+          "$ref": "#/definitions/Caveat"
+        },
+        "data": {
+          "$ref": "#/definitions/Judge"
+        }
+      },
+      "required": [
+        "status",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "A panel with its data. Empty data renders the panel's empty state."
+    },
+    "Judge": {
+      "type": "object",
+      "properties": {
+        "reading": {
+          "$ref": "#/definitions/Text",
+          "description": "Absent when no judged result is waiting for a check."
+        },
+        "quote": {
+          "$ref": "#/definitions/Text"
+        },
+        "answers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Text"
+          }
+        },
+        "figures": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Figure"
+          }
+        }
+      },
+      "required": [
+        "answers",
+        "figures"
+      ],
+      "additionalProperties": false,
+      "description": "One judged result in twenty, put to you."
+    },
+    "Figure": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "$ref": "#/definitions/Text"
+        },
+        "value": {
+          "$ref": "#/definitions/Text"
+        }
+      },
+      "required": [
+        "label",
+        "value"
+      ],
+      "additionalProperties": false,
+      "description": "A measured or stated figure: a label and its value."
+    }
+  },
+  "$id": "ledger.schema.json",
+  "title": "LedgerView: the view model of the ledger screen"
+}

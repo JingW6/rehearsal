@@ -1,0 +1,478 @@
+{
+  "screen": "today",
+  "settings": [
+    {
+      "key": "advisor.daily_limit",
+      "line": 5,
+      "value": "3"
+    },
+    {
+      "key": "advisor.batch_times",
+      "line": 6,
+      "value": "[\"09:00\", \"13:00\", \"17:00\"]"
+    },
+    {
+      "key": "notifications.enabled",
+      "line": 9,
+      "value": "false"
+    },
+    {
+      "key": "notifications.due_within_hours",
+      "line": 10,
+      "value": "24"
+    }
+  ],
+  "summary": "3 situations need a decision. 2 more are held back as too uncertain. 4 action items are open. Last sync 4 minutes ago; 1 of 6 sources needs sign-in.",
+  "panels": {
+    "situations": {
+      "status": "ready",
+      "data": {
+        "items": [
+          {
+            "id": "atlas-slip",
+            "title": "Atlas migration will miss 19 Dec by about two weeks",
+            "due": {
+              "text": "Decide by Thursday",
+              "tone": "serious"
+            },
+            "people": [
+              {
+                "initials": "MO",
+                "name": "Maya Okafor"
+              },
+              {
+                "initials": "DR",
+                "name": "Daniel Reyes"
+              },
+              {
+                "initials": "PN",
+                "name": "Priya Nair"
+              }
+            ],
+            "why": [
+              "Surfaced because the storage cutover moved twice in the tracker, Maya asked on Friday (",
+              {
+                "quote": "need a real date before Thursday"
+              },
+              "), and Thursday's sync lists Atlas status."
+            ],
+            "choices": [
+              {
+                "label": "A · Tell Maya today, with a cut-scope plan",
+                "series": 1,
+                "detail": "She hears it from you first. In 71% of runs she proposes the cut herself.",
+                "estimate": {
+                  "value": "64%",
+                  "label": "cut approved by 19 Dec"
+                },
+                "tag": "Ahead · no pick over B",
+                "ahead": true
+              },
+              {
+                "label": "B · Ask Daniel for two engineers first, then tell Maya",
+                "series": 2,
+                "detail": "Best chance of extra hands. In 22% of runs Maya hears it from Daniel.",
+                "estimate": {
+                  "value": "58%",
+                  "label": "cut approved by 19 Dec"
+                }
+              },
+              {
+                "label": "C · Wait for Thursday's sync",
+                "series": 3,
+                "detail": "Priya raises the date before you do in 44% of runs.",
+                "estimate": {
+                  "value": "31%",
+                  "label": "cut approved by 19 Dec"
+                }
+              }
+            ],
+            "footnote": "200 runs per choice · 10 working days · Maya 1,840 msgs, Priya 655, Daniel 412",
+            "actions": [
+              {
+                "label": "Rehearse A with Maya",
+                "href": "/chat/maya"
+              },
+              {
+                "label": "Compare choices",
+                "href": "/s/atlas-slip",
+                "primary": true
+              }
+            ]
+          },
+          {
+            "id": "lease-renewal",
+            "title": "Lease renewal came in at +9%: renew, move, or buy",
+            "due": {
+              "text": "Decide by 15 Jan",
+              "tone": "warn"
+            },
+            "people": [
+              {
+                "initials": "WZ",
+                "name": "Wen Zhao"
+              }
+            ],
+            "why": [
+              "Surfaced from the landlord's email on 2 Dec and your recurring rent payment. Money model: 38 months of transactions across 3 accounts."
+            ],
+            "choices": [
+              {
+                "label": "Renew",
+                "series": 1
+              },
+              {
+                "label": "Move nearby",
+                "series": 2
+              },
+              {
+                "label": "Buy the two-bed",
+                "series": 3
+              }
+            ],
+            "footnote": "2,000 money paths per choice",
+            "actions": [
+              {
+                "label": "Compare choices",
+                "href": "/s/lease-renewal"
+              }
+            ]
+          },
+          {
+            "id": "priya-api-date",
+            "title": "Priya asked twice for the Q1 API date and has no reply",
+            "due": {
+              "text": "Open 3 days",
+              "tone": "neutral"
+            },
+            "people": [
+              {
+                "initials": "PN",
+                "name": "Priya Nair"
+              },
+              {
+                "initials": "MO",
+                "name": "Maya Okafor"
+              }
+            ],
+            "why": [
+              "Surfaced by the open-loop detector: two direct questions, no answer from you, and her usual follow-up gap is 2 days."
+            ],
+            "choices": [
+              {
+                "label": "Give a date range now",
+                "series": 1
+              },
+              {
+                "label": "Ask for two days",
+                "series": 2
+              },
+              {
+                "label": "Loop in Maya",
+                "series": 3
+              }
+            ],
+            "footnote": "not simulated yet",
+            "actions": [
+              {
+                "label": "Simulate"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "more": {
+      "status": "ready",
+      "data": {
+        "lists": [
+          {
+            "name": "Later",
+            "count": 2,
+            "note": "over the limit of 3 a day · next batch 13:00",
+            "items": [
+              {
+                "title": "Billing revamp: your review is due in 9 days",
+                "detail": [
+                  "Decide by 17 Dec. Not simulated yet."
+                ]
+              },
+              {
+                "title": "Gym contract renews on 1 Feb",
+                "detail": [
+                  "Decide by 18 Jan."
+                ]
+              }
+            ]
+          },
+          {
+            "name": "Held back",
+            "count": 2,
+            "note": "too uncertain to rank · kept 14 days",
+            "open": true,
+            "items": [
+              {
+                "title": "Tomás has not answered the skip-level note",
+                "detail": [
+                  "No scored record under this set-up: 3 replies from him. Released if the record is earned first; dropped on 22 Dec with a note."
+                ]
+              },
+              {
+                "title": "Northwind renewal: negotiate now, or wait for the quote",
+                "detail": [
+                  "The weakest input is assumed (price change, 3 to 15%), and flipping it changes the lead."
+                ]
+              }
+            ]
+          },
+          {
+            "name": "Missed",
+            "count": 1,
+            "note": "past its date · never delivered late",
+            "items": [
+              {
+                "title": "Answer the vendor survey by 5 Dec",
+                "detail": [
+                  "The server was off from 4 to 6 Dec. Listed here, not raised as an alert."
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "actions": {
+      "status": "ready",
+      "data": {
+        "youOwe": [
+          {
+            "title": "Review Tomás's design note",
+            "detail": [
+              {
+                "quote": "I'll get to it this week."
+              },
+              " Due Fri. You keep 6 of 10 dated promises."
+            ]
+          },
+          {
+            "title": "A Q1 API date for Priya",
+            "detail": [
+              "Asked twice, open 3 days. Raised above."
+            ]
+          }
+        ],
+        "owedToYou": [
+          {
+            "title": "Daniel: staffing numbers",
+            "detail": [
+              {
+                "quote": "You'll have them Monday."
+              },
+              " 2 days late. He keeps 5 of 9 dated promises."
+            ],
+            "late": true
+          },
+          {
+            "title": "Landlord: revised lease terms",
+            "detail": [
+              {
+                "quote": "By the 12th."
+              },
+              " No record of them yet."
+            ]
+          }
+        ],
+        "footnote": "Each closes from a later record.",
+        "maybe": {
+          "count": 3,
+          "note": "not sure enough to list · dropped after 14 days",
+          "open": true,
+          "items": [
+            {
+              "title": "You: “I can probably look at the runbook next week”",
+              "detail": "Slack, #atlas, 4 Dec · confidence 0.62 · no date given",
+              "actions": [
+                "Confirm",
+                "Dismiss"
+              ]
+            },
+            {
+              "title": "Unnamed speaker: “I'll send the capacity sheet”",
+              "detail": "atlas-sync-thu.m4a, minute 12 · speaker 3 has no name yet",
+              "actions": [
+                "Name speaker",
+                "Dismiss"
+              ]
+            },
+            {
+              "title": "Priya: “should have the API draft soon”",
+              "detail": "Email, 3 Dec · confidence 0.55",
+              "actions": [
+                "Confirm",
+                "Dismiss"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "checkins": {
+      "status": "ready",
+      "data": {
+        "question": {
+          "label": "Due now · one question",
+          "question": "How did the on-call swap talk with Daniel go?",
+          "body": "It was in person on Friday, so no record shows it. Forecast: he agrees, 55%.",
+          "answers": [
+            "He agreed",
+            "He declined",
+            "Not settled",
+            "Did not happen"
+          ],
+          "footnote": "Fixed answers. Left unanswered, the forecast expires unscored and nothing else changes."
+        },
+        "upcoming": [
+          {
+            "title": "Wed 16:00 · before Thursday's sync",
+            "detail": [
+              "Rehearse the Atlas update with Maya."
+            ]
+          },
+          {
+            "title": "Fri · after your talk with Tomás",
+            "detail": [
+              "No record will show how it went. One question."
+            ]
+          },
+          {
+            "title": "Mon 09:00 · weekly review",
+            "detail": [
+              "3 open decisions, 4 items due, 2 misses to read."
+            ]
+          }
+        ]
+      }
+    },
+    "health": {
+      "status": "ready",
+      "data": {
+        "window": "30 days",
+        "figures": [
+          {
+            "label": "Forecasts scored",
+            "value": "148"
+          },
+          {
+            "label": "Brier score",
+            "value": "0.196"
+          },
+          {
+            "label": "Each person's past frequency",
+            "value": "0.214"
+          },
+          {
+            "label": "Global base rate",
+            "value": "0.238"
+          },
+          {
+            "label": "Calibration error",
+            "value": "0.06"
+          }
+        ],
+        "fidelity": [
+          {
+            "person": {
+              "initials": "MO",
+              "name": "Maya Okafor"
+            },
+            "share": 64,
+            "baseline": 53,
+            "value": "64%",
+            "note": "64 held-out replies"
+          },
+          {
+            "person": {
+              "initials": "PN",
+              "name": "Priya Nair"
+            },
+            "share": 61,
+            "baseline": 51,
+            "value": "61%",
+            "note": "41 held-out replies"
+          },
+          {
+            "person": {
+              "initials": "DR",
+              "name": "Daniel Reyes"
+            },
+            "share": 55,
+            "baseline": 49,
+            "value": "55%",
+            "note": "23 replies. Not clearly above baseline: his base rates only."
+          },
+          {
+            "person": {
+              "initials": "TL",
+              "name": "Tomás Lindqvist"
+            },
+            "value": "n/a",
+            "note": "3 replies. Role prior only."
+          }
+        ],
+        "fidelityNote": "Bar: share of held-out replies whose stance was predicted. Tick: always guessing that person's commonest stance.",
+        "triggers": [
+          {
+            "title": "Open loop: a question with no reply · active",
+            "detail": [
+              "Acted on 7 of the last 10."
+            ]
+          },
+          {
+            "title": "Meeting with no agenda · ranked down",
+            "detail": [
+              "Dismissed 3 of the last 10. Shown after the others."
+            ],
+            "late": true
+          },
+          {
+            "title": "Calendar conflict · off",
+            "detail": [
+              "Dismissed 6 of 10. Switched off on 1 Dec with a note. Kept, not deleted."
+            ]
+          }
+        ]
+      }
+    },
+    "corrected": {
+      "status": "ready",
+      "data": {
+        "items": [
+          {
+            "title": "Tomás replies less than assumed",
+            "detail": [
+              "Reply within 48 h: 0.50 to 0.35, proposed after 3 misses. You accepted."
+            ]
+          },
+          {
+            "title": "Maya is slower on Fridays",
+            "detail": [
+              "Median reply time raised 1.2 h to 3.5 h from 11 observations."
+            ]
+          },
+          {
+            "title": "Daniel routes staffing asks through managers",
+            "detail": [
+              "New belief on probation. Seen twice, needs three."
+            ]
+          },
+          {
+            "title": "Rent increases",
+            "detail": [
+              "Prior widened after +9% landed outside the expected 4 to 7%."
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

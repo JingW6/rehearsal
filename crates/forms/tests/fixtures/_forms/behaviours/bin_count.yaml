@@ -1,0 +1,11 @@
+behaviour: _forms/bin_count-v1
+kind: _forms/bin
+about: a delivery adds its parts to the bin, up to its capacity
+governs: {variable: units}
+form: arithmetic
+form_version: "1"
+grounding: rule
+on: [_forms/delivered]
+reads: [units, capacity]
+emits: [_forms/count]
+params: {op: add, amount: trigger.units, cap: capacity, emit: _forms/count, field: units}

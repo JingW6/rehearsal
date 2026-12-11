@@ -1,0 +1,38 @@
+{
+  "screen": "sources",
+  "settings": [
+    {
+      "key": "endpoints.work",
+      "line": 23,
+      "value": "\"local\""
+    },
+    {
+      "key": "endpoints.personal",
+      "line": 24,
+      "value": "\"local\""
+    },
+    {
+      "key": "handoff.unattended",
+      "line": 27,
+      "value": "false"
+    }
+  ],
+  "panels": {
+    "sources": {
+      "status": "failed",
+      "error": "Source state could not be read: the server did not answer on 127.0.0.1."
+    },
+    "inbox": {
+      "status": "failed",
+      "error": "The server did not answer for this panel. It will be read again at the next sync."
+    },
+    "home": {
+      "status": "failed",
+      "error": "The server did not answer for this panel. It will be read again at the next sync."
+    },
+    "never": {
+      "status": "failed",
+      "error": "The server did not answer for this panel. It will be read again at the next sync."
+    }
+  }
+}

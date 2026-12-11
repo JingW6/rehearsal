@@ -1,0 +1,148 @@
+{
+  "screen": "rehearse",
+  "title": "Rehearse · choice A with Maya",
+  "summary": "You type, the model answers as Maya. Nothing leaves this machine and nothing is sent to her.",
+  "modes": [
+    "Talk to Maya",
+    "Ask about Maya"
+  ],
+  "settings": [
+    {
+      "key": "endpoints.work",
+      "line": 23,
+      "value": "\"local\""
+    },
+    {
+      "key": "budget.per_job_usd",
+      "line": 19,
+      "value": "0.80"
+    }
+  ],
+  "panels": {
+    "chat": {
+      "status": "ready",
+      "data": {
+        "heading": "Slack DM · simulated",
+        "note": "sample 1 of 20 shown",
+        "placeholder": "Type your next message",
+        "messages": [
+          {
+            "from": "you",
+            "meta": "draft",
+            "text": "Maya, Atlas is going to miss the 19th by about two weeks. The storage cutover is the cause. I have a plan that cuts the reporting backfill and keeps the customer-facing date. Can I walk you through it today?"
+          },
+          {
+            "from": "them",
+            "person": {
+              "initials": "MO",
+              "name": "Maya"
+            },
+            "meta": "simulated · would arrive in about 50 min",
+            "text": "Thanks for telling me early. Send the plan before we talk. What gets cut, and has Priya seen it?"
+          },
+          {
+            "from": "you",
+            "meta": "draft",
+            "text": "Priya hasn't seen it yet. I wanted you to hear it first. I can brief her this afternoon."
+          },
+          {
+            "from": "them",
+            "person": {
+              "initials": "MO",
+              "name": "Maya"
+            },
+            "meta": "simulated",
+            "text": "Do that before Thursday so she isn't surprised in the sync. Put 30 minutes on my calendar after 2."
+          }
+        ],
+        "plan": {
+          "title": "If you take A · your plan",
+          "items": [
+            {
+              "title": "If Maya has not replied by Thursday 10:00",
+              "detail": [
+                "then check in. It appears on Today."
+              ]
+            },
+            {
+              "title": "If Priya is not briefed by Wednesday 17:00",
+              "detail": [
+                "then check in before the sync."
+              ]
+            }
+          ],
+          "footnote": "Offered after the last turn and kept with the choice. Rehearsing commits nothing: forecasts are written when you press “I'm taking this” or when your sent message is matched."
+        }
+      }
+    },
+    "replies": {
+      "status": "ready",
+      "data": {
+        "heading": "Her first reply, 20 samples",
+        "samples": 20,
+        "rows": [
+          {
+            "label": "Asks for the plan in writing",
+            "count": 9
+          },
+          {
+            "label": "Accepts and schedules time",
+            "count": 4
+          },
+          {
+            "label": "No reply within 4 working hours",
+            "count": 4
+          },
+          {
+            "label": "Pushes back on the date",
+            "count": 2
+          },
+          {
+            "label": "Wants Tomás told now",
+            "count": 1
+          }
+        ],
+        "note": "Silence is an outcome too. When her real reply arrives, or the window closes with every source read past it, it is sorted into one of these five and the forecast is scored."
+      }
+    },
+    "notes": {
+      "status": "ready",
+      "data": {
+        "items": [
+          {
+            "title": "Leading with the miss fits how she asks for bad news",
+            "detail": [
+              "Belief at 0.82, 14 episodes. ",
+              {
+                "quote": "Flag it the day you know."
+              }
+            ]
+          },
+          {
+            "title": "Say when Priya will be briefed",
+            "detail": [
+              "She asked whether the PM had seen the plan in 6 of 9 past slips."
+            ]
+          },
+          {
+            "title": "“About two weeks” draws a request for a date",
+            "detail": [
+              "7 of 16 replies ask for one. Give a range."
+            ]
+          }
+        ]
+      }
+    },
+    "variations": {
+      "status": "ready",
+      "data": {
+        "chips": [
+          "Add a date range",
+          "Open with the plan",
+          "Send as email",
+          "Brief Priya first"
+        ]
+      }
+    }
+  }
+}

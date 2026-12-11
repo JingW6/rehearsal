@@ -1,0 +1,53 @@
+{
+  "screen": "rehearse",
+  "title": "Rehearse · choice A with Maya",
+  "summary": "You type, the model answers as Maya. Nothing leaves this machine and nothing is sent to her.",
+  "modes": [
+    "Talk to Maya",
+    "Ask about Maya"
+  ],
+  "settings": [
+    {
+      "key": "endpoints.work",
+      "line": 23,
+      "value": "\"local\""
+    },
+    {
+      "key": "budget.per_job_usd",
+      "line": 19,
+      "value": "0.80"
+    }
+  ],
+  "panels": {
+    "chat": {
+      "status": "ready",
+      "data": {
+        "heading": "Slack DM · simulated",
+        "note": "no samples yet",
+        "placeholder": "Type your first message",
+        "messages": []
+      }
+    },
+    "replies": {
+      "status": "ready",
+      "data": {
+        "heading": "Her first reply, 20 samples",
+        "samples": 20,
+        "rows": [],
+        "note": "Samples appear after your first message."
+      }
+    },
+    "notes": {
+      "status": "ready",
+      "data": {
+        "items": []
+      }
+    },
+    "variations": {
+      "status": "ready",
+      "data": {
+        "chips": []
+      }
+    }
+  }
+}

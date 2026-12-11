@@ -1,0 +1,69 @@
+{
+  "screen": "compare",
+  "decision": "paths",
+  "title": "Lease renewal came in at +9%: renew, move, or buy",
+  "settings": [
+    {
+      "key": "budget.daily_usd",
+      "line": 18,
+      "value": "2.00"
+    },
+    {
+      "key": "budget.per_job_usd",
+      "line": 19,
+      "value": "0.80"
+    },
+    {
+      "key": "endpoints.default",
+      "line": 22,
+      "value": "\"local\""
+    }
+  ],
+  "panels": {
+    "paths": {
+      "status": "ready",
+      "data": {
+        "heading": "Liquid savings over 5 years, 2,000 paths per choice",
+        "note": "$ thousands, today's dollars",
+        "floor": {
+          "value": 30,
+          "label": "floor: 3 months of spending, $30K"
+        },
+        "max": 450,
+        "prefix": "$",
+        "suffix": "K",
+        "choices": []
+      }
+    },
+    "table": {
+      "status": "ready",
+      "data": {
+        "heading": "Same paths as a table",
+        "columns": [
+          "At month 60",
+          "Renew",
+          "Move nearby",
+          "Buy the two-bed"
+        ],
+        "rows": []
+      }
+    },
+    "inputs": {
+      "status": "ready",
+      "data": {
+        "figures": [],
+        "note": "No transactions are imported yet, so income and spending are not fitted."
+      }
+    },
+    "moves": {
+      "status": "ready",
+      "data": {
+        "items": []
+      }
+    },
+    "about": {
+      "status": "ready",
+      "data": {}
+    }
+  }
+}

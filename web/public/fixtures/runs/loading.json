@@ -1,0 +1,25 @@
+{
+  "screen": "runs",
+  "title": "Runs · choice B",
+  "summary": "Ask Daniel for two engineers first, then tell Maya. 200 runs, seed range 0400 to 0599.",
+  "settings": [
+    {
+      "key": "endpoints.default",
+      "line": 22,
+      "value": "\"local\""
+    },
+    {
+      "key": "budget.per_job_usd",
+      "line": 19,
+      "value": "0.80"
+    }
+  ],
+  "panels": {
+    "tree": {
+      "status": "loading"
+    },
+    "run": {
+      "status": "loading"
+    }
+  }
+}

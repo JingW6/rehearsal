@@ -1,0 +1,54 @@
+{
+  "screen": "entity",
+  "name": "Maya Okafor",
+  "initials": "MO",
+  "kind": "person",
+  "summary": "Engineering manager · your manager since Oct 2024 · Slack DM, email, calendar · 1,840 messages over 26 months",
+  "modelled": [
+    {
+      "part": "reply timing",
+      "grounding": "fitted"
+    },
+    {
+      "part": "words",
+      "grounding": "voice"
+    }
+  ],
+  "settings": [
+    {
+      "key": "working_hours.days",
+      "line": 13,
+      "value": "[\"mon\", \"tue\", \"wed\", \"thu\", \"fri\"]"
+    },
+    {
+      "key": "working_hours.start",
+      "line": 14,
+      "value": "\"09:00\""
+    },
+    {
+      "key": "working_hours.end",
+      "line": 15,
+      "value": "\"18:00\""
+    }
+  ],
+  "panels": {
+    "beliefs": {
+      "status": "loading"
+    },
+    "goals": {
+      "status": "loading"
+    },
+    "changes": {
+      "status": "loading"
+    },
+    "communicates": {
+      "status": "loading"
+    },
+    "between": {
+      "status": "loading"
+    },
+    "fidelity": {
+      "status": "loading"
+    }
+  }
+}

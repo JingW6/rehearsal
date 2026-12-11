@@ -1,0 +1,240 @@
+{
+  "screen": "ledger",
+  "settings": [
+    {
+      "key": "working_hours.days",
+      "line": 13,
+      "value": "[\"mon\", \"tue\", \"wed\", \"thu\", \"fri\"]"
+    },
+    {
+      "key": "working_hours.start",
+      "line": 14,
+      "value": "\"09:00\""
+    },
+    {
+      "key": "working_hours.end",
+      "line": 15,
+      "value": "\"18:00\""
+    }
+  ],
+  "panels": {
+    "tiles": {
+      "status": "ready",
+      "data": {
+        "tiles": [
+          {
+            "label": "Open forecasts",
+            "value": "23",
+            "note": "next due in 3 hours"
+          },
+          {
+            "label": "Scored, last 30 days",
+            "value": "148",
+            "note": "131 shadow, 17 from decisions"
+          },
+          {
+            "label": "Brier score",
+            "value": "0.196",
+            "note": "best baseline 0.214 (past frequency) · lower is better"
+          },
+          {
+            "label": "Calibration error",
+            "value": "0.06",
+            "note": "was 0.11 in October"
+          }
+        ]
+      }
+    },
+    "forecasts": {
+      "status": "ready",
+      "caveat": {
+        "kind": "stale",
+        "text": "Calendar has not synced for 2 days and WhatsApp for 6. A silence they could have carried is not settled until they catch up."
+      },
+      "data": {
+        "rows": [
+          {
+            "text": "Priya raises the API date in Thursday's sync",
+            "said": {
+              "shape": "outcomes",
+              "p": 44
+            },
+            "due": "Thu",
+            "result": "open"
+          },
+          {
+            "text": "Scope cut approved by 19 Dec",
+            "context": "choice A, taken",
+            "said": {
+              "shape": "outcomes",
+              "p": 64
+            },
+            "due": "19 Dec",
+            "result": "open"
+          },
+          {
+            "text": "Maya hears it from Daniel first",
+            "context": "choice B",
+            "said": {
+              "shape": "outcomes",
+              "p": 22
+            },
+            "due": "—",
+            "result": "void",
+            "reason": "not scored: you took A"
+          },
+          {
+            "text": "Maya replies to the Atlas note within 4 working hours",
+            "said": {
+              "shape": "outcomes",
+              "p": 80
+            },
+            "due": "Mon",
+            "result": "yes",
+            "outcome": "Yes, 1 h 12 m",
+            "score": "0.04",
+            "changed": "none"
+          },
+          {
+            "text": "Her reply asks for the plan in writing",
+            "said": {
+              "shape": "outcomes",
+              "p": 45
+            },
+            "due": "Mon",
+            "result": "yes",
+            "outcome": "Yes",
+            "score": "0.30",
+            "changed": "belief confirmed, +0.02"
+          },
+          {
+            "text": "Daniel agrees to lend engineers this sprint",
+            "said": {
+              "shape": "outcomes",
+              "p": 35
+            },
+            "due": "Wed",
+            "result": "no",
+            "outcome": "No",
+            "score": "0.12",
+            "changed": "none"
+          },
+          {
+            "text": "Tomás replies to the skip-level note within 48 hours",
+            "said": {
+              "shape": "outcomes",
+              "p": 50
+            },
+            "due": "Tue",
+            "result": "no",
+            "outcome": "No",
+            "score": "0.25",
+            "changed": "reply rate 0.50 to 0.35"
+          },
+          {
+            "text": "Lease renewal offer is +8% or more",
+            "said": {
+              "shape": "outcomes",
+              "p": 20
+            },
+            "due": "2 Dec",
+            "result": "yes",
+            "outcome": "Yes, +9%",
+            "score": "0.64",
+            "changed": "rent prior widened"
+          },
+          {
+            "text": "Wen replies to the counter-offer within 2 working days",
+            "said": {
+              "shape": "outcomes",
+              "p": 60
+            },
+            "due": "27 Nov",
+            "result": "yes",
+            "outcome": "Yes, 26 Nov",
+            "outcomeNote": "found 3 Dec in a mailbox connected later",
+            "score": "0.16",
+            "changed": "replaces the row below in every score · the belief step it caused was reversed",
+            "correction": true
+          },
+          {
+            "text": "Wen replies to the counter-offer within 2 working days",
+            "said": {
+              "shape": "outcomes",
+              "p": 60
+            },
+            "due": "27 Nov",
+            "result": "silent",
+            "outcome": "No reply",
+            "outcomeNote": "first recorded 28 Nov",
+            "score": "0.36",
+            "changed": "kept, no longer scored",
+            "superseded": true
+          }
+        ]
+      }
+    },
+    "reliability": {
+      "status": "ready",
+      "data": {
+        "note": "148 forecasts, 5 bins",
+        "bins": [
+          {
+            "stated": 11,
+            "observed": 8,
+            "n": 31
+          },
+          {
+            "stated": 31,
+            "observed": 27,
+            "n": 28
+          },
+          {
+            "stated": 50,
+            "observed": 55,
+            "n": 34
+          },
+          {
+            "stated": 70,
+            "observed": 64,
+            "n": 33
+          },
+          {
+            "stated": 89,
+            "observed": 82,
+            "n": 22
+          }
+        ],
+        "caption": "A point on the diagonal means that stated probability came true that often. Bins: 8%, 27%, 55%, 64%, 82% observed for 11%, 31%, 50%, 70%, 89% stated."
+      }
+    },
+    "detection": {
+      "status": "ready",
+      "data": {
+        "text": "Your Slack message to Maya on Mon 09:31 matched choice A. Forecasts for B and C were closed as void (not taken), because only the path you took can be checked."
+      }
+    },
+    "judge": {
+      "status": "ready",
+      "data": {
+        "reading": "The judge read Maya's reply on Monday as “asks for the plan in writing”.",
+        "quote": "Send me the plan in writing first, then let's talk.",
+        "answers": [
+          "Agree",
+          "Another stance",
+          "Can't tell"
+        ],
+        "figures": [
+          {
+            "label": "Rubric “reply stance” agrees with you",
+            "value": "17 of 19"
+          },
+          {
+            "label": "Stops settling below",
+            "value": "85%"
+          }
+        ]
+      }
+    }
+  }
+}

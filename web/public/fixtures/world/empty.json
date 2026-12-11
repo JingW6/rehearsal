@@ -1,0 +1,56 @@
+{
+  "screen": "world",
+  "summary": "Nothing is modelled yet. Add a source, or describe something to add.",
+  "settings": [
+    {
+      "key": "endpoints.default",
+      "line": 22,
+      "value": "\"local\""
+    }
+  ],
+  "panels": {
+    "graph": {
+      "status": "ready",
+      "data": {
+        "description": "No entities yet.",
+        "nodes": [],
+        "edges": []
+      }
+    },
+    "kinds": {
+      "status": "ready",
+      "data": {
+        "items": []
+      }
+    },
+    "found": {
+      "status": "ready",
+      "data": {
+        "items": [],
+        "merges": [],
+        "unclassified": []
+      }
+    },
+    "packs": {
+      "status": "ready",
+      "data": {
+        "items": []
+      }
+    },
+    "intake": {
+      "status": "ready",
+      "data": {
+        "messages": [],
+        "draft": [],
+        "footnote": "Intake asks two to five questions and shows a draft before anything is saved."
+      }
+    },
+    "methods": {
+      "status": "ready",
+      "data": {
+        "items": [],
+        "playbook": []
+      }
+    }
+  }
+}

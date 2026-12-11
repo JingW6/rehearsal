@@ -1,0 +1,39 @@
+{
+  "screen": "rehearse",
+  "title": "Rehearse · choice A with Maya",
+  "summary": "You type, the model answers as Maya. Nothing leaves this machine and nothing is sent to her.",
+  "modes": [
+    "Talk to Maya",
+    "Ask about Maya"
+  ],
+  "settings": [
+    {
+      "key": "endpoints.work",
+      "line": 23,
+      "value": "\"local\""
+    },
+    {
+      "key": "budget.per_job_usd",
+      "line": 19,
+      "value": "0.80"
+    }
+  ],
+  "panels": {
+    "chat": {
+      "status": "failed",
+      "error": "Maya's persona did not answer: the model endpoint refused the call. Nothing was sent anywhere."
+    },
+    "replies": {
+      "status": "failed",
+      "error": "The server did not answer for this panel. It will be read again at the next sync."
+    },
+    "notes": {
+      "status": "failed",
+      "error": "The server did not answer for this panel. It will be read again at the next sync."
+    },
+    "variations": {
+      "status": "failed",
+      "error": "The server did not answer for this panel. It will be read again at the next sync."
+    }
+  }
+}
