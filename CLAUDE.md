@@ -5,6 +5,7 @@ The design is `docs/design.html`. Section numbers in issues refer to it. Your is
 ## One package, one branch, one pull request
 
 - Build only the package your issue names, inside the crates it lists. You may add fixtures and tests anywhere.
+- A route, a command or a scheduled job your package needs goes in its own module, registered through the registries that package 1.4 builds. Do not edit another package's module unless your issue names it.
 - Do not change `crates/kernel/src/api.rs`. If the kernel surface does not fit, open an issue labelled `contract`. Contract changes land between waves, by the owner.
 - Do not start a package while an issue it is blocked by is still open.
 - Map each change to a numbered sentence in the issue. Anything else is a follow-up issue, not part of the pull request.

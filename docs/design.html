@@ -673,6 +673,26 @@ details.more h3{margin-top:18px}
 .lc-key{max-width:780px}
 .tbl td.grp{background:var(--surface-2);font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-2)}
 @media (max-width:900px){.lcs{grid-template-columns:minmax(0,1fr)}}
+.mlist{border-bottom:1px solid var(--rule);padding:8px 0;font-size:12.5px}
+.mlist:first-child{padding-top:0}
+.mlist:last-child{border-bottom:0;padding-bottom:0}
+.mlist>summary{display:flex;align-items:baseline;gap:8px;cursor:pointer;list-style:none}
+.mlist>summary::-webkit-details-marker{display:none}
+.mlist>summary::before{content:"+";font:600 12px/1 var(--f-mono);color:var(--ink-3);width:9px}
+.mlist[open]>summary::before{content:"\2212"}
+.mlist>summary .n{font:500 11px/1 var(--f-mono);color:var(--ink-2);border:1px solid var(--rule-2);border-radius:99px;padding:2px 6px}
+.mlist>summary small{font:400 11px/1.4 var(--f-mono);color:var(--ink-2);margin-left:auto;text-align:right}
+.mlist>.learn,.mlist>.prop{margin:10px 0 2px 17px}
+.ask{font-size:12.5px}
+.ask p{margin:0 0 8px}
+.ask .m-actions{flex-wrap:wrap;gap:6px}
+.jobs{display:grid;gap:8px}
+.jobs>div{display:flex;align-items:center;gap:10px}
+.jobs .src{flex:1}
+.prog{display:inline-block;width:90px;height:4px;border-radius:2px;background:var(--surface-2);position:relative;vertical-align:middle}
+.prog i{position:absolute;left:0;top:0;bottom:0;border-radius:2px;background:var(--ink-2);width:calc(var(--v)*1%)}
+.led tr.was td{color:var(--ink-3)}
+.led td small,.srcs td .pill+small{display:block;font-weight:400;color:var(--ink-2);font-size:11.5px;margin-top:3px}
 </style>
 </head>
 <body>
@@ -1032,7 +1052,7 @@ It cannot say how a named colleague will react. It can say which of your options
 <p class="indent">Twelve nouns. The seventeen record types in section 04 are these twelve, direct uses of them, four library records and one adapter. Two closed lists ride on the nouns.</p>
 <ul class="indent">
 <li><b>Grounding.</b> Every value says where it came from: observed, rule, fitted, voice or assumed. These are the four classes of section 02, plus “observed” for what a record states outright. The kernel needs the label to keep the fifth guarantee, and every screen prints it.</li>
-<li><b>Answer shape.</b> A question's answer is one of a set of named outcomes, or a number. A forecast is probabilities for the first and a range with quantiles for the second. Each shape has one rule it is ranked on: the Brier score for named outcomes, the interval score for numbers. The log score is reported beside it. <a class="cite" href="#r-gneiting07">Gneiting 2007</a></li>
+<li><b>Answer shape.</b> A question's answer is one of a set of named outcomes, or a number. A forecast is probabilities for the first and a range with quantiles for the second. Each shape has one rule it is ranked on: the Brier score for named outcomes, pinball loss over the quantiles for numbers. The log score and the interval score are reported beside it. <a class="cite" href="#r-gneiting07">Gneiting 2007</a></li>
 </ul>
 <p class="indent">One thing is deliberately absent: a utility. The kernel stops at scored distributions for each choice. Weighing them against what you care about is the advisor's job, in the library.</p>
 <div class="two indent">
@@ -1070,6 +1090,11 @@ It cannot say how a named colleague will react. It can say which of your options
 <span class="c">// Page: events, content keys, cursor, watermark</span>
 <span class="a">pub trait</span> Source {
     <span class="a">fn</span> read(&amp;self, cursor: &amp;Cursor) -&gt; Page;
+}
+<span class="c">// three logs kept apart: append and read only</span>
+<span class="a">pub trait</span> Store {
+    <span class="a">fn</span> append(&amp;self, log: LogId, rows: &amp;[Row]);
+    <span class="a">fn</span> read(&amp;self, log: LogId, cut: &amp;Cut) -&gt; Rows;
 }
 <span class="c">// implemented outside the kernel</span>
 <span class="a">pub trait</span> ModelPort {
@@ -1288,7 +1313,7 @@ revise(scores, gate)
   <!-- learning -->
   <text class="ts" x="840" y="84">Written only by the app.</text><text class="ts" x="840" y="100">Never read back as evidence.</text>
   <rect class="bx" x="840" y="160" width="200" height="78" rx="6"/><text class="th" x="852" y="181">Playbook</text><text class="tm" x="852" y="200">when → do | expect</text><text class="tm" x="852" y="214">origin ledger|text|model</text><text class="tm" x="852" y="228">helped, harmed counts</text>
-  <rect class="bx" x="840" y="264" width="200" height="78" rx="6"/><text class="th" x="852" y="285">Calibration</text><text class="tm" x="852" y="304">scope entity × question</text><text class="tm" x="852" y="318">map, n, fitted_at</text><text class="tm" x="852" y="332">display threshold</text>
+  <rect class="bx" x="840" y="264" width="200" height="78" rx="6"/><text class="th" x="852" y="285">Calibration</text><text class="tm" x="852" y="304">scope question template</text><text class="tm" x="852" y="318">map, n, fitted_at</text><text class="tm" x="852" y="332">display threshold</text>
   <rect class="bx" x="840" y="368" width="200" height="78" rx="6"/><text class="th" x="852" y="389">Score</text><text class="tm" x="852" y="408">brier, log</text><text class="tm" x="852" y="422">vs three baselines</text><text class="tm" x="852" y="436">scope entity × question</text>
   <rect class="bx" x="840" y="472" width="200" height="78" rx="6"/><text class="th" x="852" y="493">Resolution</text><text class="tm" x="852" y="512">result yes|no|void</text><text class="tm" x="852" y="526">evidence[] → Record</text><text class="tm" x="852" y="540">by rule|judge</text>
 
@@ -1338,7 +1363,7 @@ revise(scores, gate)
 <tr><td class="k">Forecast</td><td>A claim with a probability, or a number with a range, plus a due time and a rule for settling it. Created by simulations and by the shadow forecaster.</td><td>Append-only, timestamped before the answer exists. <a class="cite" href="#r-mellers14">Mellers 2014</a></td><td>Kernel</td></tr>
 <tr><td class="k">Resolution</td><td>What happened, with the records that show it.</td><td>Settled by rule where possible. A model judges only stance, against an audited rubric. Unobservable forecasts are void, not guessed.</td><td>Kernel: a Question over the observed log</td></tr>
 <tr><td class="k">Score</td><td>Brier and log scores for named outcomes, the interval score for numbers. Per forecast, summarized per entity and type of question, under the set-up that produced it.</td><td>Always reported against three baselines. <a class="cite" href="#r-gneiting07">Gneiting 2007</a></td><td>Kernel: computed, not stored by hand</td></tr>
-<tr><td class="k">Calibration</td><td>A map from raw to calibrated probability, per entity and question kind.</td><td>Sigmoid scaling below about 1,000 outcomes, pooled across entities of a kind. <a class="cite" href="#r-nm05">Niculescu-Mizil 2005</a></td><td>Library</td></tr>
+<tr><td class="k">Calibration</td><td>A map from raw to calibrated probability, per question template.</td><td>Sigmoid scaling below about 1,000 outcomes, pooled across entities of a kind. <a class="cite" href="#r-nm05">Niculescu-Mizil 2005</a></td><td>Library</td></tr>
 <tr><td class="k">Playbook</td><td>Lessons and methods: “when X, do Y” or “when X, expect Y”. Each has its origin (your own scored decisions, a text you gave or named, or the model) and helped and harmed counters.</td><td>The riskiest store. Edits are small deltas, never rewrites. <a class="cite" href="#r-ace">Zhang 2025</a> <a class="cite" href="#r-coala">Sumers 2023</a></td><td>Library</td></tr>
 </tbody></table></div>
 </div></details>
@@ -1603,7 +1628,7 @@ queue = [your_first_action]
 outcomes[run] = [q.measure(world.log) <span class="a">for</span> q <span class="a">in</span> questions]
 
 <span class="c"># across runs</span>
-p = share_of_runs(outcomes) → shrink(toward=your_record) → calibrate(entity, question) → interval</pre>
+p = share_of_runs(outcomes) → shrink(toward=your_record) → calibrate(template) → interval</pre>
 <p class="indent">The loop does not know what a person or a vendor is. It knows entities, relations, events and one <code>react</code> call, which is what lets a new kind, or a whole new field, run without new engine code. The game master is the kernel's router plus the rule behaviours of whatever an action touches.</p>
 <p class="indent">Adjudication is semi-rigid in the wargaming sense: rules and fitted distributions decide, the model supplies arguments and text, and any override is logged. Professional wargamers are blunt that one game shows what is plausible, not what is probable, which is why the unit of output is the share of many runs. <a class="cite" href="#r-mod17">UK MOD 2017</a></p>
 </div></details>
@@ -1629,7 +1654,7 @@ p = share_of_runs(outcomes) → shrink(toward=your_record) → calibrate(entity,
 <p>The workspace layout, what each crate owns, and the MiroFish module that does the nearest job. The layout follows the layers of section 03: a kernel crate that depends on nothing else here, library crates built on it, packs for fields, and sources. Section 13 walks MiroFish itself.</p></div>
 <div class="vz">
 <div class="clus c5">
-<div><h6><code>kernel</code></h6><div class="chipz"><span class="m">schema</span><span class="m">engine</span><span class="m">questions</span><span class="m">ledger</span><span class="m">api</span></div><p>The twelve nouns, seven verbs and four traits. Depends on no other crate here.</p></div>
+<div><h6><code>kernel</code></h6><div class="chipz"><span class="m">schema</span><span class="m">engine</span><span class="m">questions</span><span class="m">ledger</span><span class="m">api</span></div><p>The twelve nouns, seven verbs and five traits. Depends on no other crate here.</p></div>
 <div><h6>library crates</h6><div class="chipz"><span class="m">store</span><span class="m">stats</span><span class="m">forms</span><span class="m">scoring</span><span class="m">ingest</span><span class="m">memory</span><span class="m">intake</span><span class="m">advisor</span><span class="m">commitments</span><span class="m">learn</span><span class="m">judge</span><span class="m">gateway</span><span class="m">schedule</span><span class="m">privacy</span><span class="m">wasm-host</span></div><p>Built only on the kernel. Any pack may use them.</p></div>
 <div><h6><code>packs/</code></h6><div class="chipz"><span class="m">people</span><span class="m">work</span><span class="m">money</span><span class="m">_toy</span></div><p>Fields. Data first; code only as a sandboxed component.</p></div>
 <div><h6><code>sources</code></h6><div class="chipz"><span class="m">files</span><span class="m">gmail</span><span class="m">graph</span><span class="m">slack</span><span class="m">imessage</span><span class="m">simplefin</span><span class="m">handoff</span><span class="m">mcp</span><span class="m">link</span></div><p>One reader per source.</p></div>
@@ -1642,7 +1667,7 @@ p = share_of_runs(outcomes) → shrink(toward=your_record) → calibrate(entity,
 <pre class="tree indent">rehearsal/
 ├─ Cargo.toml                <span class="c"># one workspace, one binary: server, screens and SQLite inside</span>
 ├─ crates/
-│  ├─ <span class="a">kernel/</span>        <span class="c"># the twelve nouns, seven verbs, four traits. No field words, prompts or connectors</span>
+│  ├─ <span class="a">kernel/</span>        <span class="c"># the twelve nouns, seven verbs, five traits. No field words, prompts or connectors</span>
 │  │  ├─ schema      <span class="c"># kinds, relation and event types, groundings; pack and kind loader; validation</span>
 │  │  ├─ engine      <span class="c"># clock, queue, routing along relations, frames, seeded runs</span>
 │  │  ├─ questions   <span class="c"># answer shapes; the closed set of settle predicates; value | not yet | void</span>
@@ -1696,7 +1721,7 @@ p = share_of_runs(outcomes) → shrink(toward=your_record) → calibrate(entity,
 </div></details>
 <h3 class="indent">Stack, with reasons</h3>
 <div class="vz">
-<div class="cards c3"><div class="card"><svg class="ic" aria-hidden="true"><use href="#i-layers"/></svg><b>Language</b><span>Rust, one binary. Your decision on 10 Dec</span></div><div class="card"><svg class="ic" aria-hidden="true"><use href="#i-layers"/></svg><b>Storage</b><span>One encrypted SQLite file with FTS5; vectors in the same file</span></div><div class="card"><svg class="ic" aria-hidden="true"><use href="#i-layers"/></svg><b>Engine</b><span>Own thin engine, Concordia's game-master pattern</span></div><div class="card"><svg class="ic" aria-hidden="true"><use href="#i-layers"/></svg><b>Model calls</b><span>Plain HTTP, with every output checked against a schema</span></div><div class="card"><svg class="ic" aria-hidden="true"><use href="#i-layers"/></svg><b>Statistics</b><span>Written here, checked against stored reference values</span></div><div class="card"><svg class="ic" aria-hidden="true"><use href="#i-layers"/></svg><b>Code packs</b><span>WebAssembly components in a sandbox</span></div><div class="card"><svg class="ic" aria-hidden="true"><use href="#i-layers"/></svg><b>Per-person model</b><span>Retrieval plus a text card, no fine-tuning</span></div><div class="card"><svg class="ic" aria-hidden="true"><use href="#i-layers"/></svg><b>Screens</b><span>A static bundle inside the binary</span></div><div class="card"><svg class="ic" aria-hidden="true"><use href="#i-layers"/></svg><b>Licence</b><span>Apache-2.0 if published; no MiroFish code copied</span></div></div>
+<div class="cards c3"><div class="card"><svg class="ic" aria-hidden="true"><use href="#i-layers"/></svg><b>Language</b><span>Rust, one binary. Your decision on 10 Dec</span></div><div class="card"><svg class="ic" aria-hidden="true"><use href="#i-layers"/></svg><b>Storage</b><span>One encrypted SQLite file with FTS5; vectors in the same file</span></div><div class="card"><svg class="ic" aria-hidden="true"><use href="#i-layers"/></svg><b>Engine</b><span>Own thin engine, Concordia's game-master pattern</span></div><div class="card"><svg class="ic" aria-hidden="true"><use href="#i-layers"/></svg><b>Model calls</b><span>Plain HTTP, with every output checked against a schema</span></div><div class="card"><svg class="ic" aria-hidden="true"><use href="#i-layers"/></svg><b>Statistics</b><span>Written here, checked against stored reference values</span></div><div class="card"><svg class="ic" aria-hidden="true"><use href="#i-layers"/></svg><b>Code packs</b><span>WebAssembly components in a sandbox</span></div><div class="card"><svg class="ic" aria-hidden="true"><use href="#i-layers"/></svg><b>Per-person model</b><span>Retrieval plus a text card, no fine-tuning</span></div><div class="card"><svg class="ic" aria-hidden="true"><use href="#i-layers"/></svg><b>Screens</b><span>TypeScript and React, built by Vite to a static bundle inside the binary</span></div><div class="card"><svg class="ic" aria-hidden="true"><use href="#i-layers"/></svg><b>Licence</b><span>Apache-2.0 if published; no MiroFish code copied</span></div></div>
 </div>
 <p class="vz-cap">Crate versions were read from crates.io on 10 Dec. The whole set resolves together: 487 packages lock under Rust 1.100. Nothing was compiled.</p>
 <details class="more"><summary>Read the detail <small>16 choices · 1 table · 6 sources</small></summary>
@@ -1731,7 +1756,7 @@ p = share_of_runs(outcomes) → shrink(toward=your_record) → calibrate(entity,
 <details class="more"><summary>Read the detail <small>390 words · 2 sources</small></summary>
 <div class="more-b">
 <p class="indent">On 10 Dec you first asked whether to use Rust, and the recommendation was Python for a first version with Rust decided later. You then decided on Rust and on building the final version, so the design is now written for that. Three things change.</p>
-<p class="indent"><b>The kernel contract becomes traits.</b> The surface in section 03 is four traits and seven functions in one file, <code>kernel/src/api.rs</code>. Each state machine in section 08 is an enum, so the compiler rejects code that scores a void forecast or settles an unopened one. The properties the model checker proved on the rules are carried as property tests on the code.</p>
+<p class="indent"><b>The kernel contract becomes traits.</b> The surface in section 03 is five traits and seven functions in one file, <code>kernel/src/api.rs</code>. Each state machine in section 08 is an enum, so the compiler rejects code that scores a void forecast or settles an unopened one. The properties the model checker proved on the rules are carried as property tests on the code.</p>
 <p class="indent"><b>Code extensions get a real boundary.</b> In Python a plug-in runs with the app's own rights, and the old rule was “off until allowed, in its own process”. A WebAssembly component starts with no files, no network and no clock, and is stopped by a fuel limit. That closes most of the “pack that carries code” risk in section 15. A component can still return wrong numbers, which the ledger catches, not the sandbox.</p>
 <p class="indent"><b>The statistics are owned.</b> The earlier objection was that fits and calibration are a few lines in Python and would be written by hand in Rust. That is still true and is now accepted: package 1.1 in section 15 writes them once and pins each to reference values. Logistic regression, distributions and optimisation come from crates.</p>
 <p class="indent"><b>What was checked.</b> Every version named in the table was read from crates.io on 10 Dec by a research agent and again by resolving a manifest on this machine: 487 packages lock together under Rust 1.100. That shows the versions exist and their requirements agree. It does not show they compile together, how large the binary is, or how long a build takes; no build was made. The size range comes from the published release files of two other Rust agent tools, not from this design. <a class="cite" href="#r-rustcrates">crates, 10 Dec</a></p>
@@ -1784,7 +1809,7 @@ Self-editing memory fails in documented ways. One unconstrained rewrite shrank a
 <tr><td class="k">New beliefs</td><td>A miss may propose a candidate “when X, then Y”.</td><td>Stays a candidate until three settled records from two or more threads support it. A candidate is never put in a voice prompt, and expires after 60 days. <a class="cite" href="#r-asi06">OWASP 2025</a></td></tr>
 <tr><td class="k">Fitted models</td><td>Refit weekly from all observed outcomes: replies, delays, slips, amounts.</td><td>Pooled prior across entities of the same kind when one entity has few observations.</td></tr>
 <tr><td class="k">Behaviour class</td><td>Promoted when the next class beats the current one on held-out outcomes; demoted when its rolling score falls below the class beneath it.</td><td>An assumption is never silently replaced: the screen shows the stated figure beside the fitted one for a month after promotion.</td></tr>
-<tr><td class="k">Calibration</td><td>Sigmoid map per person and question kind, refit weekly.</td><td>A display threshold from adaptive conformal coverage. Below demonstrated skill, the prediction is hidden. <a class="cite" href="#r-gibbs">Gibbs 2021</a></td></tr>
+<tr><td class="k">Calibration</td><td>Sigmoid map per question template, pooled across entities of a kind. Fitted once 50 forecasts are scored, then refit weekly.</td><td>A display threshold from adaptive conformal coverage. Below demonstrated skill, the prediction is hidden. <a class="cite" href="#r-gibbs">Gibbs 2021</a></td></tr>
 <tr><td class="k">Card text</td><td>Small delta edits during nightly consolidation.</td><td>Each edit is replayed against past settled forecasts before it is kept, and committed with its reason. <a class="cite" href="#r-ace">Zhang 2025</a></td></tr>
 <tr><td class="k">Playbook</td><td>Lessons from scored decisions, successes and failures both. Statements from a method you attached are counted the same way.</td><td>Helped and harmed counters; lessons that harm more than they help are retired.</td></tr>
 <tr><td class="k">Triggers</td><td>Each surfaced situation is a forecast that a decision is due. It settles from later records: acted on, dismissed, or closed by itself.</td><td>A daily limit. A trigger that keeps being dismissed is ranked down, then switched off with a note. It is never deleted. Check-ins are triggers on the clock and are scored the same way.</td></tr>
@@ -2102,7 +2127,7 @@ Self-editing memory fails in documented ways. One unconstrained rewrite shrank a
 <tr><td class="k">Observer results</td><td>Three: a value, “not yet”, or void. “Unknown” and “not yet” are no longer one value.</td></tr>
 <tr><td class="k">Void reasons</td><td>Not taken · not observable · unanswered · erased · question’s own void condition. One name, “void”, everywhere.</td></tr>
 <tr><td class="k">Baselines</td><td>Three per question template: the global base rate, the entity’s own past frequency, and its last outcome carried forward. “Beats its baselines” means all three, on the same forecasts.</td></tr>
-<tr><td class="k">Track record key</td><td>Question template and its version, the behaviours with their class and form version, the model, the prompt set, the pack’s content hash. Not the as-of date and not the seed.</td></tr>
+<tr><td class="k">Track record key</td><td>Question template and its version, the behaviours with their class and form version, the model, the prompt set. Not the as-of date, not the seed and not the pack’s content hash: an upgrade restarts only the templates whose set-up changed.</td></tr>
 <tr><td class="k">What restarts a record</td><td>A change of form, model, prompt set or template. A weekly refit, a card edit or a calibration refit does not; each passes the backtest gate instead.</td></tr>
 <tr><td colspan="2" class="grp"><b>Beliefs and behaviours</b></td></tr>
 <tr><td class="k">Belief becomes active</td><td>3 settled records from 2 or more threads inside 180 days. “Independent” means different records.</td></tr>
@@ -2202,7 +2227,7 @@ ls spec/out/                     # TLC's full output, one file per case</pre>
     <!-- ============ TODAY ============ -->
     <div class="m-screen" id="scr-today">
       <div class="m-head">
-        <div><h5>Today</h5><p>3 situations need a decision. 2 more are held back as too uncertain. 4 action items are open. Last sync 4 minutes ago from 6 sources.</p></div>
+        <div><h5>Today</h5><p>3 situations need a decision. 2 more are held back as too uncertain. 4 action items are open. Last sync 4 minutes ago; 1 of 6 sources needs sign-in.</p></div>
         <div class="m-actions"><button class="btn" type="button">Sync now</button><button class="btn btn-p" type="button">Describe a situation</button></div>
       </div>
       <div class="m-cols">
@@ -2267,6 +2292,25 @@ ls spec/out/                     # TLC's full output, one file per case</pre>
           </article>
 
           <div class="panel">
+            <div class="panel-h">More situations <span>not among today's three</span></div>
+            <div class="panel-b">
+              <details class="mlist"><summary><b>Later</b><span class="n">2</span><small>over the limit of 3 a day · next batch 13:00</small></summary>
+                <ul class="learn">
+                  <li><b>Billing revamp: your review is due in 9 days</b><span>Decide by 17 Dec. Not simulated yet.</span></li>
+                  <li><b>Gym contract renews on 1 Feb</b><span>Decide by 18 Jan.</span></li>
+                </ul></details>
+              <details class="mlist" open><summary><b>Held back</b><span class="n">2</span><small>too uncertain to rank · kept 14 days</small></summary>
+                <ul class="learn">
+                  <li><b>Tomás has not answered the skip-level note</b><span>No scored record under this set-up: 3 replies from him. Released if the record is earned first; dropped on 22 Dec with a note.</span></li>
+                  <li><b>Northwind renewal: negotiate now, or wait for the quote</b><span>The weakest input is assumed (price change, 3 to 15%), and flipping it changes the lead.</span></li>
+                </ul></details>
+              <details class="mlist"><summary><b>Missed</b><span class="n">1</span><small>past its date · never delivered late</small></summary>
+                <ul class="learn">
+                  <li><b>Answer the vendor survey by 5 Dec</b><span>The server was off from 4 to 6 Dec. Listed here, not raised as an alert.</span></li>
+                </ul></details>
+            </div>
+          </div>
+          <div class="panel">
             <div class="panel-h">Action items <span>found in your records · nothing to tick</span></div>
             <div class="panel-b">
               <div class="ai2">
@@ -2281,7 +2325,14 @@ ls spec/out/                     # TLC's full output, one file per case</pre>
                     <li><b>Landlord: revised lease terms</b><span>“By the 12th.” No record of them yet.</span></li>
                   </ul></div>
               </div>
-              <p class="src" style="margin:10px 0 0">Each closes from a later record. 3 more wait under “maybe”.</p>
+              <p class="src" style="margin:10px 0 0">Each closes from a later record.</p>
+              <div class="hr"></div>
+              <details class="mlist" open><summary><b>Maybe</b><span class="n">3</span><small>not sure enough to list · dropped after 14 days</small></summary>
+                <div class="prop">
+                  <div><span><b>You: “I can probably look at the runbook next week”</b><small>Slack, #atlas, 4 Dec · confidence 0.62 · no date given</small></span><span class="m-actions"><button class="btn btn-s" type="button">Confirm</button><button class="btn btn-s" type="button">Dismiss</button></span></div>
+                  <div><span><b>Unnamed speaker: “I'll send the capacity sheet”</b><small>atlas-sync-thu.m4a, minute 12 · speaker 3 has no name yet</small></span><span class="m-actions"><button class="btn btn-s" type="button">Name speaker</button><button class="btn btn-s" type="button">Dismiss</button></span></div>
+                  <div><span><b>Priya: “should have the API draft soon”</b><small>Email, 3 Dec · confidence 0.55</small></span><span class="m-actions"><button class="btn btn-s" type="button">Confirm</button><button class="btn btn-s" type="button">Dismiss</button></span></div>
+                </div></details>
             </div>
           </div>
         </div>
@@ -2290,6 +2341,13 @@ ls spec/out/                     # TLC's full output, one file per case</pre>
           <div class="panel">
             <div class="panel-h">Check-ins <span>next 7 days</span></div>
             <div class="panel-b">
+              <div class="ask">
+                <div class="ai-h">Due now · one question</div>
+                <p><b>How did the on-call swap talk with Daniel go?</b> It was in person on Friday, so no record shows it. Forecast: he agrees, 55%.</p>
+                <div class="m-actions"><button class="btn btn-s" type="button">He agreed</button><button class="btn btn-s" type="button">He declined</button><button class="btn btn-s" type="button">Not settled</button><button class="btn btn-s" type="button">Did not happen</button></div>
+                <p class="src" style="margin:8px 0 0">Fixed answers. Left unanswered, the forecast expires unscored and nothing else changes.</p>
+              </div>
+              <div class="hr"></div>
               <ul class="learn">
                 <li><b>Wed 16:00 · before Thursday's sync</b><span>Rehearse the Atlas update with Maya.</span></li>
                 <li><b>Fri · after your talk with Tomás</b><span>No record will show how it went. One question.</span></li>
@@ -2315,6 +2373,13 @@ ls spec/out/                     # TLC's full output, one file per case</pre>
                 <div><span class="av">TL</span><div>Tomás Lindqvist<small>3 replies. Role prior only.</small></div><b>n/a</b></div>
               </div>
               <p class="src" style="margin:10px 0 0">Bar: share of held-out replies whose stance was predicted. Tick: always guessing that person's commonest stance.</p>
+              <div class="hr"></div>
+              <div class="ai-h">Triggers</div>
+              <ul class="learn">
+                <li><b>Open loop: a question with no reply · active</b><span>Acted on 7 of the last 10.</span></li>
+                <li class="late"><b>Meeting with no agenda · ranked down</b><span>Dismissed 3 of the last 10. Shown after the others.</span></li>
+                <li><b>Calendar conflict · off</b><span>Dismissed 6 of 10. Switched off on 1 Dec with a note. Kept, not deleted.</span></li>
+              </ul>
             </div>
           </div>
           <div class="panel">
@@ -2374,8 +2439,17 @@ ls spec/out/                     # TLC's full output, one file per case</pre>
                   <td><div class="cell"><div class="ivl" tabindex="0" style="--lo:7;--hi:38;--m:19;--c:var(--s2)" data-tip="B · Ask Daniel first&#10;Escalation: 19%&#10;80% interval: 7 to 38%"><span class="ivl-r"></span><span class="ivl-d"></span></div><b>19%</b></div></td>
                   <td><div class="cell"><div class="ivl" tabindex="0" style="--lo:15;--hi:55;--m:33;--c:var(--s3)" data-tip="C · Wait for Thursday&#10;Escalation: 33%&#10;80% interval: 15 to 55%"><span class="ivl-r"></span><span class="ivl-d"></span></div><b>33%</b></div></td></tr>
                 <tr><td>Median days until a decision</td><td class="num"><b>2.1</b> days</td><td class="num"><b>4.3</b> days</td><td class="num"><b>6.0</b> days</td></tr>
+                <tr><td>Run failed<small>a model call failed twice · in no outcome above</small></td><td><div class="cell" style="justify-content:flex-end"><b>1%</b></div></td><td><div class="cell" style="justify-content:flex-end"><b>2%</b></div></td><td><div class="cell" style="justify-content:flex-end"><b>1.5%</b></div></td></tr>
               </tbody>
             </table>
+            <div class="panel-b" style="border-top:1px solid var(--rule)">
+              <div class="jobs">
+                <div><span class="pill good"><i></i>Done</span><span class="src">600 of 600 runs · no early stop: A and B never came apart by 5 points · 9 runs failed after one retry on the same seed</span></div>
+                <div><span class="pill"><i></i>Running</span><span class="src"><span class="tag">example</span> 84 of 120 runs <span class="prog" style="--v:70"><i></i></span> · stops once the lead is known to within 5 points</span></div>
+                <div><span class="pill warn"><i></i>Paused: needs budget</span><span class="src"><span class="tag">example</span> 312 of 600 runs · every share is marked partial · resumes when the budget in settings.toml is raised</span></div>
+              </div>
+              <p class="src" style="margin:10px 0 0">The first line is this job. The two marked “example” show how the same line reads while a job runs and when it runs out of budget.</p>
+            </div>
           </div>
         </div>
 
@@ -2547,6 +2621,16 @@ ls spec/out/                     # TLC's full output, one file per case</pre>
               <div class="msg"><div class="meta"><span class="av">MO</span><b>Maya</b><span>simulated</span></div><p>Do that before Thursday so she isn't surprised in the sync. Put 30 minutes on my calendar after 2.</p></div>
             </div>
             <div class="composer"><div>Type your next message</div><button class="btn" type="button">Fork here</button><button class="btn btn-p" type="button">Send to the simulation</button></div>
+            <div class="hr"></div>
+            <div class="ask">
+              <div class="ai-h">If you take A · your plan</div>
+              <ul class="learn">
+                <li><b>If Maya has not replied by Thursday 10:00</b><span>then check in. It appears on Today.</span></li>
+                <li><b>If Priya is not briefed by Wednesday 17:00</b><span>then check in before the sync.</span></li>
+              </ul>
+              <div class="m-actions" style="margin-top:10px"><button class="btn btn-s" type="button">Edit the plan</button><button class="btn btn-s btn-p" type="button">I'm taking this</button></div>
+              <p class="src" style="margin:8px 0 0">Offered after the last turn and kept with the choice. Rehearsing commits nothing: forecasts are written when you press “I'm taking this” or when your sent message is matched.</p>
+            </div>
           </div>
         </div>
         <aside class="stack">
@@ -2587,7 +2671,7 @@ ls spec/out/                     # TLC's full output, one file per case</pre>
     <!-- ============ WORLD ============ -->
     <div class="m-screen" id="scr-world" hidden>
       <div class="m-head">
-        <div><h5>World</h5><p>11 entities of 6 kinds, joined by 9 relations. Five kinds come from three packs and one is your own. 4 things found in your records are waiting for a yes or a no. One of them, Northwind, is in intake now and drawn dashed.</p></div>
+        <div><h5>World</h5><p>11 entities of 6 kinds, joined by 9 relations. Five kinds come from three packs and one is your own. 4 things found in your records are waiting for a yes or a no, with 1 possible merge and 1 thing that fits no kind. One of them, Northwind, is in intake now and drawn dashed.</p></div>
         <div class="m-actions"><button class="btn" type="button">Open kind files</button><button class="btn btn-p" type="button">Add something</button></div>
       </div>
       <div class="stack">
@@ -2641,6 +2725,16 @@ ls spec/out/                     # TLC's full output, one file per case</pre>
                   <div><span><b>Platform</b> · team<small>Maya and 6 others share #platform</small></span><span class="m-actions"><button class="btn btn-s" type="button">Add</button><button class="btn btn-s" type="button">Ignore</button></span></div>
                   <div><span><b>Billing revamp</b> · project<small>57 tracker events; you are a reviewer</small></span><span class="m-actions"><button class="btn btn-s" type="button">Add</button><button class="btn btn-s" type="button">Ignore</button></span></div>
                   <div><span><b>Gym, $62 a month</b> · contract<small>38 card payments</small></span><span class="m-actions"><button class="btn btn-s" type="button">Add</button><button class="btn btn-s" type="button">Ignore</button></span></div>
+                </div>
+                <div class="hr"></div>
+                <div class="ai-h">The same thing twice?</div>
+                <div class="prop">
+                  <div><span><b>“D. Reyes” and Daniel Reyes</b><small>one address, 14 shared threads · a merge can be undone</small></span><span class="m-actions"><button class="btn btn-s" type="button">Merge</button><button class="btn btn-s" type="button">Keep apart</button></span></div>
+                </div>
+                <div class="hr"></div>
+                <div class="ai-h">Fits no kind</div>
+                <div class="prop">
+                  <div><span><b>“INV-20391” and 11 numbers like it</b><small>in 12 emails from 3 senders · the app never makes a kind by itself</small></span><span class="m-actions"><button class="btn btn-s" type="button">Define a kind</button><button class="btn btn-s" type="button">Ignore</button></span></div>
                 </div>
               </div>
             </div>
@@ -2696,6 +2790,13 @@ ls spec/out/                     # TLC's full output, one file per case</pre>
               </div>
               <div class="hr"></div>
               <div class="m-actions"><button class="btn btn-s" type="button">Add a method</button></div>
+              <div class="hr"></div>
+              <div class="ai-h">Playbook · lessons with their record</div>
+              <ul class="learn">
+                <li><b>When a date slips, tell Maya the same day</b><span>From your ledger. Helped 7 · harmed 1.</span></li>
+                <li><b>When you give a date, give a range</b><span>From the negotiation book, page 112. Helped 4 · harmed 2.</span></li>
+                <li><b>When asking Daniel for people, go through Maya</b><span>From your ledger. Helped 2 · harmed 0. Thin.</span></li>
+              </ul>
             </div>
           </div>
           </div>
@@ -2720,12 +2821,22 @@ ls spec/out/                     # TLC's full output, one file per case</pre>
                 <tr><td>it is Friday</td><td>replies about three times slower</td><td class="num"><span class="conf" style="--v:70"><i></i></span>0.70</td><td>11 observations</td><td>5 Dec</td><td><span class="pill good"><i></i>Active</span></td></tr>
                 <tr><td>Q4 dates come up</td><td>checks with Tomás before she answers</td><td class="num"><span class="conf" style="--v:55"><i></i></span>0.55</td><td>4 messages</td><td>20 Nov</td><td><span class="pill"><i></i>Expires 31 Dec</span></td></tr>
                 <tr><td>surprised in a group meeting</td><td>raises it with you in private afterwards</td><td class="num"><span class="conf" style="--v:50"><i></i></span>0.50</td><td>2 episodes</td><td>9 Oct</td><td><span class="pill warn"><i></i>Candidate, needs 3</span></td></tr>
-                <tr><td>asked to cut scope without numbers</td><td>approves anyway</td><td class="num"><span class="conf" style="--v:35"><i></i></span>0.35</td><td>3 for, 4 against</td><td>3 Dec</td><td><span class="pill serious"><i></i>Lowered from 0.60</span></td></tr>
+                <tr><td>asked to cut scope without numbers</td><td>approves anyway</td><td class="num"><span class="conf" style="--v:44"><i></i></span>0.44</td><td>3 for, 4 against</td><td>3 Dec</td><td><span class="pill serious"><i></i>Lowered from 0.60</span></td></tr>
               </tbody>
             </table>
             <div class="panel-b" style="border-top:1px solid var(--rule)">
               <p style="margin:0 0 6px"><span class="ev">“Flag it the day you know, even if the plan isn't ready.”</span> <span class="src">Slack DM, 12 Mar 2026 · supports row 1</span></p>
               <p class="src" style="margin:0">Rows are written as situation and behaviour, not as traits. There are no type labels, no trait scores and no reading of sincerity. They are a reading of your messages with Maya, describe your experience of her, and can be wrong. Edit or delete any row; your edit is kept as a user-stated belief.</p>
+              <p class="src" style="margin:8px 0 0"><b>3 untested.</b> Three forecasts about Maya stopped you from asking, so there is no result to score. They are counted here.</p>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="panel-h">Stated goals <span>in her words, with dates · never guessed</span></div>
+            <div class="panel-b">
+              <ul class="learn">
+                <li><b>Hold the customer-facing date for Atlas</b><span><span class="ev">“The 19th is the one date I can't move.”</span> Slack DM, 21 Nov 2026</span></li>
+                <li><b>Grow the team by two in the first quarter</b><span><span class="ev">“I'm asking for two heads in the Q1 plan.”</span> Staff meeting notes, 6 Nov 2026</span></li>
+              </ul>
             </div>
           </div>
           <div class="panel">
@@ -2810,6 +2921,8 @@ ls spec/out/                     # TLC's full output, one file per case</pre>
               <tr><td>Daniel agrees to lend engineers this sprint</td><td class="p">35%</td><td>Wed</td><td><span class="res"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 3l8 8M11 3l-8 8" fill="none" style="stroke:var(--crit);stroke-width:2"/></svg>No</span></td><td class="p">0.12</td><td>none</td></tr>
               <tr><td>Tomás replies to the skip-level note within 48 hours</td><td class="p">50%</td><td>Tue</td><td><span class="res"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 3l8 8M11 3l-8 8" fill="none" style="stroke:var(--crit);stroke-width:2"/></svg>No</span></td><td class="p">0.25</td><td>reply rate 0.50 to 0.35</td></tr>
               <tr><td>Lease renewal offer is +8% or more</td><td class="p">20%</td><td>2 Dec</td><td><span class="res"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M2.5 7.5l3 3 6-7" fill="none" style="stroke:var(--good);stroke-width:2"/></svg>Yes, +9%</span></td><td class="p">0.64</td><td>rent prior widened</td></tr>
+              <tr><td>Wen replies to the counter-offer within 2 working days <span class="tag">correction</span></td><td class="p">60%</td><td>27 Nov</td><td><span class="res"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M2.5 7.5l3 3 6-7" fill="none" style="stroke:var(--good);stroke-width:2"/></svg>Yes, 26 Nov</span><small>found 3 Dec in a mailbox connected later</small></td><td class="p">0.16</td><td>replaces the row below in every score · the belief step it caused was reversed</td></tr>
+              <tr class="was"><td>Wen replies to the counter-offer within 2 working days</td><td class="p">60%</td><td>27 Nov</td><td><span class="res">No reply</span><small>first recorded 28 Nov</small></td><td class="p"><s>0.36</s></td><td>kept, no longer scored</td></tr>
             </tbody>
           </table>
         </div>
@@ -2821,9 +2934,24 @@ ls spec/out/                     # TLC's full output, one file per case</pre>
               <p class="src" style="margin:6px 0 0">A point on the diagonal means that stated probability came true that often. Bins: 8%, 27%, 55%, 64%, 82% observed for 11%, 31%, 50%, 70%, 89% stated.</p>
             </div>
           </div>
+          <div class="stack">
           <div class="panel">
             <div class="panel-h">How your choice was detected</div>
             <div class="panel-b"><p style="font-size:12.5px;margin:0">Your Slack message to Maya on Mon 09:31 matched choice A. Forecasts for B and C were closed as void (not taken), because only the path you took can be checked.</p></div>
+          </div>
+          <div class="panel">
+            <div class="panel-h">Check the judge <span>1 judged result in 20 · one tap</span></div>
+            <div class="panel-b">
+              <p style="font-size:12.5px;margin:0 0 6px">The judge read Maya's reply on Monday as <b>“asks for the plan in writing”</b>.</p>
+              <p style="font-size:12.5px;margin:0 0 10px"><span class="ev">“Send me the plan in writing first, then let's talk.”</span></p>
+              <div class="m-actions"><button class="btn btn-s" type="button">Agree</button><button class="btn btn-s" type="button">Another stance</button><button class="btn btn-s" type="button">Can't tell</button></div>
+              <div class="hr"></div>
+              <dl class="kv">
+                <dt>Rubric “reply stance” agrees with you</dt><dd>17 of 19</dd>
+                <dt>Stops settling below</dt><dd>85%</dd>
+              </dl>
+            </div>
+          </div>
           </div>
         </div>
       </div>
@@ -2843,11 +2971,12 @@ ls spec/out/                     # TLC's full output, one file per case</pre>
               <tr><td class="k">Outlook mail and calendar<small>work</small></td><td>Coding agent's connector, top-ups<small>no token stored here · history from a PST export</small></td><td>5 people, 26 months</td><td class="num">9,480</td><td>4 min ago</td><td><span class="pill good"><i></i>Synced</span></td></tr>
               <tr><td class="k">Slack<small>work</small></td><td>Coding agent's connector, top-ups<small>no token stored here</small></td><td>4 DMs, #atlas</td><td class="num">11,930</td><td>4 min ago</td><td><span class="pill good"><i></i>Synced</span></td></tr>
               <tr><td class="k">Gmail<small>personal</small></td><td>Gmail API, read-only<small>your own Cloud project · history from Takeout</small></td><td>14 people, label “household”</td><td class="num">6,210</td><td>4 min ago</td><td><span class="pill good"><i></i>Synced</span></td></tr>
-              <tr><td class="k">Calendar<small>personal</small></td><td>Calendar API, read-only</td><td>events with modelled people</td><td class="num">1,274</td><td>4 min ago</td><td><span class="pill good"><i></i>Synced</span></td></tr>
-              <tr><td class="k">WhatsApp</td><td>Chat export files<small>dropped in ~/Rehearsal/inbox</small></td><td>2 chats</td><td class="num">3,102</td><td>6 days ago</td><td><span class="pill warn"><i></i>Re-export to refresh</span></td></tr>
+              <tr><td class="k">Calendar<small>personal</small></td><td>Calendar API, read-only</td><td>events with modelled people</td><td class="num">1,274</td><td>2 days ago</td><td><span class="pill crit"><i></i>Needs sign-in</span><small>ran out on 6 Dec · sign in again</small></td></tr>
+              <tr><td class="k">WhatsApp</td><td>Chat export files<small>dropped in ~/Rehearsal/inbox</small></td><td>2 chats</td><td class="num">3,102</td><td>6 days ago</td><td><span class="pill warn"><i></i>Stale</span><small>nothing new in 6 days · re-export to refresh</small></td></tr>
               <tr><td class="k">Bank and card</td><td>OFX and CSV files<small>or a plain-text ledger</small></td><td>3 accounts, 38 months</td><td class="num">4,655</td><td>2 days ago</td><td><span class="pill good"><i></i>Synced</span></td></tr>
             </tbody>
           </table>
+          <div class="panel-b" style="border-top:1px solid var(--rule)"><p class="src" style="margin:0">While a source is stale or signed out, a silence it could have carried is not settled.</p></div>
         </div>
         <div class="panel">
           <div class="panel-h">Inbox <span>drop a file, paste a link, or let a coding agent push records</span></div>
@@ -2903,32 +3032,56 @@ ls spec/out/                     # TLC's full output, one file per case</pre>
 <tr><td class="k">World</td><td>Every entity and relation, how each kind is modelled, which packs the kinds come from, which methods are attached, what the app found in your records, and the intake for adding something new.</td><td>setup, and all modes</td><td>The graph shows which entities are scored and which are assumptions. Intake asks two to five questions, takes a lowest, a highest, a best guess and how sure you are for numbers, and shows a draft before saving anything. Each pack says whether it is data only or carries code.</td></tr>
 <tr><td class="k">Entity card</td><td>One entity's card, open for inspection and editing. The example is a person.</td><td>all</td><td>Beliefs carry confidence, evidence counts, expiry and a candidate state. Measured figures are kept apart from inferred beliefs. No types or trait scores. A vendor or a project gets the same card with its own behaviours.</td></tr>
 <tr><td class="k">Ledger</td><td>Forecasts, results, scores, and what each result changed.</td><td>feedback loop</td><td>Forecasts for choices not taken are closed as void instead of being scored.</td></tr>
-<tr><td class="k">Sources</td><td>What is read, how, and where it is kept. The inbox takes any file, link or recording and says what it made of it.</td><td>setup</td><td>Scope is per person and per channel. Delete and export are one click. A file no importer recognises is not used until you confirm what it is.</td></tr>
+<tr><td class="k">Sources</td><td>What is read, how, and where it is kept. The inbox takes any file, link or recording and says what it made of it.</td><td>setup</td><td>Scope is per person and per channel. Export is one click. Delete asks twice and shows what will go. A file no importer recognises is not used until you confirm what it is.</td></tr>
 </tbody></table></div>
 <h4 class="indent">Where each feature lives</h4>
-<p class="indent">Every feature named elsewhere on this page, and the screen and panel that carries it. Nothing here adds a screen: features the mock-up does not draw are placed in an existing panel, and settings are a file. A ninth screen would be your call.</p>
+<p class="indent">Every feature named elsewhere on this page, and the screen and panel that carries it. Nothing here adds a screen, and every row is drawn in the mock-up above. Settings are a file. A ninth screen would be your call.</p>
 <div class="tbl wrapk"><table>
 <thead><tr><th>Feature</th><th>Screen · panel</th><th>In the mock-up</th></tr></thead>
 <tbody>
 <tr><td class="k">Situations, choices, a pick or the reason there is none</td><td>Today · situation cards</td><td>Drawn</td></tr>
-<tr><td class="k">The later, held-back and missed lists</td><td>Today · one line under the cards opens each list</td><td>Counts only</td></tr>
-<tr><td class="k">Action items, and the “maybe” list</td><td>Today · Action items</td><td>Drawn; “maybe” as a count</td></tr>
-<tr><td class="k">Check-ins, the weekly review, the check-in question</td><td>Today · Check-ins</td><td>The list is drawn; the question card is not</td></tr>
-<tr><td class="k">Model health; trigger notes (ranked down, off)</td><td>Today · Model health</td><td>Health is drawn; trigger notes are not</td></tr>
-<tr><td class="k">Job progress; failed and partial shares</td><td>Compare · header and outcomes panel</td><td>Not drawn</td></tr>
+<tr><td class="k">The later, held-back and missed lists</td><td>Today · More situations, one line per list</td><td>Drawn</td></tr>
+<tr><td class="k">Action items, and the “maybe” list</td><td>Today · Action items</td><td>Drawn</td></tr>
+<tr><td class="k">Check-ins, the weekly review, the check-in question</td><td>Today · Check-ins</td><td>Drawn</td></tr>
+<tr><td class="k">Model health; trigger notes (ranked down, off)</td><td>Today · Model health</td><td>Drawn</td></tr>
+<tr><td class="k">Job progress; failed and partial shares</td><td>Compare · outcomes panel</td><td>Drawn; the running and paused lines as examples</td></tr>
 <tr><td class="k">What would change the ranking</td><td>Compare · What would change the ranking</td><td>Drawn</td></tr>
 <tr><td class="k">Why a choice failed in the runs where it did</td><td>Compare · Why the runs split</td><td>Drawn</td></tr>
-<tr><td class="k">The if-then plan offered at the end</td><td>Rehearse · after the last turn</td><td>Not drawn</td></tr>
+<tr><td class="k">The if-then plan offered at the end</td><td>Rehearse · after the last turn</td><td>Drawn</td></tr>
 <tr><td class="k">Kinds, packs and badges, methods, intake, drafts</td><td>World</td><td>Drawn</td></tr>
-<tr><td class="k">Merge proposals; things nothing could classify</td><td>World · Found in your records</td><td>Not drawn</td></tr>
-<tr><td class="k">Playbook lessons with helped and harmed counts</td><td>World · Methods</td><td>Not drawn</td></tr>
-<tr><td class="k">Beliefs, the untested count, stated goals, card versions</td><td>Entity card</td><td>Beliefs and change log are drawn; the count and goals are not</td></tr>
-<tr><td class="k">Forecasts, corrections, said versus happened</td><td>Ledger</td><td>Drawn; correction rows are not</td></tr>
-<tr><td class="k">The judge's spot checks</td><td>Ledger · one row at a time</td><td>Not drawn</td></tr>
-<tr><td class="k">Scope, the never-read list, inbox receipts, stale sources and sign-in errors</td><td>Sources</td><td>Drawn, except errors</td></tr>
+<tr><td class="k">Merge proposals; things nothing could classify</td><td>World · Found in your records</td><td>Drawn</td></tr>
+<tr><td class="k">Playbook lessons with helped and harmed counts</td><td>World · Methods</td><td>Drawn</td></tr>
+<tr><td class="k">Beliefs, the untested count, stated goals, card versions</td><td>Entity card</td><td>Drawn</td></tr>
+<tr><td class="k">Forecasts, corrections, said versus happened</td><td>Ledger</td><td>Drawn</td></tr>
+<tr><td class="k">The judge's spot checks</td><td>Ledger · Check the judge, one row at a time</td><td>Drawn</td></tr>
+<tr><td class="k">Scope, the never-read list, inbox receipts, stale sources and sign-in errors</td><td>Sources</td><td>Drawn</td></tr>
 <tr><td class="k">Erase, export, snapshot</td><td>Sources · Where data lives</td><td>Drawn</td></tr>
 <tr><td class="k">Settings: limit, batch times, endpoints, budget, working hours, notifications</td><td>No screen. <code>settings.toml</code>, edited by hand or with <code>rehearsal set</code>; each screen links to the lines that govern it</td><td>By choice</td></tr>
 </tbody></table></div>
+</div></details>
+<h3 class="indent">Interface rules</h3>
+<div class="vz">
+<div class="cards c3"><div class="card a"><svg class="ic" aria-hidden="true"><use href="#i-eye"/></svg><b>The mock-up is the reference</b><span>The same eight screens, the same panels, the same order. A new screen or panel is your call.</span></div><div class="card"><svg class="ic" aria-hidden="true"><use href="#i-layers"/></svg><b>One look</b><span>One token file for colour, type and spacing, taken from this page. Light and dark share the names.</span></div><div class="card"><svg class="ic" aria-hidden="true"><use href="#i-cube"/></svg><b>One set of parts</b><span>Card, table row, badge, interval bar, share bar, counted list. Every screen uses the same ones.</span></div><div class="card"><svg class="ic" aria-hidden="true"><use href="#i-pulse"/></svg><b>Four states per panel</b><span>Filled, empty, loading, failed. Partial or stale data says so in words.</span></div><div class="card"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><b>Usable without a mouse</b><span>Every control works by keyboard and shows focus. Text contrast is 4.5 to 1. Nothing is told by colour alone.</span></div><div class="card"><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg><b>Stays on this machine</b><span>Fonts and scripts are bundled. The screens call 127.0.0.1 and nothing else. They work from 720 px wide.</span></div>
+</div>
+</div>
+<p class="vz-cap">Six rules the built screens must pass. Package 1.5 builds every screen on invented data and is tested against them before any real data is wired in.</p>
+<details class="more"><summary>Read the detail <small>about 330 words · 1 table</small></summary>
+<div class="more-b">
+<p>The screens are written in TypeScript with React and built by Vite into static files that sit inside the binary. Node is needed to build them and never to run the app. Charts and the World graph are drawn as SVG by hand, as on this page, with no chart library. End-to-end tests drive a real browser with Playwright. The stack is this design's pick. The alternative is HTML rendered by the server, with no Node at all and fewer build dependencies.</p>
+<div class="tbl wrapk"><table>
+<thead><tr><th>Rule</th><th>What it means</th><th>How it is checked</th></tr></thead>
+<tbody>
+<tr><td class="k">Reference</td><td>The mock-up above, screen by screen. Each screen keeps its “design choice worth keeping” from the first table.</td><td>The pull request shows each built screen beside the mock-up, in light and dark.</td></tr>
+<tr><td class="k">Tokens</td><td>Colours, type sizes and spacing come from this page's style sheet, as one file.</td><td>A check fails on a colour written outside the token file.</td></tr>
+<tr><td class="k">Parts</td><td>One card, table row, badge (grounding, tier, state), interval bar, share bar and counted list.</td><td>Each part is tested once, on fixtures.</td></tr>
+<tr><td class="k">States</td><td>Every panel can be filled, empty, loading or failed. Partial shares and stale sources are labelled in words.</td><td>The end-to-end run renders every panel in each state from fixtures.</td></tr>
+<tr><td class="k">Keyboard and contrast</td><td>Every control can be reached and used by keyboard, with a visible focus mark. Text contrast is at least 4.5 to 1 in both themes.</td><td>A test walks every control by keyboard. A test computes contrast from the token file.</td></tr>
+<tr><td class="k">Local only</td><td>No font, script or image is fetched from outside.</td><td>The end-to-end run fails on any request that does not go to 127.0.0.1.</td></tr>
+<tr><td class="k">Width</td><td>From 720 px wide up, with no sideways scrolling of the page. A wide table may scroll inside its panel.</td><td>The end-to-end run opens each screen at 720 px and at 1,440 px.</td></tr>
+<tr><td class="k">View model</td><td>Each screen reads one JSON document, described by a JSON Schema with a fixture.</td><td>The screen tests and the server tests both validate against the schema.</td></tr>
+<tr><td class="k">Settings</td><td>There is no settings screen. Each screen links to the lines of <code>settings.toml</code> that govern it.</td><td>Each link is followed in the end-to-end run.</td></tr>
+</tbody></table></div>
+<p>The numbers 4.5 to 1 and 720 px are this design's proposal. The first is the common accessibility threshold for body text; the second is half of a 1,440 px laptop screen, the width the app has beside a terminal.</p>
 </div></details>
 </section>
 <section id="connectors">
@@ -3724,19 +3877,19 @@ claude -p "/rehearsal:sync" \
 <p class="vz-cap">Acceptance tests for the five guarantees of section 03. None existed before 10 Dec.</p>
 <h3 class="indent">The test the app runs first</h3>
 <div class="vz">
-<div class="flowx"><div class="nd"><svg class="ic" aria-hidden="true"><use href="#i-file"/></svg><b>Import</b><span>your own mail and chat exports; three people with 300 or more replies each</span></div><i class="ar"></i><div class="nd"><svg class="ic" aria-hidden="true"><use href="#i-db"/></svg><b>Fit</b><span>the timing layer and each card on the first 80% by date</span></div><i class="ar"></i><div class="nd"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg><b>Predict</b><span>the last 20%: silence, delay, stance</span></div><i class="ar"></i><div class="nd"><svg class="ic" aria-hidden="true"><use href="#i-target"/></svg><b>Score</b><span>against the base rate, their own past frequency, and what they did last time</span></div><i class="ar"></i><div class="nd a"><svg class="ic" aria-hidden="true"><use href="#i-flag"/></svg><b>Decide</b><span>pass: show behavioural predictions for that person. fail: show timing and rehearsal only.</span></div></div>
+<div class="flowx"><div class="nd"><svg class="ic" aria-hidden="true"><use href="#i-file"/></svg><b>Import</b><span>your own mail and chat exports; the three to five people you exchange most messages with, 300 or more replies each</span></div><i class="ar"></i><div class="nd"><svg class="ic" aria-hidden="true"><use href="#i-db"/></svg><b>Fit</b><span>the timing layer and each card on the first 80% by date</span></div><i class="ar"></i><div class="nd"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg><b>Predict</b><span>the last 20%: silence, delay, stance</span></div><i class="ar"></i><div class="nd"><svg class="ic" aria-hidden="true"><use href="#i-target"/></svg><b>Score</b><span>against the base rate, their own past frequency, and what they did last time</span></div><i class="ar"></i><div class="nd a"><svg class="ic" aria-hidden="true"><use href="#i-flag"/></svg><b>Decide</b><span>pass: show behavioural predictions for that person. fail: show timing and rehearsal only.</span></div></div>
 </div>
 <p class="indent">This was a two-week phase before any product. In the final version it is the app's first job after an import, run again after every model or prompt change, for each person. It answers one question: on your data, does a persona built from a person's own messages predict their replies better than their past frequencies do? The answer decides what is shown, not what is built.</p>
 <div class="vz">
 <h6>The bar to pass</h6>
-<div class="nums"><div class="num"><b>+5 points</b><span>stance accuracy over the past-frequency baseline, for at least two of the three people.</span></div><div class="num"><b>70%</b><span>of the real spread, at least, in the spread of simulated replies.</span></div><div class="num"><b>swap test</b><span>swapping two people’s cards has to make the scores worse.</span></div></div>
+<div class="nums"><div class="num"><b>+5 points</b><span>stance accuracy over the past-frequency baseline, judged for each person.</span></div><div class="num"><b>70%</b><span>of the real spread, at least, in the spread of simulated replies.</span></div><div class="num"><b>swap test</b><span>swapping this person’s card with another’s has to make the scores worse.</span></div></div>
 </div>
 <p class="vz-cap">The thresholds are my proposal. A fail still shows timing and rehearsal for that person.</p>
-<details class="more"><summary>Read the detail <small>178 words</small></summary>
+<details class="more"><summary>Read the detail <small>205 words</small></summary>
 <div class="more-b">
-<div class="take indent"><p><b>Pass:</b> for at least two of the three people, stance accuracy beats the past-frequency baseline by five points or more with an interval that excludes zero, the spread of simulated replies is at least 70% of the real spread, and swapping two cards makes the scores worse. <b>Fail:</b> behavioural predictions for that person are not shown, and everything else works. Because the whole product is being built, it is worth running this by hand on your own exports during wave 2, before the later waves depend on it. The thresholds are my proposal; the published gain from rich grounding is 10 to 13 points on survey answers, so five on harder material is a fair bar.</p></div>
+<div class="take indent"><p><b>Pass, judged for each person:</b> stance accuracy beats the past-frequency baseline by five points or more with an interval that excludes zero, the spread of simulated replies is at least 70% of the real spread, and swapping this person’s card with another’s makes the scores worse. <b>Fail:</b> behavioural predictions for that person are not shown, and everything else works. A person with fewer than 300 replies is not tested yet and is shown the same way as a fail. Because the whole product is being built, it is worth running this by hand on your own exports during wave 2, before the later waves depend on it. The thresholds are my proposal; the published gain from rich grounding is 10 to 13 points on survey answers, so five on harder material is a fair bar.</p></div>
 <ol class="indent">
-<li>Import mail and chat exports. Pick three people with at least 300 replies to you each.</li>
+<li>Import mail and chat exports. Take the three to five people you exchange most messages with, each with at least 300 replies to you.</li>
 <li>Fit the timing layer on the first 80% by date: reply or silence, and delay, from hour, weekday, load and history.</li>
 <li>Build each card from the same 80%. Predict the last 20%: silence, delay bucket, and stance out of five.</li>
 <li>Score against three baselines: the global base rate, the person's own past frequency, and what they did last time.</li>
@@ -3749,7 +3902,7 @@ claude -p "/rehearsal:sync" \
 <div class="gate v1"><span class="ph">0</span><b>Contract</b><span>Kernel traits, store schema, and the 31 properties as tests.</span><em>one owner, no parallel work</em></div>
 <div><span class="ph">1</span><b>Parts</b><span>Statistics and forms, file importers, model gateway, server shell, screen shell.</span><em>five agents at once</em></div>
 <div><span class="ph">2</span><b>Loop</b><span>Ingest, shadow forecasts, settling, ledger, the fidelity test.</span><em>the app scores itself</em></div>
-<div><span class="ph">3</span><b>Model</b><span>Memory, beliefs, cards, promotion, the people pack, intake.</span><em>it learns</em></div>
+<div><span class="ph">3</span><b>Model</b><span>Memory, beliefs, cards, promotion, the people pack, intake, the fidelity gate, pack installs.</span><em>it learns</em></div>
 <div><span class="ph">4</span><b>Decide</b><span>Game master, advisor, rehearsal, check-ins, action items, methods.</span><em>it recommends</em></div>
 <div><span class="ph">5</span><b>Fields</b><span>Work and money packs, and a fourth pack from an unlike field.</span><em>kernel freezes at 1.0</em></div>
 <div><span class="ph">6</span><b>Reach</b><span>Live connectors, inbox and audio, code packs, erasure, signed binaries.</span><em>runs unattended</em></div>
@@ -3761,41 +3914,44 @@ claude -p "/rehearsal:sync" \
 <div class="flowx"><div class="nd"><svg class="ic" aria-hidden="true"><use href="#i-file"/></svg><b>Brief</b><span>the trait to implement, the lifecycle card, the properties to test, a fixture</span></div><i class="ar"></i><div class="nd"><svg class="ic" aria-hidden="true"><use href="#i-branch"/></svg><b>Own worktree</b><span>one package, one agent, one branch, one pull request</span></div><i class="ar"></i><div class="nd"><svg class="ic" aria-hidden="true"><use href="#i-target"/></svg><b>Tests first</b><span>each one must fail on a wrong program; a mutation run checks that</span></div><i class="ar"></i><div class="nd"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><b>Second agent reviews</b><span>the diff against the properties, not against the author's summary</span></div><i class="ar"></i><div class="nd a"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><b>Preflight, then merge</b><span>property tests, fixture replays, end-to-end, <code>check.py</code>; all local</span></div></div>
 </div>
 <div class="vz">
-<div class="vs"><div><h6>An agent may</h6><ul><li><span class="gy"></span><span>Write and change anything inside its own crate.</span></li><li><span class="gy"></span><span>Add fixtures and tests anywhere.</span></li><li><span class="gy"></span><span>File a contract note when the kernel surface does not fit.</span></li></ul></div><div><h6>An agent may not</h6><ul><li><span class="gn"></span><span>Change <code>kernel/src/api.rs</code>. Contract changes land between waves, by the one owner.</span></li><li><span class="gn"></span><span>Call a paid model or a live connector in a test. Model calls replay stored responses.</span></li><li><span class="gn"></span><span>Add a check that runs on push or on a pull request. Everything runs once, locally, at release.</span></li></ul></div></div>
+<div class="vs"><div><h6>An agent may</h6><ul><li><span class="gy"></span><span>Write and change anything inside its own crate.</span></li><li><span class="gy"></span><span>Add fixtures and tests anywhere.</span></li><li><span class="gy"></span><span>Add its own routes, commands and scheduled jobs, one module per package, through the server's registries.</span></li><li><span class="gy"></span><span>File a contract note when the kernel surface does not fit.</span></li></ul></div><div><h6>An agent may not</h6><ul><li><span class="gn"></span><span>Change <code>kernel/src/api.rs</code>. Contract changes land between waves, by the one owner.</span></li><li><span class="gn"></span><span>Call a paid model or a live connector in a test. Model calls replay stored responses.</span></li><li><span class="gn"></span><span>Add a check that runs on push or on a pull request. Everything runs once, locally, at release.</span></li></ul></div></div>
 </div>
 <p class="vz-cap">The last two rules are yours: no paid or live checks on CI, and a new repository runs its tests once through a local preflight.</p>
-<details class="more"><summary>Read the detail <small>27 packages · 1 table</small></summary>
+<details class="more"><summary>Read the detail <small>30 packages · 1 table</small></summary>
 <div class="more-b">
-<p class="indent">Each row is one brief for one agent. “Done when” is the test that closes it; the names in brackets are the specifications in section 08 whose properties the package must carry as tests. The “Needs” column lists the packages each one waits for; the same links are recorded on the issues in the repository. Most packages in a wave can be built at once. Where one needs another from the same wave, the column says so. Wave 0 is built in order by one owner: the kernel, then the specifications, then the store.</p>
+<p class="indent">Each row is one brief for one agent. “Done when” is the test that closes it; the names in brackets are the specifications in section 08 whose properties the package must carry as tests. The “Needs” column lists the packages each one waits for; the same links are recorded on the issues in the repository. Most packages in a wave can be built at once. Where one needs another from the same wave, the column says so. Wave 0 is built in order by one owner: the kernel, then the specifications, then the store. A package that needs a route, a command or a scheduled job adds it as its own module, through the registries that package 1.4 builds, and does not edit another package's module.</p>
 <div class="tbl wrapk"><table>
 <thead><tr><th>Wave · package</th><th>Builds</th><th>Done when</th><th>Needs</th></tr></thead>
 <tbody>
-<tr><td class="k">0.1 · <code>kernel</code></td><td>The twelve nouns, seven verbs and four traits. Clock, queue, routing along relations, frames, seeded runs. The closed set of settle predicates.</td><td>It builds with no other crate of this workspace in its dependency list. The toy pack's seeded run replays byte for byte.</td><td>nothing</td></tr>
-<tr><td class="k">0.2 · <code>store</code></td><td>The SQLite schema: three logs, versions, projections, the job and scheduler tables, migrations, the erasure operation, snapshots.</td><td>An update on an observed row fails. Erasure leaves row counts unchanged and no text behind. [Erase]</td><td>0.1 · 0.3</td></tr>
+<tr><td class="k">0.1 · <code>kernel</code></td><td>The twelve nouns, seven verbs and five traits. Clock, queue, routing along relations, frames, seeded runs. The closed set of settle predicates. The pack loader and the checks for tiers 1 and 2.</td><td>It builds with no other crate of this workspace in its dependency list. The toy pack's seeded run replays byte for byte.</td><td>nothing</td></tr>
+<tr><td class="k">0.2 · <code>store</code></td><td>The SQLite schema: three logs, versions, projections, the job and scheduler tables, migrations, the erasure operation, the daily snapshot, the integrity check at start.</td><td>An update on an observed row fails. Erasure leaves row counts unchanged and no text behind. [Erase]</td><td>0.1 · 0.3</td></tr>
 <tr><td class="k">0.3 · <code>spec</code></td><td>The 14 specifications and a harness that turns each property into a state-machine property test.</td><td>Every test fails with the first-wording switch on and passes with it off.</td><td>0.1</td></tr>
-<tr><td class="k">1.1 · <code>stats</code>, <code>forms</code></td><td>Brier, log and interval scores; logistic and timing fits; calibration maps; resampling. The rule, fitted and stated-range forms.</td><td>Results match reference values stored as fixtures. Each scoring rule passes the shading test.</td><td>0.1</td></tr>
+<tr><td class="k">1.1 · <code>stats</code>, <code>forms</code></td><td>Brier, log, pinball and interval scores; logistic and timing fits; calibration maps; resampling. The rule, fitted and stated-range forms.</td><td>Results match reference values stored as fixtures. Each scoring rule passes the shading test.</td><td>0.1</td></tr>
 <tr><td class="k">1.2 · <code>sources/files</code></td><td>Importers for mail archives, chat exports, calendars, statements, spreadsheets and documents.</td><td>Each fixture file read twice gives identical events and content keys.</td><td>0.1</td></tr>
 <tr><td class="k">1.3 · <code>gateway</code></td><td>The model port for a local and a hosted endpoint; cache, budget, version pins, call log, finish-reason check.</td><td>Under concurrent calls against a stub endpoint the budget is never exceeded and the first stored response wins. [Budget]</td><td>0.1 · 0.2 · 0.3</td></tr>
-<tr><td class="k">1.4 · <code>server</code> shell</td><td>Folder lock, token, HTTP and event stream, job table, scheduler, <code>up</code> and <code>down</code>.</td><td>Four <code>up</code> at once leave one server. A crash mid-job resumes at restart. [Server, Job]</td><td>0.2 · 0.3</td></tr>
-<tr><td class="k">1.5 · <code>web</code> shell</td><td>The eight screens on fixture data, built to static files.</td><td>An end-to-end run opens every screen from the built files alone, with the network off.</td><td>0.1</td></tr>
+<tr><td class="k">1.4 · <code>server</code> shell</td><td>Folder lock, token, HTTP and event stream, job table, scheduler, settings, <code>up</code> and <code>down</code>; one registry each for routes, commands and jobs.</td><td>Four <code>up</code> at once leave one server. A crash mid-job resumes at restart. [Server, Job]</td><td>0.2 · 0.3</td></tr>
+<tr><td class="k">1.5 · <code>web</code> shell</td><td>Every screen and panel of section 09 on fixture data, from one set of tokens and parts, built to static files.</td><td>An end-to-end run opens every screen from the built files alone, with the network off, by keyboard and in both themes.</td><td>0.1</td></tr>
 <tr><td class="k">2.1 · <code>ingest</code></td><td>Envelope, content key, versions and tombstones, identity links, threading into episodes, watermarks.</td><td>A crash between any two steps loses nothing and counts nothing twice. [Sync]</td><td>0.2 · 0.3 · 1.2 · 1.4</td></tr>
 <tr><td class="k">2.2 · <code>scoring</code></td><td>Shadow forecaster, baselines, settling with watermarks, correction rows, the ledger views.</td><td>Silence is scored; no forecast follows its answer; a late record corrects. [Shadow, Hindsight, Settle]</td><td>0.2 · 0.3 · 1.1</td></tr>
 <tr><td class="k">2.3 · backtest</td><td>The date-split harness and the per-person fidelity test.</td><td>On a fixture with a planted signal it passes; with cards swapped it fails.</td><td>1.1 · 1.3 · 2.2</td></tr>
 <tr><td class="k">2.4 · screens</td><td>Ledger and Sources on real data, served from the binary.</td><td>End-to-end: import a fixture archive, see forecasts settle.</td><td>1.4 · 1.5 · 2.1 · 2.2</td></tr>
 <tr><td class="k">3.1 · <code>memory</code></td><td>Episodes, beliefs on two clocks, card versions, retrieval, consolidation, forgetting.</td><td>A belief needs three records from two threads and moves once per record. [Evidence]</td><td>0.3 · 1.3 · 2.1 · 2.2</td></tr>
 <tr><td class="k">3.2 · <code>learn</code></td><td>Fitting, promotion and demotion, the card-edit gate, rollback, the playbook, the weekly proposal.</td><td>No edit is applied twice on the same evidence; no promotion inside the dwell. [Revise]</td><td>2.3 · 3.1</td></tr>
-<tr><td class="k">3.3 · people pack</td><td>Timing forms, persona builder, stance rubrics and the judge, tie strength.</td><td>The pack reaches tier 2 on its fixtures and the fidelity test runs on it.</td><td>1.1 · 1.3 · 2.3 · 3.1</td></tr>
-<tr><td class="k">3.4 · <code>intake</code> and screens</td><td>Interview, proposals from records, drafts, merges; World and Entity card.</td><td>Nothing a draft holds is readable by a forecast until confirmed.</td><td>1.3 · 2.4 · 3.1</td></tr>
+<tr><td class="k">3.3 · people pack</td><td>The person, team and meeting kinds; timing forms, persona builder, stance rubrics and the judge, tie strength.</td><td>The pack reaches tier 2 on its fixtures and the fidelity test runs on it.</td><td>1.1 · 1.3 · 2.3 · 3.1</td></tr>
+<tr><td class="k">3.4 · <code>intake</code> and screens</td><td>Interview, proposals from records, drafts, merges; World and Entity card.</td><td>Nothing a draft holds is readable by a forecast until confirmed.</td><td>1.3 · 2.4 · 3.1 · 3.2 · 3.3 · 3.5</td></tr>
+<tr><td class="k">3.5 · fidelity gate</td><td>The fidelity test as the first job after an import and after every model or prompt change, for each person; the result on the entity card.</td><td>A person who fails shows timing and rehearsal and no behavioural prediction. A prompt change runs the test again.</td><td>1.4 · 2.3 · 3.3</td></tr>
+<tr><td class="k">3.6 · packs</td><td><code>pack add</code> and <code>remove</code>, the install record, upgrade and archive, <code>pack/kind</code> names, the implicit pack “yours”; World · Packs.</td><td>An upgrade restarts only the templates it changed. An archived pack opens nothing new, and its open forecasts still settle.</td><td>0.2 · 1.4 · 2.2 · 3.4</td></tr>
 <tr><td class="k">4.1 · game master</td><td>Voice behaviours in the engine, run sets, early stopping, path clustering, sensitivity runs.</td><td>Same frame, same log. A failed call is retried on its seed, then shown. [Job]</td><td>1.3 · 1.4 · 3.3</td></tr>
-<tr><td class="k">4.2 · <code>advisor</code></td><td>Triggers, situations, choice templates, the recommendation gate, the daily limit, batches, notifications, choice detection.</td><td>Every situation ends; the nudge is scored once; nothing is delivered after its date. [Situation, Nudge]</td><td>1.4 · 2.2 · 4.1</td></tr>
-<tr><td class="k">4.3 · rehearsal</td><td>Chat turns, reply distributions, wording notes, fork.</td><td>A fork replays the shared prefix from cache and diverges only after it.</td><td>4.1</td></tr>
-<tr><td class="k">4.4 · <code>commitments</code></td><td>Extraction, the “maybe” list, action-item states, the kept-rate forecast.</td><td>One item per promise; a moved date is not broken; every item ends. [ActionItem]</td><td>1.3 · 2.1 · 2.2</td></tr>
-<tr><td class="k">4.5 · methods and screens</td><td>Statements from a text, compiled to templates or kept as notes; Today, Compare, Rehearse, Runs.</td><td>A statement with no passage is labelled recalled. End-to-end from a situation to a ledger row.</td><td>3.2 · 3.4 · 4.2 · 4.3 · 4.4</td></tr>
-<tr><td class="k">5.1 · work pack</td><td>Project, team, meeting: dates by rule, slip fitted on finished projects.</td><td>Tier 2 on fixtures; a date question settles from a tracker export.</td><td>3.3 · 4.2</td></tr>
-<tr><td class="k">5.2 · money pack</td><td>Account and contract; the cash-flow form; rule tables with their origin.</td><td>Tier 2 on fixtures; a number question settles from a statement.</td><td>1.2 · 4.2</td></tr>
-<tr><td class="k">5.3 · fourth pack</td><td>A pack for an unlike field, written by an agent that sees only the published contract.</td><td>It loads and runs with no change to the kernel. Then the contract is frozen at 1.0.</td><td>5.1 · 5.2</td></tr>
+<tr><td class="k">4.2 · <code>advisor</code></td><td>Triggers and their states, situations, drafted choices and the questions each opens, weights and ranking, the recommendation gate, untested labels, choice detection, the nudge forecast, the decision and plan records.</td><td>Every situation ends and its nudge is scored once. No pick is shown when the gate fails. [Situation]</td><td>1.4 · 2.2 · 3.2 · 3.5 · 4.1</td></tr>
+<tr><td class="k">4.3 · rehearsal</td><td>Chat turns, reply distributions, wording notes, fork.</td><td>A fork replays the shared prefix from cache and diverges only after it.</td><td>4.1 · 4.2</td></tr>
+<tr><td class="k">4.4 · <code>commitments</code></td><td>Extraction, the “maybe” list, action-item states, the kept-rate forecast.</td><td>One item per promise; a moved date is not broken; every item ends. [ActionItem]</td><td>1.3 · 2.1 · 2.2 · 3.3</td></tr>
+<tr><td class="k">4.5 · methods and screens</td><td>Statements from a text, compiled to templates or kept as notes; Today, Compare, Rehearse, Runs.</td><td>A statement with no passage is labelled recalled. End-to-end from a situation to a ledger row.</td><td>3.2 · 3.4 · 4.2 · 4.3 · 4.4 · 4.6</td></tr>
+<tr><td class="k">4.6 · check-ins and delivery</td><td>Check-ins on the clock, the check-in question, the weekly review, the daily limit with later and missed, batches, notifications; links between action items and situations.</td><td>Nothing is delivered after its date, and nothing lapses unseen. An unanswered check-in goes void after 3 days. [Nudge]</td><td>3.2 · 4.2 · 4.4</td></tr>
+<tr><td class="k">5.1 · work pack</td><td>The project kind: dates by rule, slip fitted on finished projects. Team and meeting come from the people pack.</td><td>Tier 2 on fixtures; a date question settles from a tracker export.</td><td>3.3 · 4.2</td></tr>
+<tr><td class="k">5.2 · money pack</td><td>Account and contract; the cash-flow form; rule tables with their origin; the money view on Compare.</td><td>Tier 2 on fixtures; a number question settles from a statement.</td><td>1.2 · 4.2 · 4.5</td></tr>
+<tr><td class="k">5.3 · fourth pack</td><td>A pack for an unlike field, written by an agent that sees only the published contract.</td><td>It loads and runs with no change to the kernel. Then the contract is frozen at 1.0.</td><td>3.6 · 5.1 · 5.2</td></tr>
 <tr><td class="k">6.1 · live sources</td><td>Mail, calendar, chat and bank connectors behind the source trait; hand-off; the MCP server and client.</td><td>Each replays a recorded session to identical events. Live runs are by hand, never in a test.</td><td>1.4 · 2.1 · 4.5</td></tr>
-<tr><td class="k">6.2 · inbox, audio, code packs</td><td>Routing for any file or link, local transcription, the WebAssembly host.</td><td>A component that asks for a file or the network is refused. Permission does not survive an update. [Trust]</td><td>2.1 · 4.4 · 4.5 · 5.3</td></tr>
+<tr><td class="k">6.2 · inbox, audio, code packs</td><td>Routing for any file or link, local transcription, the WebAssembly host.</td><td>A component that asks for a file or the network is refused. Permission does not survive an update. [Trust]</td><td>2.1 · 3.6 · 4.4 · 4.5 · 5.3</td></tr>
 <tr><td class="k">6.3 · privacy and packaging</td><td>Encryption and keys, erasure and export, retention; the plugin and its seven skills, signed binaries, <code>service install</code>.</td><td>After “forget”, a search of the data folder for the person's text finds nothing. A fresh machine goes from download to Today with no other install.</td><td>6.1 · 6.2</td></tr>
 </tbody></table></div>
 <p class="indent">What the earlier six phases got wrong, and this order fixes: the engine was a kernel package but was scheduled after the chat mode that needs it; methods were scheduled two phases before the inbox routing they depend on; and the Sources screen, consolidation, calibration, the playbook, promotion, pack tiers, erasure, identity resolution, notifications, hand-off and the MCP tools were not scheduled at all.</p>
@@ -3819,6 +3975,7 @@ claude -p "/rehearsal:sync" \
 <tr><td class="k">Trait estimates from text</td><td>Off. Agreement with a person's own questionnaire answers is about r = 0.3, and the card already uses the behaviour record directly.</td><td>On, as an optional attribute: a number with a range, from a large sample of text, kept only if scored forecasts improve.</td></tr>
 <tr><td class="k">Licence</td><td>Apache-2.0, if the code is ever published. No MiroFish code is copied; it stays a reference to read. This row had no firm pick before 10 Dec, so the pick is mine.</td><td>AGPL-3.0, which allows reuse of MiroFish code.</td></tr>
 <tr><td class="k">Language</td><td>Rust, one binary that holds the server, the screens and SQLite (your decision, 10 Dec; section 06). It gives a download with nothing else to install, a compiler that enforces the layering, and a sandbox for code packs.</td><td>The earlier pick: Python first and Rust at the freeze. Quicker to a first backtest. Answers are no faster in either, because the wait is model calls.</td></tr>
+<tr><td class="k">Screens</td><td>TypeScript and React, built by Vite into a static bundle inside the binary, tested in a real browser with Playwright. Node is needed to build and never to run (section 09, Interface rules). The pick is mine, made on 10 Dec when you asked for the interface gaps to be closed.</td><td>HTML rendered by the server, with no Node at all. Fewer build dependencies; less familiar ground for coding agents, and less room for interaction.</td></tr>
 <tr><td class="k">Who builds it</td><td>Coding agents, one package each in its own worktree, briefed from this page and checked against the properties in section 08 (your decision, 10 Dec).</td><td>One person or one long agent session writing it front to back. Simpler to coordinate; slower, and nothing forces the rules to be tested.</td></tr>
 <tr><td class="k">Money</td><td>In. The money pack is wave 5, and the kernel is tested on a number in wave 0 through the toy pack.</td><td>Leave it out, if the people and work decisions are all you want.</td></tr>
 </tbody></table></div>
