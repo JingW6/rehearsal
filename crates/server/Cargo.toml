@@ -1,0 +1,31 @@
+[package]
+name = "server"
+description = "The process that owns the data folder: the folder lock, server.json and its token, the HTTP skeleton and event stream, settings, and the registries of routes and commands."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[features]
+# The rules as first worded, one switch per flaw, for the property tests of [Server].
+# Never on in the app.
+first-wording = []
+
+[dependencies]
+kernel = { path = "../kernel" }
+store = { path = "../store" }
+schedule = { path = "../schedule" }
+# Server and screens: axum 0.8 on tokio, progress over server-sent events (design §06).
+axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
+tokio = { version = "1.54.1", features = ["rt", "net", "sync", "time", "macros"] }
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+getrandom = "0.4.4"
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = "1.0.149"
+# Settings in TOML (design §06); edited in place so comments and order survive `set`.
+toml_edit = "0.25.21"
+
+[dev-dependencies]
+# The tests turn the first-wording switches on; the app never does.
+server = { path = ".", features = ["first-wording"] }
+spec = { path = "../../spec" }
