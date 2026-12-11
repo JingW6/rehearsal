@@ -1,0 +1,248 @@
+//! The ledger: forecasts, resolutions, correction rows, scores and the set-up key they
+//! are kept under (§03 "Forecast", §08 "Track record key").
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+use crate::engine::Frame;
+use crate::nouns::{BehaviourId, EventId, EventType, ForecastId, QuestionTemplateId, Time, Value};
+use crate::questions::{Distribution, Quantile, Question, VoidReason};
+use crate::schema::{Grounding, Schema};
+
+/// The hex SHA-256 of a value's canonical JSON. Ids of ledger rows and set-up keys.
+pub fn digest<T: Serialize>(value: &T) -> String {
+    let bytes = serde_json::to_vec(value).expect("ledger values serialize");
+    Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// One behaviour in a set-up: its class and its form's version.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct BehaviourKey {
+    pub behaviour: BehaviourId,
+    pub class: Grounding,
+    pub form: String,
+    pub form_version: String,
+}
+
+/// What a track record belongs to: the question template with its version, the
+/// behaviours with their class and form version, the model and the prompt set. Not the
+/// as-of date, not the seed, and not the pack's content hash.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SetupKey {
+    pub template: QuestionTemplateId,
+    pub behaviours: Vec<BehaviourKey>,
+    pub model: Option<String>,
+    pub prompts: Option<String>,
+}
+
+impl SetupKey {
+    /// The set-up of a question template: every active behaviour its answer can depend
+    /// on, found by following the events it reads back through what behaviours emit and
+    /// react to.
+    pub fn for_template(
+        schema: &Schema,
+        template: &QuestionTemplateId,
+        model: Option<String>,
+        prompts: Option<String>,
+    ) -> Option<SetupKey> {
+        let q = schema.questions.get(template)?;
+        let mut events: BTreeSet<&EventType> = q.void_if.iter().map(|v| &v.event).collect();
+        if let Some(p) = &q.settle {
+            events.extend(p.reads());
+        }
+        let mut chosen: BTreeSet<&BehaviourId> = BTreeSet::new();
+        loop {
+            let before = chosen.len();
+            for b in schema.behaviours.values().filter(|b| b.active) {
+                if b.emits.iter().any(|e| events.contains(e)) && chosen.insert(&b.behaviour) {
+                    events.extend(&b.on);
+                }
+            }
+            if chosen.len() == before {
+                break;
+            }
+        }
+        let behaviours = chosen
+            .into_iter()
+            .map(|id| {
+                let b = &schema.behaviours[id];
+                BehaviourKey {
+                    behaviour: b.behaviour.clone(),
+                    class: b.grounding,
+                    form: b.form.clone(),
+                    form_version: b.form_version.clone(),
+                }
+            })
+            .collect();
+        Some(SetupKey {
+            template: template.clone(),
+            behaviours,
+            model,
+            prompts,
+        })
+    }
+
+    /// The key a score is filed under.
+    pub fn digest(&self) -> String {
+        let mut sorted = self.clone();
+        sorted.behaviours.sort();
+        digest(&sorted)
+    }
+}
+
+/// Where a forecast came from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Origin {
+    Simulation,
+    Shadow,
+    Nudge,
+    Commitment,
+    Backtest,
+}
+
+/// A distribution over a question's answer under a frame, written before the answer
+/// exists.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Forecast {
+    pub id: ForecastId,
+    pub question: Question,
+    pub frame: Frame,
+    pub distribution: Distribution,
+    pub origin: Origin,
+    pub committed_at: Time,
+}
+
+impl Forecast {
+    /// A forecast, its id the digest of everything else in it.
+    pub fn new(
+        question: Question,
+        frame: Frame,
+        distribution: Distribution,
+        origin: Origin,
+        committed_at: Time,
+    ) -> Forecast {
+        let mut f = Forecast {
+            id: ForecastId::new(""),
+            question,
+            frame,
+            distribution,
+            origin,
+            committed_at,
+        };
+        f.id = ForecastId::new(digest(&f));
+        f
+    }
+}
+
+/// What a resolution found: a value, or void with a reason.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Resolved {
+    Value(Value),
+    Void(VoidReason),
+}
+
+/// Who settled it: by rule (a kernel predicate), by a named observer such as the judge,
+/// or by you.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SettledBy {
+    Rule,
+    Observer(String),
+    You,
+}
+
+/// What happened, with the records that show it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Resolution {
+    pub id: String,
+    pub forecast: ForecastId,
+    pub found: Resolved,
+    pub by: SettledBy,
+    pub cites: Vec<EventId>,
+    pub as_of: Time,
+    pub recorded_at: Time,
+}
+
+/// Late evidence: replaces an earlier resolution or correction in every score. The row
+/// it replaces stays.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Correction {
+    pub id: String,
+    pub forecast: ForecastId,
+    /// The id of the resolution or correction it replaces.
+    pub replaces: String,
+    pub found: Resolved,
+    pub by: SettledBy,
+    pub cites: Vec<EventId>,
+    pub as_of: Time,
+    pub recorded_at: Time,
+}
+
+/// The rule a shape is ranked on: Brier for named outcomes, pinball loss over the
+/// quantiles for a number. Lower is better. A pack cannot add one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Rule {
+    Brier,
+    Pinball,
+}
+
+/// A forecast's score against what was found, with the same score for each baseline,
+/// filed under the forecast's set-up key.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Score {
+    pub id: String,
+    pub forecast: ForecastId,
+    /// The resolution or correction it scores.
+    pub of: String,
+    pub rule: Rule,
+    pub value: f64,
+    pub baselines: BTreeMap<String, f64>,
+    /// The digest of the forecast's set-up key.
+    pub setup: String,
+    pub recorded_at: Time,
+}
+
+/// Brier score: the squared distance between the probabilities and what happened.
+pub fn brier(p: &BTreeMap<String, f64>, outcome: &str) -> f64 {
+    let hit = if p.contains_key(outcome) { 0.0 } else { 1.0 };
+    p.iter()
+        .map(|(k, v)| (v - f64::from(u8::from(k == outcome))).powi(2))
+        .sum::<f64>()
+        + hit
+}
+
+/// Pinball loss, averaged over the quantiles.
+pub fn pinball(points: &[Quantile], y: f64) -> f64 {
+    let total: f64 = points
+        .iter()
+        .map(|q| {
+            let d = y - q.value;
+            if d >= 0.0 {
+                q.level * d
+            } else {
+                (q.level - 1.0) * d
+            }
+        })
+        .sum();
+    total / points.len().max(1) as f64
+}
+
+/// Score a distribution on the rule its shape is ranked on. `None` when the value does
+/// not fit the shape.
+pub fn score(distribution: &Distribution, value: &Value) -> Option<(Rule, f64)> {
+    match (distribution, value) {
+        (Distribution::Outcomes(p), Value::Text(outcome)) => Some((Rule::Brier, brier(p, outcome))),
+        (Distribution::Quantiles { points, .. }, Value::Number(y)) => {
+            Some((Rule::Pinball, pinball(points, *y)))
+        }
+        _ => None,
+    }
+}

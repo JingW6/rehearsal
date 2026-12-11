@@ -1,0 +1,398 @@
+[
+  {
+    "seed": 20261210,
+    "run": 0,
+    "events": [
+      {
+        "id": "run0-0",
+        "type": "_toy/fill_request",
+        "at": "2026-03-02T13:00:00Z",
+        "recorded_at": "2026-03-02T13:00:00Z",
+        "entities": [
+          "pump-1"
+        ]
+      }
+    ]
+  },
+  {
+    "seed": 20261210,
+    "run": 1,
+    "events": [
+      {
+        "id": "run1-0",
+        "type": "_toy/fill_request",
+        "at": "2026-03-02T13:00:00Z",
+        "recorded_at": "2026-03-02T13:00:00Z",
+        "entities": [
+          "pump-1"
+        ]
+      },
+      {
+        "id": "run1-1",
+        "type": "_toy/filled",
+        "at": "2026-03-02T20:54:22Z",
+        "recorded_at": "2026-03-02T13:00:00Z",
+        "entities": [
+          "pump-1"
+        ],
+        "fields": {
+          "litres": 94.9
+        }
+      },
+      {
+        "id": "run1-2",
+        "type": "_toy/level",
+        "at": "2026-03-02T20:54:22Z",
+        "recorded_at": "2026-03-02T13:00:00Z",
+        "entities": [
+          "tank-a"
+        ],
+        "fields": {
+          "litres": 100.0
+        }
+      }
+    ]
+  },
+  {
+    "seed": 20261210,
+    "run": 2,
+    "events": [
+      {
+        "id": "run2-0",
+        "type": "_toy/fill_request",
+        "at": "2026-03-02T13:00:00Z",
+        "recorded_at": "2026-03-02T13:00:00Z",
+        "entities": [
+          "pump-1"
+        ]
+      },
+      {
+        "id": "run2-1",
+        "type": "_toy/filled",
+        "at": "2026-03-02T19:57:14Z",
+        "recorded_at": "2026-03-02T13:00:00Z",
+        "entities": [
+          "pump-1"
+        ],
+        "fields": {
+          "litres": 83.4
+        }
+      },
+      {
+        "id": "run2-2",
+        "type": "_toy/level",
+        "at": "2026-03-02T19:57:14Z",
+        "recorded_at": "2026-03-02T13:00:00Z",
+        "entities": [
+          "tank-a"
+        ],
+        "fields": {
+          "litres": 100.0
+        }
+      }
+    ]
+  },
+  {
+    "seed": 20261210,
+    "run": 3,
+    "events": [
+      {
+        "id": "run3-0",
+        "type": "_toy/fill_request",
+        "at": "2026-03-02T13:00:00Z",
+        "recorded_at": "2026-03-02T13:00:00Z",
+        "entities": [
+          "pump-1"
+        ]
+      },
+      {
+        "id": "run3-1",
+        "type": "_toy/filled",
+        "at": "2026-03-02T20:45:59Z",
+        "recorded_at": "2026-03-02T13:00:00Z",
+        "entities": [
+          "pump-1"
+        ],
+        "fields": {
+          "litres": 93.2
+        }
+      },
+      {
+        "id": "run3-2",
+        "type": "_toy/level",
+        "at": "2026-03-02T20:45:59Z",
+        "recorded_at": "2026-03-02T13:00:00Z",
+        "entities": [
+          "tank-a"
+        ],
+        "fields": {
+          "litres": 100.0
+        }
+      }
+    ]
+  },
+  {
+    "seed": 20261210,
+    "run": 4,
+    "events": [
+      {
+        "id": "run4-0",
+        "type": "_toy/fill_request",
+        "at": "2026-03-02T13:00:00Z",
+        "recorded_at": "2026-03-02T13:00:00Z",
+        "entities": [
+          "pump-1"
+        ]
+      },
+      {
+        "id": "run4-1",
+        "type": "_toy/filled",
+        "at": "2026-03-02T17:56:34Z",
+        "recorded_at": "2026-03-02T13:00:00Z",
+        "entities": [
+          "pump-1"
+        ],
+        "fields": {
+          "litres": 59.3
+        }
+      },
+      {
+        "id": "run4-2",
+        "type": "_toy/level",
+        "at": "2026-03-02T17:56:34Z",
+        "recorded_at": "2026-03-02T13:00:00Z",
+        "entities": [
+          "tank-a"
+        ],
+        "fields": {
+          "litres": 100.0
+        }
+      }
+    ]
+  },
+  {
+    "seed": 20261210,
+    "run": 5,
+    "events": [
+      {
+        "id": "run5-0",
+        "type": "_toy/fill_request",
+        "at": "2026-03-02T13:00:00Z",
+        "recorded_at": "2026-03-02T13:00:00Z",
+        "entities": [
+          "pump-1"
+        ]
+      },
+      {
+        "id": "run5-1",
+        "type": "_toy/filled",
+        "at": "2026-03-02T15:02:36Z",
+        "recorded_at": "2026-03-02T13:00:00Z",
+        "entities": [
+          "pump-1"
+        ],
+        "fields": {
+          "litres": 24.5
+        }
+      },
+      {
+        "id": "run5-2",
+        "type": "_toy/level",
+        "at": "2026-03-02T15:02:36Z",
+        "recorded_at": "2026-03-02T13:00:00Z",
+        "entities": [
+          "tank-a"
+        ],
+        "fields": {
+          "litres": 90.5
+        }
+      }
+    ]
+  },
+  {
+    "seed": 20261210,
+    "run": 6,
+    "events": [
+      {
+        "id": "run6-0",
+        "type": "_toy/fill_request",
+        "at": "2026-03-02T13:00:00Z",
+        "recorded_at": "2026-03-02T13:00:00Z",
+        "entities": [
+          "pump-1"
+        ]
+      }
+    ]
+  },
+  {
+    "seed": 20261210,
+    "run": 7,
+    "events": [
+      {
+        "id": "run7-0",
+        "type": "_toy/fill_request",
+        "at": "2026-03-02T13:00:00Z",
+        "recorded_at": "2026-03-02T13:00:00Z",
+        "entities": [
+          "pump-1"
+        ]
+      },
+      {
+        "id": "run7-1",
+        "type": "_toy/filled",
+        "at": "2026-03-02T20:36:18Z",
+        "recorded_at": "2026-03-02T13:00:00Z",
+        "entities": [
+          "pump-1"
+        ],
+        "fields": {
+          "litres": 91.3
+        }
+      },
+      {
+        "id": "run7-2",
+        "type": "_toy/level",
+        "at": "2026-03-02T20:36:18Z",
+        "recorded_at": "2026-03-02T13:00:00Z",
+        "entities": [
+          "tank-a"
+        ],
+        "fields": {
+          "litres": 100.0
+        }
+      }
+    ]
+  },
+  {
+    "seed": 20261210,
+    "run": 8,
+    "events": [
+      {
+        "id": "run8-0",
+        "type": "_toy/fill_request",
+        "at": "2026-03-02T13:00:00Z",
+        "recorded_at": "2026-03-02T13:00:00Z",
+        "entities": [
+          "pump-1"
+        ]
+      }
+    ]
+  },
+  {
+    "seed": 20261210,
+    "run": 9,
+    "events": [
+      {
+        "id": "run9-0",
+        "type": "_toy/fill_request",
+        "at": "2026-03-02T13:00:00Z",
+        "recorded_at": "2026-03-02T13:00:00Z",
+        "entities": [
+          "pump-1"
+        ]
+      },
+      {
+        "id": "run9-1",
+        "type": "_toy/filled",
+        "at": "2026-03-02T16:14:35Z",
+        "recorded_at": "2026-03-02T13:00:00Z",
+        "entities": [
+          "pump-1"
+        ],
+        "fields": {
+          "litres": 38.9
+        }
+      },
+      {
+        "id": "run9-2",
+        "type": "_toy/level",
+        "at": "2026-03-02T16:14:35Z",
+        "recorded_at": "2026-03-02T13:00:00Z",
+        "entities": [
+          "tank-a"
+        ],
+        "fields": {
+          "litres": 100.0
+        }
+      }
+    ]
+  },
+  {
+    "seed": 20261210,
+    "run": 10,
+    "events": [
+      {
+        "id": "run10-0",
+        "type": "_toy/fill_request",
+        "at": "2026-03-02T13:00:00Z",
+        "recorded_at": "2026-03-02T13:00:00Z",
+        "entities": [
+          "pump-1"
+        ]
+      },
+      {
+        "id": "run10-1",
+        "type": "_toy/filled",
+        "at": "2026-03-02T17:30:46Z",
+        "recorded_at": "2026-03-02T13:00:00Z",
+        "entities": [
+          "pump-1"
+        ],
+        "fields": {
+          "litres": 54.2
+        }
+      },
+      {
+        "id": "run10-2",
+        "type": "_toy/level",
+        "at": "2026-03-02T17:30:46Z",
+        "recorded_at": "2026-03-02T13:00:00Z",
+        "entities": [
+          "tank-a"
+        ],
+        "fields": {
+          "litres": 100.0
+        }
+      }
+    ]
+  },
+  {
+    "seed": 20261210,
+    "run": 11,
+    "events": [
+      {
+        "id": "run11-0",
+        "type": "_toy/fill_request",
+        "at": "2026-03-02T13:00:00Z",
+        "recorded_at": "2026-03-02T13:00:00Z",
+        "entities": [
+          "pump-1"
+        ]
+      },
+      {
+        "id": "run11-1",
+        "type": "_toy/filled",
+        "at": "2026-03-02T19:26:59Z",
+        "recorded_at": "2026-03-02T13:00:00Z",
+        "entities": [
+          "pump-1"
+        ],
+        "fields": {
+          "litres": 77.4
+        }
+      },
+      {
+        "id": "run11-2",
+        "type": "_toy/level",
+        "at": "2026-03-02T19:26:59Z",
+        "recorded_at": "2026-03-02T13:00:00Z",
+        "entities": [
+          "tank-a"
+        ],
+        "fields": {
+          "litres": 100.0
+        }
+      }
+    ]
+  }
+]

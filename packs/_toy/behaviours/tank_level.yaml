@@ -1,0 +1,10 @@
+behaviour: _toy/tank_level-v1
+kind: _toy/tank
+about: water from the pump raises the level, up to the tank's capacity
+governs: {variable: level}
+form: toy_level
+form_version: "1"
+grounding: rule
+on: [_toy/filled]
+reads: [level, capacity]
+emits: [_toy/level]

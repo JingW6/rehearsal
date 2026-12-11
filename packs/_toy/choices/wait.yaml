@@ -1,0 +1,5 @@
+choice: _toy/wait
+for: _toy/pump
+about: do nothing
+change: nothing
+opens: [_toy/filled_by-v1]

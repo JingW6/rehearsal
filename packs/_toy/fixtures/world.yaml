@@ -1,0 +1,17 @@
+# An invented world: two tanks and one pump. Tank B is not fed by the pump,
+# so nothing the pump does reaches it.
+entities:
+  - {id: tank-a, kind: _toy/tank, keys: {tag: A}, stated: {capacity: 100}}
+  - {id: tank-b, kind: _toy/tank, keys: {tag: B}, stated: {capacity: 60}}
+  - {id: pump-1, kind: _toy/pump, keys: {serial: P-001}}
+relations:
+  - {type: _toy/fed_by, from: tank-a, to: pump-1, since: 2026-01-01T00:00:00Z}
+# The observed log. `recorded_at` is when the app learned of each event.
+events:
+  - {id: ev-01, type: _toy/level, at: 2026-03-02T08:00:00Z, recorded_at: 2026-03-02T08:05:00Z, entities: [tank-a], fields: {litres: 30}}
+  - {id: ev-02, type: _toy/level, at: 2026-03-02T08:00:00Z, recorded_at: 2026-03-02T08:05:00Z, entities: [tank-b], fields: {litres: 50}}
+  - {id: ev-03, type: _toy/fill_request, at: 2026-03-02T09:00:00Z, recorded_at: 2026-03-02T09:00:00Z, entities: [pump-1]}
+  - {id: ev-04, type: _toy/filled, at: 2026-03-02T12:00:00Z, recorded_at: 2026-03-02T12:10:00Z, entities: [pump-1], fields: {litres: 36}}
+  - {id: ev-05, type: _toy/level, at: 2026-03-02T12:00:00Z, recorded_at: 2026-03-02T12:10:00Z, entities: [tank-a], fields: {litres: 66}}
+  - {id: ev-06, type: _toy/fill_request, at: 2026-03-03T09:00:00Z, recorded_at: 2026-03-03T09:00:00Z, entities: [pump-1]}
+  - {id: ev-07, type: _toy/broken, at: 2026-03-03T10:00:00Z, recorded_at: 2026-03-03T10:30:00Z, entities: [pump-1]}
