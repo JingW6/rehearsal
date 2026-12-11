@@ -1,0 +1,42 @@
+# Each case reads one question over the world's observed events as of `now`,
+# with every source read up to `read_to`, and names the reading it must give.
+- question: _toy/filled_by-v1
+  subject: pump-1
+  opened: 2026-03-02T09:00:00Z
+  now: 2026-03-02T13:00:00Z
+  read_to: 2026-03-02T13:00:00Z
+  expect: {value: "yes"}
+# Before the pump ran.
+- question: _toy/filled_by-v1
+  subject: pump-1
+  opened: 2026-03-02T09:00:00Z
+  now: 2026-03-02T11:00:00Z
+  read_to: 2026-03-02T11:00:00Z
+  expect: not_yet
+# Nothing ran in the window, and every source is read past the due time.
+- question: _toy/filled_by-v1
+  subject: pump-1
+  opened: 2026-03-01T09:00:00Z
+  now: 2026-03-01T16:00:00Z
+  read_to: 2026-03-01T16:00:00Z
+  expect: {value: "no"}
+# Nothing ran, no source was read past the due time, and the grace has run out.
+- question: _toy/filled_by-v1
+  subject: pump-1
+  opened: 2026-03-01T09:00:00Z
+  now: 2026-03-09T16:00:00Z
+  read_to: 2026-03-01T12:00:00Z
+  expect: {void: not_observable}
+# The pump broke before it ran: the question's own void condition.
+- question: _toy/filled_by-v1
+  subject: pump-1
+  opened: 2026-03-03T09:00:00Z
+  now: 2026-03-03T16:00:00Z
+  read_to: 2026-03-03T16:00:00Z
+  expect: {void: {condition: _toy/broken}}
+- question: _toy/level_at-v1
+  subject: tank-a
+  opened: 2026-03-02T09:00:00Z
+  now: 2026-03-02T22:00:00Z
+  read_to: 2026-03-02T22:00:00Z
+  expect: {value: 66}

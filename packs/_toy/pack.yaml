@@ -1,0 +1,16 @@
+# The kernel's own test world. Invented: two tanks, a pump and water.
+# Nothing in it is a person, a message or money.
+pack: _toy
+version: 0.1.0
+kernel: ">=0.1 <0.2"
+purpose: test the kernel on a small world with no people in it
+not_modelled: [evaporation, leaks, a second pump]
+uses: []
+adds:
+  kinds: [_toy/tank, _toy/pump]
+  behaviours: [_toy/pump_fill-v1, _toy/tank_level-v1]
+  questions: [_toy/filled_by-v1, _toy/level_at-v1]
+  choices: [_toy/request_fill, _toy/boost, _toy/wait]
+permissions: {network: none, model: none}
+code: none
+settles_per_month: about 30

@@ -1,0 +1,22 @@
+kind: _toy/pump
+version: 1
+about: a pump that fills the tanks it feeds, such as pump P-001
+keys: [serial]
+attributes:
+  fills:
+    type: number
+    unit: count
+    about: how many times the pump has run, counted from its fill events
+    observer: {count: {event: _toy/filled}}
+events:
+  _toy/fill_request:
+    version: 1
+    about: a request for the pump to run once
+  _toy/filled:
+    version: 1
+    about: the pump ran once and pushed water out
+    fields:
+      litres: {type: number, unit: litres}
+  _toy/broken:
+    version: 1
+    about: the pump stopped working

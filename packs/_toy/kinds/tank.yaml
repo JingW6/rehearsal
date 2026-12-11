@@ -1,0 +1,27 @@
+kind: _toy/tank
+version: 1
+about: a water tank, such as tank A by the shed
+keys: [tag]
+attributes:
+  level:
+    type: number
+    unit: litres
+    about: water in the tank, from the latest level reading
+    observer: {latest: {event: _toy/level, field: litres}}
+  capacity:
+    type: number
+    unit: litres
+    about: the most the tank holds, stated when the tank is added
+events:
+  _toy/level:
+    version: 1
+    about: a reading of the water in one tank
+    fields:
+      litres: {type: number, unit: litres}
+relations:
+  _toy/fed_by:
+    version: 1
+    about: the pump that fills this tank; the tank hears when it runs
+    to: _toy/pump
+    carries: [_toy/filled]
+    reads: [fills]

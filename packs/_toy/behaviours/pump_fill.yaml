@@ -1,0 +1,12 @@
+behaviour: _toy/pump_fill-v1
+kind: _toy/pump
+about: on a request the pump runs once, after a delay, unless it fails to start
+governs: {event: _toy/filled}
+form: toy_fill
+form_version: "1"
+grounding: assumed
+on: [_toy/fill_request]
+emits: [_toy/filled]
+settable: [p_start, rate]
+params: {p_start: 0.8, rate: 12, min_hours: 1, max_hours: 8}
+assumed: {param: p_start, low: 0.5, best: 0.8, high: 0.95, sure: 0.6}

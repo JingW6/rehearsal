@@ -1,0 +1,7 @@
+question: _toy/level_at-v1
+about: _toy/tank
+text: how much water is in the tank twelve hours on?
+answer: {number: {unit: litres}}
+horizon: 12h
+settle: {latest: {event: _toy/level, field: litres}}
+controlled_by: others

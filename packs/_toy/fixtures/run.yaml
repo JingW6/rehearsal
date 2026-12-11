@@ -1,0 +1,11 @@
+# The pack's seeded run: the pump is asked to run once, twelve times over,
+# one seed each. It must reproduce `expected` byte for byte.
+frame:
+  as_of: 2026-03-02T13:00:00Z
+  recorded_at: 2026-03-02T13:00:00Z
+  horizon: 2026-03-03T01:00:00Z
+  seed: 20261210
+question: _toy/level_at-v1
+choice: {template: _toy/request_fill, subject: pump-1}
+runs: 12
+expected: expected-run.json

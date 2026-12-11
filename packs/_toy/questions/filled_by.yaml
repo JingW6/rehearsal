@@ -1,0 +1,8 @@
+question: _toy/filled_by-v1
+about: _toy/pump
+text: does the pump run within six hours of being asked?
+answer: {outcomes: ["yes", "no"]}
+horizon: 6h
+settle: {event_by: {event: _toy/filled}}
+void_if: [{event: _toy/broken}]
+controlled_by: others

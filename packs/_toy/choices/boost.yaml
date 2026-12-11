@@ -1,0 +1,5 @@
+choice: _toy/boost
+for: _toy/pump
+about: turn the pump's rate up before the next request
+change: {set: [{behaviour: _toy/pump_fill-v1, input: rate, value: 20}]}
+opens: [_toy/filled_by-v1]

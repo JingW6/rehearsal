@@ -1,0 +1,5 @@
+choice: _toy/request_fill
+for: _toy/pump
+about: ask the pump to run once, now
+change: {inject: [{event: _toy/fill_request}]}
+opens: [_toy/filled_by-v1]
