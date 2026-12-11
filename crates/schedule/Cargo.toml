@@ -1,0 +1,23 @@
+[package]
+name = "schedule"
+description = "One job table and the scheduler: run sets with a state and tries per seed, scheduled jobs on their cadences, catch-up after downtime, and the registry of scheduled jobs."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[features]
+# The rules as first worded, one switch per flaw, for the property tests of [Job].
+# Never on in the app.
+first-wording = []
+
+[dependencies]
+kernel = { path = "../kernel" }
+store = { path = "../store" }
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = "1.0.149"
+
+[dev-dependencies]
+# The tests turn the first-wording switches on; the app never does.
+schedule = { path = ".", features = ["first-wording"] }
+spec = { path = "../../spec" }
