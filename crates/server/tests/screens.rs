@@ -7,6 +7,8 @@
 //! in the store. A fixed model says 62% for Maya and 27% for Dan, so a test sees which
 //! probability reached the screen; the app's own model is the kernel's engine.
 
+#[path = "screens/settlement.rs"]
+mod settlement;
 mod support;
 
 use std::collections::BTreeMap;

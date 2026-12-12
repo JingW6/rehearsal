@@ -30,7 +30,7 @@
 
 use std::fmt;
 
-use kernel::api::{Cursor, StoreError};
+use kernel::api::{Cursor, Row, StoreError};
 use kernel::nouns::{Event, EventId, SourceId, Time};
 use store::Db;
 use store::rusqlite::{OptionalExtension, params};
@@ -64,6 +64,18 @@ pub trait Hooks {
     fn open(&self, db: &Db, record: &Event, now: Time) -> Result<(), String>;
     /// Settle what the records stored so far answer.
     fn settle(&self, db: &Db, now: Time) -> Result<(), String>;
+
+    /// Settle after this observed append committed, including any attachments and
+    /// cursor. Other sources may also have committed since the preceding call.
+    fn settle_after(
+        &self,
+        db: &Db,
+        now: Time,
+        _rows: &[Row],
+        _cursor: Option<&Cursor>,
+    ) -> Result<(), String> {
+        self.settle(db, now)
+    }
 }
 
 /// No forecasts: what a sync does until 2.4 wires scoring in.
