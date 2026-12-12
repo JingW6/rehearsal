@@ -1,0 +1,10 @@
+# Days of slip: opened when its date passes without it, and read from that moment to
+# its landing, in days. Void if it is dropped first, or if it has not landed in 90 days.
+question: work/slip_days-v1
+about: work/project
+text: how many days after its date does it land?
+answer: {number: {unit: days}}
+horizon: 90d
+settle: {time_to: {event: work/landed}}
+void_if: [{event: work/cancelled}]
+controlled_by: both

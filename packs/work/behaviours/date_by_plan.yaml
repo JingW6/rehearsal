@@ -1,0 +1,14 @@
+# The date, by rule: the working days the plan gives a project, counted from its start,
+# Monday to Friday in UTC. Exact given the plan; it draws nothing.
+behaviour: work/date_by_plan-v1
+kind: work/project
+about: its date arrives the planned number of working days after it starts
+governs: {event: work/due}
+form: schedule
+form_version: "1"
+grounding: rule
+on: [work/started]
+reads: [planned_days]
+emits: [work/due]
+settable: [after]
+params: {after: planned_days, unit: days, working: true}

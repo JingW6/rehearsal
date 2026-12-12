@@ -1,0 +1,9 @@
+intake: work/project
+for: work/project
+about: a project with a date that you want to forecast
+questions:
+  - {ask: "Tell me about one recent project of yours that had a date, in your own words: when was it due, and when did it land?", answer: account}
+  - {ask: "Who owns it, and which team does the work?", answer: relation}
+  - {ask: "How many working days did its plan give it, from its start to its date?", answer: number}
+  - {ask: "Which meeting reviews its date?", answer: relation}
+counts: [work/started, work/missed, work/landed, work/slipped]
