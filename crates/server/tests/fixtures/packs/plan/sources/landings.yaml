@@ -1,0 +1,8 @@
+# The same invented tracker's export of the day a project landed.
+source: plan/landings
+about: one row a project landed, as the invented tracker writes it
+event: plan/landed
+at: {column: at, format: "%Y-%m-%d %H:%M", zone: UTC}
+entities:
+  - {column: project}
+key: [at, project]

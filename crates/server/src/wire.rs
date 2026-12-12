@@ -16,6 +16,10 @@
 //!   kind declares"; issue 63): an observed event of a type that one of the pack's choice
 //!   templates injects opens each question that choice opens, for each entity of the
 //!   choice's kind the event names. Its window is the template's horizon on the clock.
+//! - An archived pack (§08 "Pack install"; the store's install record, which `pack
+//!   remove` of #36 writes) opens nothing new: its question templates make no rule. It
+//!   stays in the world, so its entities are read and what it opened before still
+//!   settles and replays (issue 63).
 //! - Who a handle is: the world's keys, with the identity links of package 2.1 laid
 //!   over them, so a confirmed merge or its undoing moves a handle at the next read.
 //! - A [`Model`] makes the forecast. The app's is [`Played`]: the kernel's engine plays
@@ -26,7 +30,7 @@
 mod settlement;
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::marker::PhantomData;
 use std::path::Path;
 
@@ -121,9 +125,12 @@ impl Loop {
     /// Read the loop from a data folder: its packs, its entities and relations, its
     /// identity links and its settings.
     pub fn read(db: &Db) -> Result<Loop, String> {
-        let world = world(db)?;
-        let mut rules = reply_rules(&world.schema);
-        rules.extend(dated_rules(&world.schema));
+        let packs = packs(db.root())?;
+        let world = world_of(db, &packs)?;
+        let archived = db.archived_packs().map_err(|e| e.0)?;
+        let opening = opening(&world.schema, &packs, &archived);
+        let mut rules = reply_rules(&opening);
+        rules.extend(dated_rules(&opening));
         let calendars = Calendars::only(yours(&read_settings(db.root())));
         let handles = handles(db, &world)?;
         Ok(Loop {
@@ -290,7 +297,11 @@ pub fn schema(packs: &[Pack]) -> Result<Schema, String> {
 /// The world the data folder holds: its packs' schema, the stored entities of the kinds
 /// that schema has, and the stored relations between them of the types it has.
 pub fn world(db: &Db) -> Result<World, String> {
-    let schema = schema(&packs(db.root())?)?;
+    world_of(db, &packs(db.root())?)
+}
+
+fn world_of(db: &Db, packs: &[Pack]) -> Result<World, String> {
+    let schema = schema(packs)?;
     let entities = entities(db, &schema)?;
     let relations = relations(db, &schema, &entities)?;
     Ok(World {
@@ -298,6 +309,19 @@ pub fn world(db: &Db) -> Result<World, String> {
         entities,
         relations,
     })
+}
+
+/// What new questions open from: the world's schema without the question templates an
+/// archived pack defines, so neither a reply nor a dated event opens one. The world
+/// keeps them, so what an archived pack opened before still settles and replays.
+fn opening(schema: &Schema, packs: &[Pack], archived: &BTreeSet<String>) -> Schema {
+    let mut opening = schema.clone();
+    for pack in packs.iter().filter(|p| archived.contains(&p.manifest.pack)) {
+        for q in pack.schema.questions.keys() {
+            opening.questions.remove(q);
+        }
+    }
+    opening
 }
 
 fn relations(

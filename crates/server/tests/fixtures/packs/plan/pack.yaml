@@ -14,7 +14,7 @@ adds:
   behaviours: [plan/commits-v1, plan/lands-v1]
   questions: [plan/lands_within-v1, plan/replies-v1]
   choices: [plan/set_milestone, plan/wait]
-  sources: [plan/milestones, plan/slips, plan/notes]
+  sources: [plan/milestones, plan/slips, plan/notes, plan/landings]
 permissions: {network: none, model: none}
 code: none
 settles_per_month: about 4

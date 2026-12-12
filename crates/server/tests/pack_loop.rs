@@ -12,6 +12,8 @@
 //! - Acceptance 2: the engine plays over the relations the store holds, and a view built
 //!   for one entity holds only what a relation carries to it. Who a handle is follows
 //!   the identity links, before and after a confirmed merge, its undoing, and a restart.
+//! - Acceptance 3: once the pack is archived (#36 writes the mark), a new milestone opens
+//!   nothing, and the forecast it opened before still settles and replays.
 
 mod support;
 
@@ -23,14 +25,15 @@ use std::sync::Arc;
 use ingest::Identities;
 use kernel::api::{Cut, LogId, Row, Store};
 use kernel::engine::view_of;
-use kernel::ledger::Origin;
-use kernel::nouns::{Entity, EntityId, Event, KindId, Relation, RelationTypeId, Time};
+use kernel::ledger::{Origin, Resolved};
+use kernel::nouns::{Entity, EntityId, Event, KindId, Relation, RelationTypeId, Span, Time, Value};
 use kernel::questions::Distribution;
 use kernel::schema::checks::{PointCheck, Tier, check_pack};
 use kernel::schema::fixtures::Fixtures;
 use kernel::schema::{Pack, load_pack};
-use schedule::ManualClock;
+use schedule::{Clock, ManualClock};
 use scoring::ledger::Ledger;
+use scoring::{Predictor, Seen};
 use server::wire::{self, Scored};
 use server::{Running, ServerFile};
 use store::Db;
@@ -466,4 +469,93 @@ fn a_handle_follows_a_confirmed_merge_its_undoing_and_a_restart() {
         "undone, after a restart"
     );
     running.stop();
+}
+
+// ---------------------------------------------------------------------------
+// Acceptance 3: an archived pack opens nothing new, and what it opened still settles
+// and replays.
+
+#[test]
+fn an_archived_pack_opens_nothing_new_and_its_open_forecast_settles_and_replays() {
+    let root = plan_folder("plan-archived", true);
+    let clock = clock();
+    let running = plan_server(&root, &clock);
+    let file = running.info().clone();
+    let db = Db::open(&root).unwrap();
+
+    add(
+        &file,
+        &fixture("plan/milestones.csv"),
+        "plan/milestones",
+        "tracker",
+    );
+    let opened = ledger(&db).forecasts().to_vec();
+    assert_eq!(opened.len(), 1, "{opened:#?}");
+    let f = opened[0].clone();
+
+    // Uninstalled, as `pack remove` (#36) does it: the pack stays in packs/, archived.
+    clock.advance(Span(3_600));
+    db.archive_pack("plan", clock.now()).unwrap();
+
+    // A second milestone on Atlas is stored, and opens nothing.
+    let later = add(
+        &file,
+        &fixture("plan/milestones-later.csv"),
+        "plan/milestones",
+        "tracker-later",
+    );
+    assert_eq!(later["counts"]["added"], 1, "{later}");
+    assert_eq!(
+        ledger(&db).forecasts(),
+        &opened[..],
+        "an archived pack opens nothing"
+    );
+
+    // Atlas lands inside its two weeks: the forecast that was open settles, yes.
+    clock.set(t("2026-12-03T09:00:00Z"));
+    let landed = add(
+        &file,
+        &fixture("plan/landings.csv"),
+        "plan/landings",
+        "landings",
+    );
+    assert_eq!(landed["counts"]["added"], 1, "{landed}");
+    let l = ledger(&db);
+    let settled = l.current(&f.id).expect("the open forecast settles");
+    assert_eq!(settled.found, Resolved::Value(Value::Text("yes".into())));
+    running.stop();
+
+    // Its frame played again over the world as the loop reads it now gives what it gave.
+    let found = wire::Loop::read(&db).unwrap();
+    let events = observed(&db);
+    let stimulus = events
+        .iter()
+        .find(|e| Some(&e.id) == f.question.stimulus.as_ref())
+        .expect("its stimulus is stored");
+    let history = kernel::engine::history(&events, f.frame.as_of, f.frame.recorded_at);
+    let view = view_of(
+        &found.world,
+        &f.question.subject,
+        f.frame.as_of,
+        &history,
+        &[],
+    )
+    .unwrap();
+    let forms = forms::all();
+    let scoring = found.scoring();
+    let observers = scoring.observers();
+    let engine = scoring::Engine {
+        world: &found.world,
+        forms: &forms,
+        observers: &*observers,
+        runs: wire::RUNS,
+        threads: 1,
+    };
+    let seen = Seen {
+        stimulus,
+        history: &history,
+        view: &view,
+    };
+    let again = engine.predict(&f.question, &f.frame, &seen).unwrap();
+    assert_eq!(again, f.distribution, "the forecast replays");
 }

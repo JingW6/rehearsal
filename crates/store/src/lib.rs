@@ -13,6 +13,8 @@
 //!   update erasure makes (`src/sql/0001.sql`).
 //! - Relations ([`Db::put_relation`]): typed, dated links between stored entities, kept
 //!   beside them and checked against the kinds stored (`src/sql/0004.sql`).
+//! - The pack install record ([`Db::archive_pack`]): which packs are archived
+//!   (`src/sql/0005.sql`).
 //! - Projections are rebuilt from the logs: the full-text index over current records,
 //!   and one typed table per kind holding each entity's state ([`Projections`]).
 //! - Snapshots: local copies of the database, seven kept.
@@ -38,6 +40,7 @@ mod erase;
 pub mod folder;
 mod logs;
 mod migrate;
+mod packs;
 mod project;
 mod relations;
 mod retention;
