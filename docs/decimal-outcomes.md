@@ -74,7 +74,7 @@ scores exclude decimal questions before splitting the data for evaluation.
 
 ## Storage and reporting
 
-SQLite schema 2 keeps the old numeric scores as REAL and exact losses as
+SQLite schema 3 keeps the old numeric scores as REAL and exact losses as
 JSON text, including the unit. Ordinary numeric forecasts and historical
 score values retain their wire formats. Rust callers distinguish
 `Loss::Number` and `Loss::Decimal`.

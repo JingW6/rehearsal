@@ -41,10 +41,29 @@ impl Db {
         let hash = hex(&Sha256::digest(bytes));
         let dir = self.root().join(folder::BLOBS);
         let path = dir.join(&hash);
+        if dir.is_symlink() || path.is_symlink() {
+            return refuse("a blob must be inside the data folder");
+        }
         if !path.exists() {
             fs::create_dir_all(&dir).map_err(|e| StoreError(e.to_string()))?;
             let partial = dir.join(format!(".{hash}.partial"));
-            let mut file = fs::File::create(&partial).map_err(|e| StoreError(e.to_string()))?;
+            // Never truncate an existing inode: it could be a link to the
+            // external original. A crashed writer may have left a prefix.
+            if partial
+                .try_exists()
+                .map_err(|e| StoreError(e.to_string()))?
+            {
+                if !partial
+                    .symlink_metadata()
+                    .is_ok_and(|m| m.is_file() && m.len() <= bytes.len() as u64)
+                    || !bytes
+                        .starts_with(&fs::read(&partial).map_err(|e| StoreError(e.to_string()))?)
+                {
+                    return refuse("unexpected file at the blob staging path");
+                }
+                fs::remove_file(&partial).map_err(|e| StoreError(e.to_string()))?;
+            }
+            let mut file = fs::File::create_new(&partial).map_err(|e| StoreError(e.to_string()))?;
             file.write_all(bytes)
                 .and_then(|()| file.sync_all())
                 .map_err(|e| StoreError(e.to_string()))?;
@@ -137,7 +156,11 @@ impl Db {
 }
 
 pub(crate) fn remove_blob(db: &Db, hash: &str) -> Result<(), StoreError> {
-    match fs::remove_file(db.root().join(folder::BLOBS).join(hash)) {
+    let dir = db.root().join(folder::BLOBS);
+    if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) || dir.is_symlink() {
+        return refuse("invalid blob destination");
+    }
+    match fs::remove_file(dir.join(hash)) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(e) => Err(StoreError(e.to_string())),

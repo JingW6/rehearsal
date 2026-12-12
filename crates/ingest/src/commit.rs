@@ -122,6 +122,9 @@ struct Item {
 /// Everything staged in one sync, sorted by source time and judged against each
 /// source's scope.
 pub struct Batch {
+    /// Whether every source permits retention of the original file, even
+    /// for a replay with no newly staged records.
+    pub(crate) may_keep_archive: bool,
     heads: Vec<Head>,
     items: Vec<Item>,
 }
@@ -244,6 +247,27 @@ fn sha256(bytes: &[u8]) -> String {
     hex(&Sha256::digest(bytes))
 }
 
+/// In a restricted export, the evidence for an allowed record is just its
+/// own imported envelope. Do not link to the original, even if the importer
+/// skipped everything else or the other records were seen on an earlier page.
+fn keep_record_only(staged: &mut Staged) -> Result<()> {
+    let Raw::File { path, .. } = &staged.raw else {
+        return Ok(());
+    };
+    staged.record.fields.remove("raw_ref");
+    let bytes = serde_json::to_vec(&staged.record)
+        .map_err(|e| IngestError::Invalid(format!("record evidence: {e}")))?;
+    staged.record.fields.insert(
+        "raw_ref".into(),
+        Value::Text(format!("blob://{}", sha256(&bytes))),
+    );
+    staged.raw = Raw::Envelope {
+        path: path.clone(),
+        bytes,
+    };
+    Ok(())
+}
+
 fn version_of(e: &Event) -> f64 {
     e.number("version").unwrap_or(1.0)
 }
@@ -261,6 +285,7 @@ impl Ingest<'_> {
     /// refused, and nothing of the batch is written.
     pub fn batch(&self, parts: Vec<Part>) -> Result<Batch> {
         let book = Book::open(self.db)?;
+        let mut may_keep_archive = true;
         let mut heads = Vec::new();
         let mut items = Vec::new();
         for (p, part) in parts.into_iter().enumerate() {
@@ -276,12 +301,17 @@ impl Ingest<'_> {
             scope
                 .may_read(Route::Direct)
                 .map_err(IngestError::Refused)?;
-            for (index, staged) in part.staged.into_iter().enumerate() {
+            let keep_archive = scope.may_keep_archive();
+            may_keep_archive &= keep_archive;
+            for (index, mut staged) in part.staged.into_iter().enumerate() {
                 let verdict = if staged.delete {
                     Verdict::Read
                 } else {
                     scope.judge(&staged.record)
                 };
+                if !keep_archive && verdict == Verdict::Read {
+                    keep_record_only(&mut staged)?;
+                }
                 items.push(Item {
                     part: p,
                     index,
@@ -302,7 +332,11 @@ impl Ingest<'_> {
                 b.index,
             ))
         });
-        Ok(Batch { heads, items })
+        Ok(Batch {
+            heads,
+            items,
+            may_keep_archive,
+        })
     }
 
     /// Decide what each record of the batch is, and list the writes, in order. First
@@ -644,14 +678,17 @@ impl Ingest<'_> {
     ) -> Result<()> {
         let keep = match &s.raw {
             Raw::None => None,
-            Raw::Bytes(bytes) if new => Some(Keep {
+            Raw::Bytes(bytes) | Raw::Envelope { bytes, .. } if new => Some(Keep {
                 record: id.clone(),
                 source: head.source.clone(),
                 hash: sha256(bytes),
-                path: None,
+                path: match &s.raw {
+                    Raw::Envelope { path, .. } => Some(path.clone()),
+                    _ => None,
+                },
                 bytes: Some(bytes.clone()),
             }),
-            Raw::Bytes(_) => None,
+            Raw::Bytes(_) | Raw::Envelope { .. } => None,
             Raw::File { path, hash } => {
                 if known.files.contains(hash) || self.blob_kept(hash) {
                     None
@@ -982,6 +1019,24 @@ impl Ingest<'_> {
             })?;
         }
         Ok(())
+    }
+
+    /// Called under the server folder lock before accepting another upload.
+    /// Finish a committed record's Keep step before discarding its staging file.
+    /// Restricted imports stage only individual envelopes in the database.
+    pub fn resume_upload(&self, source: &SourceId, path: &std::path::Path) -> Result<()> {
+        let rows = self.db.read_sql(|c| {
+            let mut q = c.prepare(
+                "SELECT record, hash, path, bytes FROM ingest_keeps
+                 WHERE source = ?1 AND path = ?2",
+            )?;
+            q.query_map(
+                params![source.as_str(), path.display().to_string()],
+                keep_row,
+            )?
+            .collect()
+        })?;
+        self.keep_rows(rows)
     }
 
     /// Finish what a crash left for these sources: raw items of stored records are kept,

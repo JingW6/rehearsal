@@ -175,6 +175,9 @@ pub fn bind(options: Options) -> Result<Bind, StartError> {
         Err(OpenError::Missing(_)) => Db::create(&root).map_err(StartError::Open)?,
         Err(e) => return Err(StartError::Open(e)),
     };
+    if lock.is_some() {
+        crate::screens::upload::recover(&db)?;
+    }
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
     listener.set_nonblocking(true)?;
     let token = token::new()?;

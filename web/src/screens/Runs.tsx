@@ -63,7 +63,7 @@ export function Runs({ which }: { which: string }) {
             </>
           )}
         </Panel>
-        <Panel id="runs.run" title="Run" heading={(d) => ({ title: d.heading, note: d.note })} panel={p((v) => v.panels.run)} isEmpty={(d) => d.events.length === 0} empty="No run is selected. Pick a path on the left.">
+        <Panel id="runs.run" title="Run" heading={(d) => ({ title: d.heading, note: d.note })} panel={p((v) => v.panels.run)} isEmpty={(d) => d.events.length === 0} empty="No run is selected.">
           {(d) => (
             <ol className="tl">
               {d.events.map((e, i) => (

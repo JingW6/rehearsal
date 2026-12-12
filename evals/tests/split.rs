@@ -114,19 +114,32 @@ fn the_newest_twenty_percent_is_checked_monthly_at_most() {
 }
 
 #[test]
-fn records_on_the_training_side_must_be_dated_before_the_cut() {
+fn records_must_be_both_dated_and_available_before_the_cut() {
     let split = Split::new(ten()).unwrap();
     let cut = split.check_from();
     let before = cut.plus(Span(-1));
-    assert_eq!(split.admit([("r1", day(0)), ("r2", before)]), Ok(()));
     assert_eq!(
-        split.admit([("r1", day(0)), ("r3", cut)]),
+        split.admit([Item("r1", day(0), before), Item("r2", before, before)]),
+        Ok(())
+    );
+    assert_eq!(
+        split.admit([Item("r3", cut, before)]),
         Err(Refused::Leak {
             record: "r3".into(),
             at: cut,
             cut,
         })
     );
+    for recorded_at in [cut, day(9)] {
+        assert_eq!(
+            split.admit([Item("r4", day(0), recorded_at)]),
+            Err(Refused::Unavailable {
+                item: "record r4".into(),
+                recorded_at,
+                cut,
+            })
+        );
+    }
 }
 
 #[test]
