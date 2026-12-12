@@ -25,6 +25,8 @@ pub fn routes() -> Vec<RouteModule> {
         server::screens::routes::<server::wire::Scored>(),
         // 3.3 · people pack: the judge's spot checks, /judge/checks.
         server::judge_routes::routes(),
+        // 3.5 · fidelity gate: /fidelity, /fidelity/{person}.
+        server::fidelity_routes::routes::<learn::fidelity::job::Unwired>(),
         // 4.1 · game master: /simulate, /simulate/{job}, /simulate/{job}/resume.
         server::simulate::routes::<server::wire::Scored>(),
         // 4.4 · commitments: /items, and confirm, dismiss and correct an item.
@@ -65,6 +67,8 @@ pub fn jobs() -> Vec<JobModule> {
         memory::job::module(),
         // 3.2 · learn: refit, calibrate and propose weekly; revise every 30 minutes.
         learn::job::module::<learn::job::Packs>(),
+        // 3.5 · fidelity gate: the test the app runs first, every 30 minutes.
+        learn::fidelity::job::module::<learn::fidelity::job::Unwired>(),
         // 4.1 · game master: run sets left waiting, every 30 minutes.
         server::simulate::jobs(),
         // 4.4 · commitments: the daily review of action items.
