@@ -39,6 +39,20 @@ pub struct Card {
     pub drawn_from: Vec<Evidence>,
 }
 
+impl Card {
+    /// A replayed persona is a snapshot as of its frame. Even with only old
+    /// quotes, a later snapshot may include newer beliefs or retrieval choices.
+    pub fn from_persona(p: memory::persona::Persona, settings: &gateway::Settings) -> Self {
+        Self {
+            text: p.text(),
+            label: p.label(settings),
+            person: p.person,
+            recorded_at: p.frame,
+            drawn_from: p.drawn_from,
+        }
+    }
+}
+
 /// One persona call. The reference reply, its timing and even whether it exists
 /// stay with the evaluator.
 #[derive(Clone, Copy, Debug)]

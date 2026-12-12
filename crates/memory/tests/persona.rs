@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use gateway::{Rule, Settings, SourceSettings};
 use kernel::nouns::{BeliefState, SourceId, Time};
 use memory::Memory;
+use memory::card::Evidence;
 use memory::persona::{Persona, Situation};
 use proptest::prelude::*;
 use store::Db;
@@ -188,8 +189,9 @@ proptest! {
             let v = memory.belief_known_at(&row.belief, frame).unwrap().unwrap();
             prop_assert_eq!(v.belief.state, BeliefState::Active);
         }
-        for (record, at) in p.drawn_from() {
-            prop_assert!(at < frame, "{record} dated {at} is not before the frame {frame}");
+        for evidence in &p.drawn_from {
+            prop_assert!(evidence.at < frame);
+            prop_assert!(evidence.recorded_at <= frame);
         }
         for (i, n) in notes.iter().enumerate() {
             if n.mine || on(n.day) >= frame || on(n.day + n.lag) > frame {
@@ -264,8 +266,12 @@ fn a_persona_is_situations_and_their_own_words() {
         "your own line is in it:\n{text}"
     );
     assert_eq!(
-        p.drawn_from(),
-        vec![(r("m2"), t("2026-09-02T11:00:00Z"))],
+        p.drawn_from,
+        vec![Evidence {
+            record: r("m2"),
+            at: t("2026-09-02T11:00:00Z"),
+            recorded_at: t("2026-09-02T12:00:00Z"),
+        }],
         "a stated belief cites no record; the line cites its own"
     );
 }
