@@ -2,9 +2,10 @@
 -- from one stored entity to another, an input beside the entities it joins. A relation
 -- is one row per type, ends and start; it is restated in place, its version counting
 -- the changes, as an entity is. Erasing an entity at either end takes its id out of the
--- row and marks the row erased; the row stays.
+-- row and marks the row erased; the row stays. A copy marked older than it is, with
+-- the table already there, keeps the table.
 
-CREATE TABLE relations (
+CREATE TABLE IF NOT EXISTS relations (
     seq INTEGER PRIMARY KEY,
     type TEXT NOT NULL,
     from_entity TEXT,
