@@ -297,6 +297,7 @@ fn key(id: &str, grounding: Grounding) -> BehaviourKey {
 fn setup(behaviours: Vec<BehaviourKey>, model: &str) -> SetupKey {
     SetupKey {
         template: QuestionTemplateId::new(FILLED_BY),
+        observer: None,
         behaviours,
         model: Some(model.into()),
         prompts: None,
