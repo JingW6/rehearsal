@@ -360,7 +360,8 @@ fn a_question_kept_before_conversations_settles_by_sender_and_time() {
         recorded_at: opened,
         horizon: question.due,
         seed: 1,
-        setup: SetupKey::for_template(&world.schema, &template, None, None).unwrap(),
+        setup: SetupKey::for_template(&world.schema, &template, &s.observer_keys, None, None)
+            .unwrap(),
     };
     let f = Forecast::new(question, frame, yes_no(0.6), Origin::Shadow, opened);
     api::commit(&db.db, &f, &*s.observers()).unwrap();

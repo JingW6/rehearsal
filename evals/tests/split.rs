@@ -178,6 +178,7 @@ fn forecast(n: i64) -> Forecast {
         seed: 1,
         setup: SetupKey {
             template,
+            observer: None,
             behaviours: vec![],
             model: None,
             prompts: None,

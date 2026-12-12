@@ -278,6 +278,7 @@ pub fn forecast(q: &QuestionTemplate, who: &str, opened: Time) -> Forecast {
         seed: 1,
         setup: SetupKey {
             template: question.template.clone(),
+            observer: None,
             behaviours: Vec::new(),
             model: None,
             prompts: None,

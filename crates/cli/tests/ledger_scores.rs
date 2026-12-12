@@ -106,6 +106,7 @@ impl Ledger<'_> {
             seed: 1,
             setup: SetupKey {
                 template: q.template.clone(),
+                observer: None,
                 behaviours: Vec::new(),
                 model: Some("fixed".into()),
                 prompts: None,

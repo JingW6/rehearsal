@@ -1,46 +1,92 @@
-# web
+# Rehearsal screens
 
-Screen source, built to static files inside the binary (design §06, §09). Package 1.5 builds the eight screens on fixture data; embedding the files in the binary comes later.
+The same React and TypeScript screens run in two modes. Use the [app quickstart](../README.md#quickstart) to import files or the [fixture preview](#fixture-preview) to explore all eight screens.
 
-TypeScript and React, built by Vite to `dist/`. Node is needed to build, never to run. Charts and the World graph are hand-drawn SVG. Fonts are bundled; the screens make no request off the machine.
+| How you start it | Where the data comes from |
+|---|---|
+| `rehearsal up` | The Rust server reads the local store for **Sources** (`/view/sources`) and **Ledger** (`/view/ledger`). Both listen to `/events` for changes. The other six screens have no live views yet. |
+| Vite or a standalone build of `dist/` | Every screen, including Sources and Ledger, reads invented JSON from `public/fixtures/`. Actions here leave the app's data folder untouched. |
 
-## Commands
+Vite bundles scripts, styles and fonts in `dist/` so the screens can load entirely from `127.0.0.1`. The [server build](../crates/server/build.rs) embeds those files, excluding the fixtures. After a screen change, rebuild the web files first, then the binary. Node.js is only needed at build time.
 
-```bash
+Follow the private **Open the screens** link from `up`. It opens **Sources** at `/` on a fresh folder. Choose **Add a source** to import a file. The live sidebar lists only **Sources** (`/sources`) and **Ledger** (`/ledger`). A link to Today or another unavailable screen offers **Open Sources** ([#54](https://github.com/windoliver/rehearsal/issues/54)).
+
+Ledger's **Export CSV** downloads all Ledger rows, including corrections. The Sources preview shows **Export everything** and **Delete everything**. Those actions are planned in [#34](https://github.com/windoliver/rehearsal/issues/34) and hidden on the live screen.
+
+## Fixture preview
+
+Run these commands from `web/` with [Node.js and npm](../README.md#quickstart).
+
+```sh
 npm ci
+npm run dev
 ```
 
-```bash
-npm run dev        # http://127.0.0.1:5173/today
+Open [Today](http://127.0.0.1:5173/today) or use the port Vite prints. Use the paths in the [screenshots table](#screenshots) to jump to a screen. Stop Vite with Ctrl+C.
+
+The default state is `filled`. Append `?fixture=empty`, `?fixture=loading` or `?fixture=failed` to try other states. Compare also has `/s/atlas-slip?fixture=running` and `/s/atlas-slip?fixture=paused`. The app server always uses live data, even with a fixture query.
+
+## Live browser example
+
+To check that forecasts open and settle in a temporary data folder, run this from `web/` after `npm ci`. Playwright starts and stops the [example server](../crates/server/examples/live_screens.rs) on a free local port and removes the folder.
+
+```sh
+npx playwright install chromium
+npm run build
+cargo build --locked -p server --example live_screens
+npm run e2e:live -- -g 'forecasts open'
 ```
 
-```bash
-npm run check      # typecheck, build, unit tests, e2e
-```
+The [test](e2e/live.spec.ts) imports `first.mbox` with an invented pack and two people. A fixed predictor supplies 62% for Maya and 27% for Dan. The test advances the clock and adds `later.mbox` through Sources. Ledger shows a reply after two hours for Maya and no reply for Dan. The [production engine](../README.md#where-the-forecast-numbers-come-from) computes its own probabilities.
+
+## Screenshots
+
+The supported minimum width is **720 px**. The page should fit without horizontal scrolling. If columns are hidden, focus the table and use the left and right arrow keys to scroll inside its panel ([#66](https://github.com/windoliver/rehearsal/issues/66)).
+
+### Live Sources and Ledger
+
+The first two rows show the current first launch and navigation. The remaining examples use invented records and predate the sidebar change in [#54](https://github.com/windoliver/rehearsal/issues/54) and the binary Brier score change in [#58](https://github.com/windoliver/rehearsal/issues/58).
+
+| Screen | Light | Dark |
+|---|---|---|
+| First launch on Sources | [Light](shots/live/first-sources-light.png) | [Dark](shots/live/first-sources-dark.png) |
+| Direct link to Today | [Light](shots/live/first-today-light.png) | [Dark](shots/live/first-today-dark.png) |
+| Sources after import | [Light](shots/live/sources-after-light.png) | [Dark](shots/live/sources-after-dark.png) |
+| Sources with stale data | [Light](shots/live/sources-stale-light.png) | [Dark](shots/live/sources-stale-dark.png) |
+| Ledger with open forecasts | [Light](shots/live/ledger-open-light.png) | [Dark](shots/live/ledger-open-dark.png) |
+| Ledger after settlement | [Light](shots/live/ledger-settled-light.png) | [Dark](shots/live/ledger-settled-dark.png) |
+| Ledger with an earlier reply | [Light](shots/live/ledger-earlier-reply-light.png) | [Dark](shots/live/ledger-earlier-reply-dark.png) |
+| Ledger with stale data | [Light](shots/live/ledger-stale-light.png) | [Dark](shots/live/ledger-stale-dark.png) |
+| [Ledger history](e2e/ledger-history.md) | [Light](shots/live/ledger-history-light.png) | [Dark](shots/live/ledger-history-dark.png) |
+
+### Fixture screens beside the design
+
+Each pair compares the built preview with the [§09 mock-up](../docs/design.html). Compare has two examples.
+
+| Screen | Preview path | Light | Dark |
+|---|---|---|---|
+| Today | `/today` | [Light](shots/today-light.png) | [Dark](shots/today-dark.png) |
+| Compare · people | `/s/atlas-slip` | [Light](shots/compare-light.png) | [Dark](shots/compare-dark.png) |
+| Compare · money | `/s/lease-renewal` | [Light](shots/compare-money-light.png) | [Dark](shots/compare-money-dark.png) |
+| Runs | `/s/atlas-slip/runs/0417` | [Light](shots/runs-light.png) | [Dark](shots/runs-dark.png) |
+| Rehearse | `/chat/maya` | [Light](shots/rehearse-light.png) | [Dark](shots/rehearse-dark.png) |
+| World | `/world` | [Light](shots/world-light.png) | [Dark](shots/world-dark.png) |
+| Entity card | `/world/person/maya` | [Light](shots/entity-light.png) | [Dark](shots/entity-dark.png) |
+| Ledger | `/ledger` | [Light](shots/ledger-light.png) | [Dark](shots/ledger-dark.png) |
+| Sources | `/sources` | [Light](shots/sources-light.png) | [Dark](shots/sources-dark.png) |
+
+## Development
+
+Run scripts with `npm run <script>` from `web/`. For the whole repository, run [`./preflight`](../README.md#verify-locally) from the root.
 
 | Script | What it does |
 |---|---|
-| `build` | `tsc --noEmit`, then `vite build` to `dist/` |
-| `schema` | Writes `schema/*.schema.json` from the types in `src/view/` |
-| `test` | Vitest: schemas are fresh and every fixture validates; token contrast and colour names; shared parts |
-| `e2e` | Playwright over `dist/` on 127.0.0.1, any other request fails the test: screens, four states, features, settings links, keyboard, contrast, 720 px layout |
-| `shots` | Each screen beside the §09 mock-up, light and dark, into `shots/`. The committed copies are the review evidence for package 1.5; rerun after a visual change. |
+| `build` | Type-checks with `tsc --noEmit` and builds `dist/` with Vite. |
+| `schema` | Generates `schema/*.schema.json` from the view models in `src/view/`. |
+| `test` | Checks schema freshness, fixtures, colours, contrast and shared components with Vitest. |
+| `e2e` | Runs Chromium against `dist/` with off-machine requests blocked. Covers panel states, keyboard use, layout and settings links. |
+| `check` | Runs `build`, `test` and `e2e`. Install Playwright's Chromium first. |
+| `e2e:live` | Tests first launch with the production CLI and the forecast loop with `live_screens`. Build both the example and the CLI (`cargo build --locked -p cli`) after `npm run build`. |
+| `shots` | Regenerates the fixture comparisons from `dist/` in both themes under `shots/`. |
 
-`e2e` and `shots` read `dist/`, so build first. Playwright is pinned to 1.64.1 to match the Chromium already in `~/Library/Caches/ms-playwright`.
-
-## Where things are
-
-| Path | Contents |
-|---|---|
-| `src/styles/tokens.css` | The only file with colours, plus type and spacing. Light and dark use the same names. |
-| `src/parts/` | Shared parts: card and panel, table, badges, interval bar, share bar, counted list, empty and failed states |
-| `src/view/` | One view-model type per screen; `schema/` is generated from it |
-| `src/screens/` | One file per screen |
-| `src/data/source.ts` | The one place that loads a view model. Later packages swap fixtures for real data here. |
-| `public/fixtures/` | The invented §09 example, one folder per screen, plus `settings.toml` |
-
-## Fixtures
-
-Each screen loads `public/fixtures/<screen>/filled.json`. Add `?fixture=empty`, `loading` or `failed` to see the other states. Compare also has `?fixture=running` and `?fixture=paused` for `/s/atlas-slip`.
-
-Routes: `/today`, `/s/atlas-slip`, `/s/lease-renewal`, `/s/atlas-slip/runs/0417`, `/chat/maya`, `/world`, `/world/person/maya`, `/ledger`, `/sources`.
+[The data loader](src/data/source.ts) selects live views when the server marks the page with `rehearsal-data` set to `live`. Otherwise it reads `<state>.json` or `<key>.<state>.json` from the screen's fixture directory. [Screens](src/screens/) share [components](src/parts/) and [design tokens](src/styles/tokens.css). Charts and the World graph use SVG.

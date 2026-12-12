@@ -62,7 +62,7 @@ fn frame(pack: &Pack, q: &Question, as_of: Time) -> Frame {
         recorded_at: as_of,
         horizon: q.due,
         seed: 7,
-        setup: SetupKey::for_template(&pack.schema, &q.template, None, None).unwrap(),
+        setup: SetupKey::for_template(&pack.schema, &q.template, &[], None, None).unwrap(),
     }
 }
 

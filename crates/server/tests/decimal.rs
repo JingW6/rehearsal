@@ -42,7 +42,7 @@ fn statement_amounts_survive_correction_export_and_restart() {
         recorded_at: opened,
         horizon: q.due,
         seed: 1,
-        setup: SetupKey::for_template(&world.schema, &q.template, None, None).unwrap(),
+        setup: SetupKey::for_template(&world.schema, &q.template, &[], None, None).unwrap(),
     };
     let d: Distribution = serde_json::from_value(serde_json::json!({
         "decimal": {"unit": "USD", "points": (["9007199254740992"; 5])}

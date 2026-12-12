@@ -186,6 +186,7 @@ pub fn forecast(
         seed: 1,
         setup: SetupKey {
             template,
+            observer: None,
             behaviours: setup,
             model: None,
             prompts: None,
