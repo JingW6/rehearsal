@@ -32,7 +32,9 @@ demo=$(mktemp -d)
 ./target/debug/rehearsal --data "$demo" status
 ```
 
-Follow the **Open the screens** link printed by `up`. It signs your browser in, so keep it private. Today currently shows “No such route” ([#54](https://github.com/windoliver/rehearsal/issues/54)). Choose **Sources** or **Ledger** in the sidebar. Both read from the temporary folder.
+Follow the **Open the screens** link printed by `up`. It signs your browser in, so keep it private. A fresh folder opens on **Sources**. Use **Add a source** to choose a file, or try the CLI example below. Select **Ledger** in the sidebar to see forecasts.
+
+If a saved link says “Not available yet”, choose **Open Sources**. On older builds that start on Today, select **Sources** in the sidebar ([#54](https://github.com/windoliver/rehearsal/issues/54)).
 
 Use a window at least **720 px** wide. Wide tables scroll within their panels. [See the screens in light and dark themes](web/README.md#screenshots).
 
@@ -43,7 +45,7 @@ Use a window at least **720 px** wide. Wide tables scroll within their panels. [
 ./target/debug/rehearsal --data "$demo" ledger
 ```
 
-Sources should show **2 records** for `mail`. [Reload if needed](https://github.com/windoliver/rehearsal/issues/55). The `--me` flag identifies which messages count as sent.
+Sources should show **2 records** for `mail`. The `--me` flag identifies which messages count as sent.
 
 Ledger should say **No forecasts yet**. A reply forecast needs a sent message to a modelled recipient and a pack with a reply question. A fresh folder [has neither the pack nor the people](https://github.com/windoliver/rehearsal/issues/71).
 

@@ -9,7 +9,9 @@ The same React and TypeScript screens run in two modes. Use the [app quickstart]
 
 Vite bundles scripts, styles and fonts in `dist/` so the screens can load entirely from `127.0.0.1`. The [server build](../crates/server/build.rs) embeds those files, excluding the fixtures. After a screen change, rebuild the web files first, then the binary. Node.js is only needed at build time.
 
-**First launch.** Use the private **Open the screens** link from `up`. Today currently reports “No such route” ([#54](https://github.com/windoliver/rehearsal/issues/54)). Choose **Sources** (`/sources`) in the sidebar to add a file, or **Ledger** (`/ledger`) to inspect forecasts. **Export CSV** downloads all Ledger rows, including corrections. **Export everything** and **Delete everything** on Sources await [#34](https://github.com/windoliver/rehearsal/issues/34).
+Follow the private **Open the screens** link from `up`. It opens **Sources** at `/` on a fresh folder. Choose **Add a source** to import a file. The live sidebar lists only **Sources** (`/sources`) and **Ledger** (`/ledger`). A link to Today or another unavailable screen offers **Open Sources** ([#54](https://github.com/windoliver/rehearsal/issues/54)).
+
+Ledger's **Export CSV** downloads all Ledger rows, including corrections. The Sources preview shows **Export everything** and **Delete everything**. Those actions are planned in [#34](https://github.com/windoliver/rehearsal/issues/34) and hidden on the live screen.
 
 ## Fixture preview
 
@@ -43,10 +45,12 @@ The supported minimum width is **720 px**. The page should fit without horizonta
 
 ### Live Sources and Ledger
 
-These screenshots use the app's routes and store with invented records.
+The first two rows show the current first launch and navigation. The remaining examples use invented records and predate the sidebar change in [#54](https://github.com/windoliver/rehearsal/issues/54) and the binary Brier score change in [#58](https://github.com/windoliver/rehearsal/issues/58).
 
 | Screen | Light | Dark |
 |---|---|---|
+| First launch on Sources | [Light](shots/live/first-sources-light.png) | [Dark](shots/live/first-sources-dark.png) |
+| Direct link to Today | [Light](shots/live/first-today-light.png) | [Dark](shots/live/first-today-dark.png) |
 | Sources after import | [Light](shots/live/sources-after-light.png) | [Dark](shots/live/sources-after-dark.png) |
 | Sources with stale data | [Light](shots/live/sources-stale-light.png) | [Dark](shots/live/sources-stale-dark.png) |
 | Ledger with open forecasts | [Light](shots/live/ledger-open-light.png) | [Dark](shots/live/ledger-open-dark.png) |
@@ -82,7 +86,7 @@ Run scripts with `npm run <script>` from `web/`. For the whole repository, run [
 | `test` | Checks schema freshness, fixtures, colours, contrast and shared components with Vitest. |
 | `e2e` | Runs Chromium against `dist/` with off-machine requests blocked. Covers panel states, keyboard use, layout and settings links. |
 | `check` | Runs `build`, `test` and `e2e`. Install Playwright's Chromium first. |
-| `e2e:live` | Runs the full browser suite against `live_screens`. Build both the example and the CLI (`cargo build --locked -p cli`) after `npm run build`. |
+| `e2e:live` | Tests first launch with the production CLI and the forecast loop with `live_screens`. Build both the example and the CLI (`cargo build --locked -p cli`) after `npm run build`. |
 | `shots` | Regenerates the fixture comparisons from `dist/` in both themes under `shots/`. |
 
 [The data loader](src/data/source.ts) selects live views when the server marks the page with `rehearsal-data` set to `live`. Otherwise it reads `<state>.json` or `<key>.<state>.json` from the screen's fixture directory. [Screens](src/screens/) share [components](src/parts/) and [design tokens](src/styles/tokens.css). Charts and the World graph use SVG.
