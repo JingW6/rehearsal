@@ -33,6 +33,9 @@ pub fn routes() -> Vec<RouteModule> {
         server::simulate::routes::<server::wire::Scored>(),
         // 4.4 · commitments: /items, and confirm, dismiss and correct an item.
         server::commitments_routes::routes(),
+        // 4.2 · situations: /recommend, /situations, take, dismiss, weights, plan,
+        // /triggers.
+        server::situations::routes::<server::wire::Scored>(),
     ]
 }
 
@@ -52,6 +55,8 @@ pub fn commands() -> Vec<CommandModule> {
         crate::simulate::module(),
         // 4.4 · commitments: items.
         crate::items::module(),
+        // 4.2 · situations: recommend, take, dismiss.
+        crate::recommend::module(),
     ]
 }
 
@@ -62,6 +67,8 @@ pub fn jobs() -> Vec<JobModule> {
         schedule::snapshot::module(),
         // 2.1 · records in: sync every 30 minutes. 2.4 wires in scoring.
         ingest::job::module::<server::wire::Scored>(),
+        // 4.2 · situations: the triggers run right after every sync, before settle.
+        server::situations::jobs(),
         // 2.4 · scoring: settle every 30 minutes.
         server::wire::jobs::<server::wire::Scored>(),
         // #56 · memory wired in: committed episodes reach memory once; cited beliefs are

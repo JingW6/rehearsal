@@ -1,0 +1,516 @@
+//! The routes `rehearsal recommend`, `take` and `dismiss` call (package 4.2), and the
+//! scheduled pass that runs the triggers on every sync:
+//!
+//! - `POST /recommend`: `{}`, or `{"text": "<your words>", "about": "<entity>"}` to open
+//!   a situation from your own words (Build 3). Syncs first when the last sync is over
+//!   30 minutes old (Build 17), runs the triggers (Build 1), plays new situations'
+//!   choices on a worker thread for up to `wait_ms` (Build 6), and returns every open
+//!   situation as a screen shows it.
+//! - `GET /situations`: the open situations, a ranked-down trigger's after the others.
+//!   `GET /situations/{id}`: one, open or ended.
+//! - `POST /situations/{id}/take`: `{"choice": "<choice template>"}`, or `"other"` for
+//!   something not listed (Build 13). `POST /situations/{id}/dismiss`: `{}` (Build 14).
+//! - `POST /situations/{id}/weights`: `{"weights": {"<question>/<outcome>": 1.0}}`: the
+//!   choices are played again under them (Build 7).
+//! - `POST /situations/{id}/plan`: `{"cue": {"after": "1d"}, "ask": "…", "expires":
+//!   "<time>"}`, the if-then kept with a choice you took (Build 15).
+//! - `GET /triggers`, and `POST /triggers/{trigger}/on` to switch one on (Build 2).
+//! - The scheduled job `situations`, every 30 minutes in the sync stage, right after the
+//!   sync: the same pass, and the new situations' choices played.
+//!
+//! Your takes, dismissals, descriptions and switches are stored as observed events from
+//! "you, in the app". Nothing here sends anything to anyone: a choice is a description of
+//! what you could do.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path as FolderPath, PathBuf};
+use std::sync::{Arc, Mutex, mpsc};
+use std::time::Duration;
+
+use advisor::runs::Runner;
+use advisor::situations::{self, Advisor, Cue, Error, Passed, State as Standing};
+use advisor::triggers;
+use axum::Json;
+use axum::extract::{Path, Request, State};
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use ingest::job::{self as sync_job, Wire};
+use kernel::engine::World;
+use kernel::nouns::{EntityId, Time};
+use schedule::{JobContext, JobModule, JobSpec, Stage, cadence};
+use serde::Deserialize;
+use store::Db;
+
+use crate::simulate::{SYNC_AFTER, last_sync};
+use crate::{Route, RouteModule, Shared, wire};
+
+/// The largest body the routes read.
+const BODY_LIMIT: usize = 16 << 10;
+
+/// How long `POST /recommend` waits for new situations' choices to be played.
+const WAIT_MS: u64 = 5_000;
+
+/// The routes, with what `W` wires into the sync that runs first.
+pub fn routes<W: Wire + 'static>() -> RouteModule {
+    RouteModule {
+        name: "situations",
+        routes: vec![
+            Route::post("/recommend", recommend::<W>),
+            Route::get("/situations", list),
+            Route::get("/situations/{id}", one),
+            Route::post("/situations/{id}/take", take),
+            Route::post("/situations/{id}/dismiss", dismiss),
+            Route::post("/situations/{id}/weights", weigh),
+            Route::post("/situations/{id}/plan", plan),
+            Route::get("/triggers", list_triggers),
+            Route::post("/triggers/{trigger}/on", switch_on),
+        ],
+    }
+}
+
+/// The scheduled pass. Registered after the sync's module, it runs right after it.
+pub fn jobs() -> JobModule {
+    JobModule {
+        name: "situations",
+        jobs: vec![JobSpec {
+            name: "situations",
+            every: cadence::EVERY_30_MINUTES,
+            stage: Stage::Sync,
+            run: scheduled,
+        }],
+    }
+}
+
+fn refused(status: StatusCode, why: impl Into<String>) -> Response {
+    (status, Json(serde_json::json!({ "error": why.into() }))).into_response()
+}
+
+fn error(e: Error) -> Response {
+    match e {
+        Error::Invalid(why) => refused(StatusCode::BAD_REQUEST, why),
+        Error::NotFound(_) => refused(StatusCode::NOT_FOUND, e.to_string()),
+        Error::Refused(why) => refused(StatusCode::CONFLICT, why),
+        Error::Store(_) => refused(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
+fn internal(why: impl Into<String>) -> Response {
+    refused(StatusCode::INTERNAL_SERVER_ERROR, why)
+}
+
+async fn blocking(
+    shared: Shared,
+    work: impl FnOnce(&Shared) -> Result<Response, Response> + Send + 'static,
+) -> Response {
+    match tokio::task::spawn_blocking(move || work(&shared)).await {
+        Ok(Ok(r) | Err(r)) => r,
+        Err(e) => internal(e.to_string()),
+    }
+}
+
+async fn body<T: serde::de::DeserializeOwned>(request: Request) -> Result<T, Response> {
+    let bytes = axum::body::to_bytes(request.into_body(), BODY_LIMIT)
+        .await
+        .map_err(|e| refused(StatusCode::PAYLOAD_TOO_LARGE, e.to_string()))?;
+    let bytes: &[u8] = if bytes.iter().all(u8::is_ascii_whitespace) {
+        b"{}"
+    } else {
+        &bytes
+    };
+    serde_json::from_slice(bytes)
+        .map_err(|e| refused(StatusCode::BAD_REQUEST, format!("the body: {e}")))
+}
+
+/// The world and the trigger templates of the data folder's packs. A trigger template
+/// that does not load is left out.
+fn setup(db: &Db) -> Result<(World, Vec<triggers::Template>), String> {
+    let world = wire::world(db)?;
+    let packs = wire::packs(db.root())?;
+    let (templates, _) = triggers::load(&packs);
+    Ok((world, templates))
+}
+
+/// One writer at a time on a data folder's situations. The scheduled pass, a route and a
+/// worker thread each read what is open and then write; two at once would raise the same
+/// situation twice, and the second raise would find its run set already made.
+static WRITING: Mutex<BTreeMap<PathBuf, Arc<Mutex<()>>>> = Mutex::new(BTreeMap::new());
+
+/// The lock for this data folder's situations.
+fn writing(root: &FolderPath) -> Arc<Mutex<()>> {
+    WRITING
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .entry(std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf()))
+        .or_default()
+        .clone()
+}
+
+/// Run `f` on the advisor over this data folder, holding its lock.
+fn with_advisor<T>(
+    db: &Db,
+    f: impl FnOnce(&Advisor<'_>) -> Result<T, Error>,
+) -> Result<T, Response> {
+    let lock = writing(db.root());
+    let _one = lock.lock().unwrap_or_else(|p| p.into_inner());
+    let (world, templates) = setup(db).map_err(internal)?;
+    let advisor = Advisor::new(db, &world, templates).map_err(error)?;
+    f(&advisor).map_err(error)
+}
+
+/// Sync first when the last sync is over 30 minutes old. Returns what the sync did, if
+/// it ran.
+fn sync_if_stale<W: Wire>(shared: &Shared) -> Result<Option<serde_json::Value>, Response> {
+    let now = shared.now();
+    let last = last_sync(shared.db()).map_err(internal)?;
+    if last.is_some_and(|t| now.0 - t.0 <= SYNC_AFTER) {
+        return Ok(None);
+    }
+    let report = sync_job::run::<W>(shared.db(), now).map_err(|e| internal(e.to_string()))?;
+    shared.events().publish(
+        "sync",
+        serde_json::json!({
+            "sources": report.sources,
+            "busy": report.busy,
+            "off": report.off,
+            "failed": report.failed.iter().map(|(s, _)| s).collect::<Vec<_>>(),
+        }),
+    );
+    Ok(Some(
+        serde_json::to_value(&report).map_err(|e| internal(e.to_string()))?,
+    ))
+}
+
+/// The run sets of situations still being simulated.
+fn raised_jobs(db: &Db) -> Result<Vec<String>, Response> {
+    if !situations::present(db).map_err(error)? {
+        return Ok(Vec::new());
+    }
+    with_advisor(db, |a| {
+        Ok(a.pending()?
+            .into_iter()
+            .filter(|s| s.state == Standing::Raised)
+            .filter_map(|s| s.job)
+            .collect())
+    })
+}
+
+/// Run sets this process plays for situations, by data folder and job: one worker each.
+/// The run set's own leases keep another worker from playing the same seed.
+static WORKING: Mutex<BTreeSet<(PathBuf, String)>> = Mutex::new(BTreeSet::new());
+
+struct Working((PathBuf, String));
+
+impl Working {
+    fn claim(root: PathBuf, job: &str) -> Option<Working> {
+        let key = (root, job.to_owned());
+        let taken = WORKING
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .insert(key.clone());
+        taken.then(|| Working(key))
+    }
+}
+
+impl Drop for Working {
+    fn drop(&mut self) {
+        WORKING
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .remove(&self.0);
+    }
+}
+
+/// Play these run sets on a worker thread, then show what they found. Returns a receiver
+/// that hears when the worker stops.
+fn play(shared: &Shared, jobs: Vec<String>) -> mpsc::Receiver<()> {
+    let (done, ended) = mpsc::channel();
+    let shared = shared.clone();
+    std::thread::spawn(move || {
+        for job in jobs {
+            let Some(_claim) = Working::claim(shared.root().to_path_buf(), &job) else {
+                continue;
+            };
+            let played = wire::world(shared.db()).and_then(|world| {
+                Runner::new(shared.db(), &world)
+                    .and_then(|r| r.work(&job, || shared.now()))
+                    .map_err(|e| e.to_string())
+            });
+            let state = match played {
+                Ok(_) => "played".to_owned(),
+                Err(e) => format!("error: {e}"),
+            };
+            shared.events().publish(
+                "situations",
+                serde_json::json!({ "job": job, "state": state }),
+            );
+        }
+        let shown = with_advisor(shared.db(), |a| a.pass(shared.now()));
+        if let Ok(passed) = shown {
+            publish(&shared, &passed);
+        }
+        let _ = done.send(());
+    });
+    ended
+}
+
+/// What a pass did, on the event stream: ids and counts, never what a record said.
+fn publish(shared: &Shared, passed: &Passed) {
+    if passed == &Passed::default() {
+        return;
+    }
+    shared.events().publish(
+        "situations",
+        serde_json::json!({
+            "raised": passed.raised,
+            "shown": passed.shown,
+            "acted": passed.acted,
+            "asked": passed.asked,
+            "closed": passed.closed,
+            "expired": passed.expired,
+            "dropped": passed.dropped,
+            "released": passed.released,
+        }),
+    );
+}
+
+/// What `POST /recommend` reads.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RecommendBody {
+    #[serde(default)]
+    text: Option<String>,
+    #[serde(default)]
+    about: Option<EntityId>,
+    #[serde(default = "wait_ms")]
+    wait_ms: u64,
+}
+
+fn wait_ms() -> u64 {
+    WAIT_MS
+}
+
+/// `POST /recommend`.
+async fn recommend<W: Wire + 'static>(State(shared): State<Shared>, request: Request) -> Response {
+    let b: RecommendBody = match body(request).await {
+        Ok(b) => b,
+        Err(r) => return r,
+    };
+    blocking(shared, move |shared| {
+        if b.about.is_some() && b.text.is_none() {
+            return Err(refused(
+                StatusCode::BAD_REQUEST,
+                "`about` goes with the words that describe a situation",
+            ));
+        }
+        let synced = sync_if_stale::<W>(shared)?;
+        let now = shared.now();
+        let (passed, described) = with_advisor(shared.db(), |a| {
+            let passed = a.pass(now)?;
+            let described = match &b.text {
+                Some(words) => Some(a.describe(words, b.about.as_ref(), now)?.id),
+                None => None,
+            };
+            Ok((passed, described))
+        })?;
+        publish(shared, &passed);
+        let jobs = raised_jobs(shared.db())?;
+        if !jobs.is_empty() {
+            let ended = play(shared, jobs);
+            let _ = ended.recv_timeout(Duration::from_millis(b.wait_ms));
+        }
+        let now = shared.now();
+        let cards = with_advisor(shared.db(), |a| a.cards(now))?;
+        Ok(Json(serde_json::json!({
+            "synced": synced,
+            "raised": passed.raised,
+            "described": described,
+            "situations": cards,
+        }))
+        .into_response())
+    })
+    .await
+}
+
+/// `GET /situations`.
+async fn list(State(shared): State<Shared>) -> Response {
+    blocking(shared, |shared| {
+        // A data folder that never held a situation has no tables, and a read makes none.
+        if !situations::present(shared.db()).map_err(error)? {
+            return Ok(Json(serde_json::json!({ "situations": [] })).into_response());
+        }
+        let now = shared.now();
+        let cards = with_advisor(shared.db(), |a| a.cards(now))?;
+        Ok(Json(serde_json::json!({ "situations": cards })).into_response())
+    })
+    .await
+}
+
+/// `GET /situations/{id}`.
+async fn one(State(shared): State<Shared>, Path(id): Path<String>) -> Response {
+    blocking(shared, move |shared| {
+        if !situations::present(shared.db()).map_err(error)? {
+            return Err(error(Error::NotFound(id)));
+        }
+        let now = shared.now();
+        let card = with_advisor(shared.db(), |a| a.card(&id, now))?;
+        Ok(Json(card).into_response())
+    })
+    .await
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TakeBody {
+    choice: String,
+}
+
+/// `POST /situations/{id}/take`.
+async fn take(State(shared): State<Shared>, Path(id): Path<String>, request: Request) -> Response {
+    let b: TakeBody = match body(request).await {
+        Ok(b) => b,
+        Err(r) => return r,
+    };
+    blocking(shared, move |shared| {
+        let now = shared.now();
+        let card = with_advisor(shared.db(), |a| {
+            a.take(&id, &b.choice, now)?;
+            a.card(&id, now)
+        })?;
+        Ok(Json(card).into_response())
+    })
+    .await
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Empty {}
+
+/// `POST /situations/{id}/dismiss`.
+async fn dismiss(
+    State(shared): State<Shared>,
+    Path(id): Path<String>,
+    request: Request,
+) -> Response {
+    if let Err(r) = body::<Empty>(request).await {
+        return r;
+    }
+    blocking(shared, move |shared| {
+        let now = shared.now();
+        let card = with_advisor(shared.db(), |a| {
+            a.dismiss(&id, now)?;
+            a.card(&id, now)
+        })?;
+        Ok(Json(card).into_response())
+    })
+    .await
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WeightsBody {
+    weights: BTreeMap<String, f64>,
+}
+
+/// `POST /situations/{id}/weights`.
+async fn weigh(State(shared): State<Shared>, Path(id): Path<String>, request: Request) -> Response {
+    let b: WeightsBody = match body(request).await {
+        Ok(b) => b,
+        Err(r) => return r,
+    };
+    blocking(shared, move |shared| {
+        let now = shared.now();
+        let s = with_advisor(shared.db(), |a| a.weigh(&id, b.weights, now))?;
+        if let Some(job) = s.job {
+            play(shared, vec![job]);
+        }
+        let card = with_advisor(shared.db(), |a| a.card(&id, now))?;
+        Ok(Json(card).into_response())
+    })
+    .await
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PlanBody {
+    cue: Cue,
+    ask: String,
+    expires: Time,
+}
+
+/// `POST /situations/{id}/plan`.
+async fn plan(State(shared): State<Shared>, Path(id): Path<String>, request: Request) -> Response {
+    let b: PlanBody = match body(request).await {
+        Ok(b) => b,
+        Err(r) => return r,
+    };
+    blocking(shared, move |shared| {
+        let now = shared.now();
+        let plan = with_advisor(shared.db(), |a| a.plan(&id, b.cue, &b.ask, b.expires, now))?;
+        Ok(Json(plan).into_response())
+    })
+    .await
+}
+
+/// `GET /triggers`.
+async fn list_triggers(State(shared): State<Shared>) -> Response {
+    blocking(shared, |shared| {
+        if !situations::present(shared.db()).map_err(error)? {
+            let (_, templates) = setup(shared.db()).map_err(internal)?;
+            let names: Vec<_> = templates
+                .iter()
+                .map(|t| serde_json::json!({"trigger": t.trigger, "mode": "active"}))
+                .collect();
+            return Ok(Json(serde_json::json!({ "triggers": names })).into_response());
+        }
+        let now = shared.now();
+        let states = with_advisor(shared.db(), |a| a.triggers(now))?;
+        Ok(Json(serde_json::json!({ "triggers": states })).into_response())
+    })
+    .await
+}
+
+/// `POST /triggers/{trigger}/on`.
+async fn switch_on(
+    State(shared): State<Shared>,
+    Path(trigger): Path<String>,
+    request: Request,
+) -> Response {
+    if let Err(r) = body::<Empty>(request).await {
+        return r;
+    }
+    blocking(shared, move |shared| {
+        let now = shared.now();
+        let state = with_advisor(shared.db(), |a| a.switch_on(&trigger, now))?;
+        Ok(Json(state).into_response())
+    })
+    .await
+}
+
+/// The scheduled job: the pass, then the new situations' choices played and shown.
+fn scheduled(cx: &JobContext<'_>) -> Result<(), String> {
+    let (world, templates) = setup(cx.db)?;
+    let advisor = Advisor::new(cx.db, &world, templates).map_err(|e| e.to_string())?;
+    let lock = writing(cx.db.root());
+    let (passed, pending) = {
+        let _one = lock.lock().unwrap_or_else(|p| p.into_inner());
+        let passed = advisor.pass(cx.now).map_err(|e| e.to_string())?;
+        (passed, advisor.pending().map_err(|e| e.to_string())?)
+    };
+    let runner = Runner::new(cx.db, &world).map_err(|e| e.to_string())?;
+    let mut played = false;
+    for s in pending {
+        let Some(job) = s.job.filter(|_| s.state == Standing::Raised) else {
+            continue;
+        };
+        let Some(_claim) = Working::claim(cx.db.root().to_path_buf(), &job) else {
+            continue;
+        };
+        runner.work(&job, || cx.now).map_err(|e| e.to_string())?;
+        played = true;
+    }
+    if played || !passed.raised.is_empty() {
+        let _one = lock.lock().unwrap_or_else(|p| p.into_inner());
+        advisor.pass(cx.now).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}

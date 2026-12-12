@@ -51,6 +51,7 @@ mod run;
 pub mod screens;
 pub mod settings;
 pub mod simulate;
+pub mod situations;
 pub mod status;
 mod token;
 pub mod views;

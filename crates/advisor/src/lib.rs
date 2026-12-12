@@ -6,6 +6,12 @@
 //!   every choice shrunk toward one anchor by the same weight; paths clustered after the
 //!   fact; sensitivity runs; a failed run retried once on its seed and then shown in a
 //!   "failed" share; a job out of budget paused as "needs budget".
+//! - [`triggers`] and [`situations`]: situations and choices, and a pick only when earned
+//!   (package 4.2). Triggers run on every sync and raise one open situation per trigger
+//!   and subject; each gets 2 to 4 choices, "do nothing" and "ask for information first"
+//!   always among them, played as a run set; a gate decides whether a pick is shown; the
+//!   choice you take commits its forecasts, and each situation's nudge forecast is
+//!   scored once.
 //!
 //! Results are worded as shares of runs, never as chances. Nothing here sends anything:
 //! a voice reply is text in a run, and a run is never a message.
@@ -13,3 +19,5 @@
 #![forbid(unsafe_code)]
 
 pub mod runs;
+pub mod situations;
+pub mod triggers;
