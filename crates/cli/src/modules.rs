@@ -27,6 +27,7 @@ pub fn routes() -> Vec<RouteModule> {
         server::judge_routes::routes(),
         // 3.4 · World, Entity card and the shared context reply.
         server::intake_routes::routes(CONTEXT_ITEMS),
+        server::pack_routes::routes(),
         // 3.5 · fidelity gate: /fidelity, /fidelity/{person}.
         server::fidelity_routes::routes::<learn::fidelity::job::Unwired>(),
         // 4.1 · game master: /simulate, /simulate/{job}, /simulate/{job}/resume.
@@ -51,6 +52,7 @@ pub fn commands() -> Vec<CommandModule> {
         crate::ledger::module(),
         // 3.4 · intake and context.
         crate::intake::module(),
+        crate::packs::module(),
         // 4.1 · game master: simulate.
         crate::simulate::module(),
         // 4.4 · commitments: items.
