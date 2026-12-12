@@ -5,7 +5,8 @@
 //! "Forget this person" erases an entity: every event that names them in the three logs
 //! (and every version of those records), the forecasts about them with their
 //! resolutions, corrections and scores, the beliefs about them, their registration and
-//! their row in their kind's table, the runs and jobs about them. Ids, times and numbers
+//! their row in their kind's table, the relations at either end, the runs and jobs about
+//! them. Ids, times and numbers
 //! stay, so the ledger still adds up. Their text goes from the full-text index and their
 //! embeddings from the vector table; blobs that only their records held are deleted; and
 //! every snapshot is rewritten the same way.
@@ -223,7 +224,8 @@ fn erase_rows(
             "SELECT EXISTS (SELECT 1 FROM beliefs WHERE about = ?1)
                  OR EXISTS (SELECT 1 FROM runs WHERE subject = ?1)
                  OR EXISTS (SELECT 1 FROM jobs WHERE subject = ?1)
-                 OR EXISTS (SELECT 1 FROM entities WHERE id = ?1)",
+                 OR EXISTS (SELECT 1 FROM entities WHERE id = ?1)
+                 OR EXISTS (SELECT 1 FROM relations WHERE from_entity = ?1 OR to_entity = ?1)",
             [who],
             |r| r.get(0),
         )
@@ -304,6 +306,15 @@ fn erase_rows(
         for seq in registered {
             crate::project::refresh_registration(tx, seq)?;
         }
+        // Relations at either end: their id goes, the row stays, marked.
+        tx.execute(
+            "UPDATE relations SET erased = 1,
+               from_entity = CASE WHEN from_entity = ?1 THEN NULL ELSE from_entity END,
+               to_entity = CASE WHEN to_entity = ?1 THEN NULL ELSE to_entity END
+             WHERE from_entity = ?1 OR to_entity = ?1",
+            [who],
+        )
+        .sql()?;
     }
 
     // The copies inside the database: the index and the vectors.

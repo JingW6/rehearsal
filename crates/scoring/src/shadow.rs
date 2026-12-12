@@ -191,6 +191,13 @@ impl<'w> Scoring<'w> {
         &self.handles
     }
 
+    /// Read who each handle is from `handles` instead of the world's keys alone, such as
+    /// the keys with the identity links laid over them.
+    pub fn with_handles(mut self, handles: Handles) -> Scoring<'w> {
+        self.handles = handles;
+        self
+    }
+
     /// As first worded. For the property tests only.
     #[cfg(feature = "first-wording")]
     pub fn as_first_worded(mut self, flaws: &[crate::FirstWording]) -> Scoring<'w> {

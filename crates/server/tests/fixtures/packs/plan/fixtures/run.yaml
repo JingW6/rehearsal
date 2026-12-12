@@ -1,0 +1,12 @@
+# The pack's seeded run: a milestone is set on Atlas, twelve times over, one seed each.
+# Maya hears of it through `plan/owns`, and Atlas of her commitment through
+# `plan/owned_by`. It must reproduce `expected` byte for byte.
+frame:
+  as_of: 2026-03-02T09:00:00Z
+  recorded_at: 2026-03-02T09:00:00Z
+  horizon: 2026-03-16T09:00:00Z
+  seed: 20261211
+question: plan/lands_within-v1
+choice: {template: plan/set_milestone, subject: atlas}
+runs: 12
+expected: expected-run.json

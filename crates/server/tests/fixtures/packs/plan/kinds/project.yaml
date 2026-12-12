@@ -1,0 +1,36 @@
+# A project, invented for the tests. It hears of a slip in a project it depends on, and
+# of its owner's commitment; nobody hears of a note written about it.
+kind: plan/project
+version: 1
+about: a piece of work with a date, such as an invented migration
+keys: [tracker]
+attributes:
+  landed:
+    type: number
+    unit: count
+    about: how many times it has landed, counted from its landings, such as 1
+    observer: {count: {event: plan/landed}}
+events:
+  plan/milestone:
+    version: 1
+    about: a date was set for the project, such as a launch two weeks out
+  plan/landed:
+    version: 1
+    about: the project shipped
+  plan/slipped:
+    version: 1
+    about: the project's date moved later
+  plan/note:
+    version: 1
+    about: a remark written about the project, which no relation carries
+relations:
+  plan/depends_on:
+    version: 1
+    about: a project this one needs first; it hears when that one slips
+    to: plan/project
+    carries: [plan/slipped]
+  plan/owned_by:
+    version: 1
+    about: the person who owns the project; the project hears when they commit
+    to: plan/person
+    carries: [plan/committed]

@@ -107,6 +107,24 @@ impl<'a> Identities<'a> {
         Ok(entity.flatten().map(EntityId::new))
     }
 
+    /// Every handle's link as it is now: the entity its latest version names, or none.
+    pub fn links(&self) -> Result<Vec<(String, Option<EntityId>)>> {
+        let rows: Vec<(String, Option<String>)> = self.db.read_sql(|c| {
+            let mut q = c.prepare(
+                "SELECT i.handle, i.entity FROM ingest_identity i
+                 WHERE i.version = (SELECT max(version) FROM ingest_identity j
+                                    WHERE j.handle = i.handle)
+                 ORDER BY i.handle",
+            )?;
+            let rows = q.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            rows.collect()
+        })?;
+        Ok(rows
+            .into_iter()
+            .map(|(handle, entity)| (handle, entity.map(EntityId::new)))
+            .collect())
+    }
+
     /// Every version of a handle's link, oldest first.
     pub fn versions(&self, handle: &str) -> Result<Vec<IdentityVersion>> {
         let handle = privacy::handle(handle);

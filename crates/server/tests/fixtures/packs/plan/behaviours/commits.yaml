@@ -1,0 +1,12 @@
+# The owner hears of a milestone only through `plan/owns`, and commits a day later.
+behaviour: plan/commits-v1
+kind: plan/person
+about: when a milestone is set on a project they own, they commit to it with a fixed chance, a day later
+governs: {event: plan/committed}
+form: base_rate
+form_version: "1"
+grounding: fitted
+backtest: none; the figures are invented for the tests and fixed
+on: [plan/milestone]
+emits: [plan/committed]
+params: {rate: 0.8, after: 1, unit: days}
