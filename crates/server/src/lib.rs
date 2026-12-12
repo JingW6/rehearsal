@@ -28,6 +28,8 @@
 //! - [`remember`] (issue #56): memory wired into the loop. Committed episodes reach
 //!   memory's write path once, forecasts record the beliefs a model says it used, and
 //!   settled rows and corrections step those beliefs.
+//! - [`simulate`] (package 4.1): the routes `rehearsal simulate` calls, and the scheduled
+//!   job that picks up run sets left waiting.
 
 #![forbid(unsafe_code)]
 
@@ -47,6 +49,7 @@ mod routes;
 mod run;
 pub mod screens;
 pub mod settings;
+pub mod simulate;
 pub mod status;
 mod token;
 pub mod views;

@@ -32,6 +32,8 @@ judge = { path = "../judge" }
 memory = { path = "../memory" }
 # Package 3.5: the fidelity gate, asked through /fidelity.
 learn = { path = "../learn" }
+# Package 4.1: run sets, which `/simulate` plans, starts and shows.
+advisor = { path = "../advisor" }
 # Package 4.4: the routes of `rehearsal items`.
 commitments = { path = "../commitments" }
 jiff = { version = "0.2", default-features = false, features = ["std", "tz-system", "tzdb-bundle-always"] }

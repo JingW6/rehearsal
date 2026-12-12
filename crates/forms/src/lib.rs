@@ -7,6 +7,8 @@
 //! - Rule: [`rule::ARITHMETIC`], [`rule::SCHEDULE`], [`rule::STOCK_FLOW`].
 //! - Fitted: [`fitted::BASE_RATE`], [`fitted::TIMING`], [`fitted::REGRESSION`].
 //! - Assumed: [`assumed::STATED_RANGE`].
+//! - Voice: [`voice::VOICE`], which needs a model. It is not among [`shipped`] or
+//!   [`all`]: a run set adds it with [`voice::forms`] and opens a channel to the model.
 //!
 //! A number a form reads may be written as a number, as the name of an attribute of the
 //! behaviour's own kind, or as `trigger.<field>`, a field of the event it reacts to. An
@@ -26,6 +28,7 @@ pub mod assumed;
 pub mod fitted;
 pub mod rule;
 mod spec;
+pub mod voice;
 
 pub use spec::{Declaration, Spec};
 
