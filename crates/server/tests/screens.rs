@@ -450,6 +450,66 @@ fn forecasts_open_on_one_archive_and_settle_on_a_later_one() {
 }
 
 // ---------------------------------------------------------------------------
+// Issue #52: a message in another conversation does not settle a reply forecast.
+
+#[test]
+fn a_message_in_another_conversation_leaves_the_request_open_until_the_reply() {
+    let root = world_folder("screens-conversation");
+    let clock = clock();
+    clock.set(t("2026-12-07T10:30:00Z"));
+    let running = screens_server(&root, &clock);
+    let file = running.info().clone();
+    add(&file, "mail/first.mbox", "mail");
+
+    // Maya's lunch order, fifteen minutes after your request, in a thread of its own.
+    let lunch = fs::read(fixture("mail/unrelated.mbox")).unwrap();
+    let drop_lunch = || {
+        let (code, _, body) = exchange(
+            file.port,
+            "POST /drop?name=unrelated.mbox",
+            &good(&file),
+            &lunch,
+        );
+        let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(code, 200, "{body}");
+        body
+    };
+    assert_eq!(drop_lunch()["counts"]["added"], 1);
+    let ledger = view(&file, "ledger");
+    let maya = row(&rows(&ledger), "Maya").clone();
+    assert_eq!(maya["result"], "open", "{maya:#}");
+
+    // Her answer, In-Reply-To your request with no References header.
+    clock.set(t("2026-12-10T12:00:00Z"));
+    add(&file, "mail/later.mbox", "mail");
+    let settled = rows(&view(&file, "ledger"));
+    let maya = row(&settled, "Maya");
+    assert_eq!(maya["result"], "yes", "{maya:#}");
+    assert_eq!(maya["outcome"], "Yes, 2 h");
+    assert_eq!(row(&settled, "Dan")["result"], "silent");
+
+    // Both files again add nothing, and the Ledger stays as it was.
+    let db = Db::open(&root).unwrap();
+    let ledger_rows = || {
+        use kernel::api::{Cut, LogId, Store};
+        db.read(
+            LogId::Ledger,
+            &Cut {
+                recorded_at: Time::LATEST,
+            },
+        )
+        .unwrap()
+        .rows
+        .len()
+    };
+    let before = ledger_rows();
+    assert_eq!(drop_lunch()["counts"]["added"], 0);
+    assert_eq!(add(&file, "mail/later.mbox", "mail")["counts"]["added"], 0);
+    assert_eq!(rows(&view(&file, "ledger")), settled);
+    assert_eq!(ledger_rows(), before);
+}
+
+// ---------------------------------------------------------------------------
 // Sentence 2: settling runs as a scheduled job.
 
 #[test]
