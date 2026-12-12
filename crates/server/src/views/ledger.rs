@@ -440,7 +440,11 @@ fn lines(
                             row.correction = Some(true);
                             row.outcome_note =
                                 Some(format!("found {}", format::moment(s.recorded_at, now)));
-                            row.changed = Some("replaces the row below in every score".into());
+                            row.changed = Some(if i > 0 && s.revises_evidence(&rows[i - 1]) {
+                                "first reply updated, score unchanged".into()
+                            } else {
+                                "replaces the row below in every score".into()
+                            });
                         }
                         "superseded" => {
                             row.superseded = Some(true);

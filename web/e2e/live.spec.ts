@@ -4,8 +4,8 @@
 // Maya replies, 27% that Dan does), one mailbox the app reads by itself, and a clock the
 // test moves. The browser gets in by the link `rehearsal up` prints.
 import { test as base, expect, type Page } from "@playwright/test";
-import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -14,20 +14,21 @@ const ROOT = join(import.meta.dirname, "..", "..");
 const EXAMPLE = join(ROOT, "target", "debug", "examples", "live_screens");
 const FIXTURES = join(ROOT, "crates", "server", "tests", "fixtures");
 
-type Live = { url: string; token: string };
+type Live = { url: string; token: string; data: string };
 
 const test = base.extend<{ live: Live; guard: void }>({
   live: async ({}, use) => {
     if (!existsSync(EXAMPLE)) throw new Error("build the live server first: cargo build -p server --example live_screens");
     const dir = mkdtempSync(join(tmpdir(), "rehearsal-live-"));
-    const child = spawn(EXAMPLE, [join(dir, "data"), FIXTURES], { stdio: ["ignore", "pipe", "inherit"] });
+    const data = join(dir, "data");
+    const child = spawn(EXAMPLE, [data, FIXTURES], { stdio: ["ignore", "pipe", "inherit"] });
     const exited = new Promise<void>((done) => child.once("exit", () => done()));
     const line = await new Promise<string>((ok, fail) => {
       createInterface({ input: child.stdout! }).once("line", ok);
       child.once("exit", (code) => fail(new Error(`live_screens stopped before it was ready: ${code}`)));
     });
     const [, url, token] = line.split(" ");
-    await use({ url, token });
+    await use({ url, token, data });
     // Our own child, by its process id.
     child.kill("SIGTERM");
     await exited;
@@ -116,6 +117,51 @@ test("done when 1 and 2: forecasts open from one archive and settle from a later
   await expect(dan.locator("td[data-score]")).toContainText("0.15");
   await expect(panel(page, "ledger", "tiles")).toContainText("Brier score");
   await expect(panel(page, "ledger", "reliability")).toHaveAttribute("data-state", "filled");
+});
+
+test("an earlier reply updates the same forecast in the browser, CSV and CLI", async ({ page, live }) => {
+  await enter(page, live, "/ledger");
+  const add = async (name: string) => {
+    const response = await page.request.post("/add", {
+      data: { path: join(FIXTURES, "mail", name), format: "mbox", source: "mail", me: ["sam@example.com"] },
+    });
+    expect(response.ok(), await response.text()).toBe(true);
+  };
+  await add("first.mbox");
+  expect((await page.request.post("/test/clock?at=2026-12-10T12:00:00Z")).ok()).toBe(true);
+  await add("later.mbox");
+  const maya = row(page, /^Maya:/);
+  await expect(maya).toContainText("Yes, 2 h");
+  const tiles = panel(page, "ledger", "tiles");
+  const before = await tiles.innerText();
+
+  const drop = async () => {
+    const data = readFileSync(join(FIXTURES, "mail", "earlier.mbox"));
+    const response = await page.request.post("/drop?name=earlier.mbox", { data });
+    expect(response.ok(), await response.text()).toBe(true);
+    return (await response.json()).counts.added;
+  };
+  expect(await drop()).toBe(1);
+  await expect(maya.first()).toContainText("Yes, 15 m");
+  await expect(maya.first()).toContainText("score unchanged");
+  await expect(maya.first().locator("[data-score]")).toContainText("0.29");
+  await expect(maya.nth(1)).toContainText("Yes, 2 h");
+  await expect(maya.nth(1).locator("s")).toHaveText("0.29");
+  expect(await tiles.innerText()).toBe(before);
+  await expect(panel(page, "ledger", "reliability")).toContainText("2 forecasts");
+
+  const csv = async () => (await page.request.get("/export/ledger.csv")).text();
+  const exported = await csv();
+  expect(exported).toContain(',correction,yes,"Yes, 15 m",');
+  expect(exported).toContain(',superseded,yes,"Yes, 2 h",');
+  const cli = execFileSync(join(ROOT, "target", "debug", "rehearsal"), ["--data", live.data, "ledger"], { encoding: "utf8" });
+  const lines = cli.split("\n").filter((line) => line.startsWith("Maya:"));
+  expect(lines).toHaveLength(2);
+  expect(lines[0]).toMatch(/Yes, 15 m.*0\.29.*correction/);
+  expect(lines[1]).toMatch(/Yes, 2 h.*0\.29.*superseded/);
+
+  expect(await drop()).toBe(0);
+  expect(await csv()).toBe(exported);
 });
 
 test("done when 3: Sync now runs one sync and the screen updates without a reload", async ({ page, live }) => {
