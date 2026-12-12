@@ -68,6 +68,10 @@ use only matching answers available at commit. A mixed set of decimal
 units has no common mean or ranking. Selection keeps the existing fallback
 when the shared forecasts cannot be compared.
 
+A playbook lesson gets credit by comparing the exact loss with that row's
+own past-frequency baseline. Learning gates that require floating-point
+scores exclude decimal questions before splitting the data for evaluation.
+
 ## Storage and reporting
 
 SQLite schema 2 keeps the old numeric scores as REAL and exact losses as

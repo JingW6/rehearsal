@@ -3,6 +3,9 @@
 //! a number. Those two are the kernel's, so the ledger and this crate cannot disagree.
 //! The log score and the interval score are computed and reported beside them, and
 //! nothing here ranks on them. Every score is lower-is-better.
+//!
+//! The Brier score is half the squared error summed over the named outcomes, 0 to 1. For
+//! a yes or no question it is (p − y)²: 80% on what happened scores 0.04.
 
 use std::cmp::Ordering;
 use std::collections::BTreeMap;

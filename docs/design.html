@@ -1052,7 +1052,7 @@ It cannot say how a named colleague will react. It can say which of your options
 <p class="indent">Twelve nouns. The seventeen record types in section 04 are these twelve, direct uses of them, four library records and one adapter. Two closed lists ride on the nouns.</p>
 <ul class="indent">
 <li><b>Grounding.</b> Every value says where it came from: observed, rule, fitted, voice or assumed. These are the four classes of section 02, plus “observed” for what a record states outright. The kernel needs the label to keep the fifth guarantee, and every screen prints it.</li>
-<li><b>Answer shape.</b> A question's answer is one of a set of named outcomes, or a number. A forecast is probabilities for the first and a range with quantiles for the second. Each shape has one rule it is ranked on: the Brier score for named outcomes, pinball loss over the quantiles for numbers. The log score and the interval score are reported beside it. <a class="cite" href="#r-gneiting07">Gneiting 2007</a></li>
+<li><b>Answer shape.</b> A question's answer is one of a set of named outcomes, or a number. A forecast is probabilities for the first and a range with quantiles for the second. Each shape has one rule it is ranked on: the Brier score for named outcomes, pinball loss over the quantiles for numbers. The Brier score is half the squared error summed over the named outcomes, from 0 to 1; for yes or no it is (p − y)², so 80% on what happened scores 0.04. The log score and the interval score are reported beside it. <a class="cite" href="#r-gneiting07">Gneiting 2007</a></li>
 </ul>
 <p class="indent">One thing is deliberately absent: a utility. The kernel stops at scored distributions for each choice. Weighing them against what you care about is the advisor's job, in the library.</p>
 <div class="two indent">
@@ -2138,7 +2138,7 @@ Self-editing memory fails in documented ways. One unconstrained rewrite shrank a
 <tr><td class="k">Card edit gate</td><td>Replayed on a held-out 30% of settled forecasts, never the ones that prompted the edit. Rolled back if worse over the next 20 settled.</td></tr>
 <tr><td class="k">Promotion</td><td>30 scored forecasts of that template for that entity (3 for a question that settles less than once a month, shown as “thin”), with the paired gap in Brier score against the step below clear of zero at 90%.</td></tr>
 <tr><td class="k">Window</td><td>The last 60 scored forecasts or 90 days, whichever is more.</td></tr>
-<tr><td class="k">Ranking metric</td><td>Brier score for yes or no and categories; pinball loss for quantities. Log score is reported, not ranked on.</td></tr>
+<tr><td class="k">Ranking metric</td><td>Brier score for yes or no and categories: half the squared error summed over the named outcomes, from 0 to 1. For yes or no that is (p − y)²: 80% on what happened scores 0.04, 62% scores 0.14, even odds 0.25. Pinball loss for quantities, in the quantity’s own unit. A mean is taken within one rule only, and a pinball mean within one unit only; its count and its baselines are over the same forecasts. Log score is reported, not ranked on. A score stored before this convention was not halved. It keeps the rule name it was stored under, and is read halved.</td></tr>
 <tr><td class="k">An assumed value</td><td>Changes only when you change it or accept a proposal. The app proposes after 3 misses in a row.</td></tr>
 <tr><td class="k">Candidates per variable</td><td>Several behaviours may be scored for one variable. One is active. The kernel keeps that rule; the order of the ladder is a pack policy.</td></tr>
 <tr><td colspan="2" class="grp"><b>Recommendations and delivery</b></td></tr>
@@ -2904,7 +2904,7 @@ ls spec/out/                     # TLC's full output, one file per case</pre>
       <div class="tiles">
         <div class="tile"><span>Open forecasts</span><b>23</b><small>next due in 3 hours</small></div>
         <div class="tile"><span>Scored, last 30 days</span><b>148</b><small>131 shadow, 17 from decisions</small></div>
-        <div class="tile"><span>Brier score</span><b>0.196</b><small>best baseline 0.214 (past frequency) · lower is better</small></div>
+        <div class="tile"><span>Brier score</span><b>0.196</b><small>148 forecasts with named outcomes · best baseline 0.214 (past frequency) · lower is better</small></div>
         <div class="tile"><span>Calibration error</span><b>0.06</b><small>was 0.11 in October</small></div>
       </div>
       <div class="stack">

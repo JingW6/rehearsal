@@ -426,8 +426,13 @@ fn the_ledger_lists_newest_first_and_its_header_counts_the_period() {
     assert_eq!((summary.scored, summary.shadow, summary.other), (1, 1, 0));
     let maya = &l.rows()[2];
     assert_eq!(maya.baselines.len(), 3);
-    assert_eq!(summary.score, maya.score);
-    assert_eq!(summary.best_baseline, maya.best_baseline);
+    assert_eq!(summary.score.map(kernel::ledger::Loss::Number), maya.score);
+    assert_eq!(
+        summary
+            .best_baseline
+            .map(|(name, v)| (name, kernel::ledger::Loss::Number(v))),
+        maya.best_baseline
+    );
     // Out of the period, nothing scored.
     assert_eq!(l.summary(t("2026-03-20T12:00:00Z"), 7).scored, 0);
 }
