@@ -130,11 +130,11 @@ fn the_binary_alone_serves_every_screen_and_up_prints_the_link_that_opens_them()
     let cookie = header(&head, "set-cookie").unwrap();
     let cookie = cookie.split(';').next().unwrap().to_owned();
     let jar = [("Cookie", cookie)];
-    // The binary fills Ledger and Sources, and the page says so: Today is not filled yet.
+    // The binary fills Entity, Ledger, Sources and World, and the page says so: Today is not filled yet.
     let (_, _, home) = get(file.port, "/", &jar);
     assert!(
         String::from_utf8_lossy(&home)
-            .contains(r#"<meta name="rehearsal-views" content="ledger sources">"#),
+            .contains(r#"<meta name="rehearsal-views" content="entity ledger sources world">"#),
         "{}",
         String::from_utf8_lossy(&home)
     );
@@ -340,4 +340,107 @@ fn decimal_quantiles_print_as_committed() {
         "said":{"shape":"decimal","lo":"-1.20","hi":"9007199254740993.01","unit":"USD"}
     }]}}}});
     assert!(cli::ledger::table(&view).contains("-1.20–9007199254740993.01 USD"));
+}
+
+#[test]
+fn interview_in_the_terminal_waits_for_yes_and_context_checks_access() {
+    let f = Folder {
+        root: scratch("intake"),
+        exe: PathBuf::from(env!("CARGO_BIN_EXE_rehearsal")),
+    };
+    let mut child = Command::new(&f.exe)
+        .arg("--data")
+        .arg(&f.root)
+        .arg("intake")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(b"A renewal quote for our storage.\nnumber\nOrbit\nvendor\nprice rise\n3\n15\n8\n80\nyes\n").unwrap();
+    let out = ok(child.wait_with_output().unwrap());
+    assert!(
+        out.contains("lowest")
+            && out.contains("highest")
+            && out.contains("Confirm")
+            && out.contains("Orbit"),
+        "{out}"
+    );
+    let link = ok(rehearsal(&f.root, &["context", "orbit"]));
+    assert!(
+        link.trim().starts_with("http://127.0.0.1:")
+            && link.trim().ends_with("/world/vendor/orbit")
+            && link.lines().count() == 1,
+        "{link}"
+    );
+    ok(rehearsal(&f.root, &["set", "endpoints.default", "hosted"]));
+    let text = ok(rehearsal(&f.root, &["context", "orbit"]));
+    assert!(
+        text.contains("Orbit") && text.contains("price rise") && text.contains("8"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_real_reply_forecast_can_only_see_confirmed_recipients() {
+    let f = Folder {
+        root: scratch("intake-reply"),
+        exe: PathBuf::from(env!("CARGO_BIN_EXE_rehearsal")),
+    };
+    let root = &f.root;
+    let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../server/tests/fixtures/packs/fx");
+    for rel in ["pack.yaml", "kinds/person.yaml", "questions/replies.yaml"] {
+        let to = root.join("packs/fx").join(rel);
+        fs::create_dir_all(to.parent().unwrap()).unwrap();
+        fs::copy(pack.join(rel), to).unwrap();
+    }
+    let db = Db::create(root).unwrap();
+    let at = Time(jiff::Timestamp::now().as_second());
+    let schema = server::wire::schema(&server::wire::packs(root).unwrap()).unwrap();
+    let mut intake = intake::Intake::open(&db, schema, at).unwrap();
+    for name in ["Dan", "Maya"] {
+        let d=intake.propose(serde_json::from_value(serde_json::json!({
+            "mode":"person","kind":"fx/person","name":name,"sentence":"A survey reviewer.",
+            "answers":["We discussed the survey.","a section changes","requests a fresh review",format!("{}@example.org",name.to_lowercase()),"mail"]
+        })).unwrap()).unwrap();
+        if name == "Maya" {
+            intake.confirm(&d.id).unwrap();
+        }
+    }
+    let world = server::wire::world(&db).unwrap();
+    assert_eq!(
+        world
+            .entities
+            .keys()
+            .map(|k| k.as_str())
+            .collect::<Vec<_>>(),
+        ["maya"]
+    );
+    assert!(
+        memory::Memory::open(&db)
+            .unwrap()
+            .beliefs(&"dan".into(), at)
+            .unwrap()
+            .is_empty()
+    );
+    drop(intake);
+    drop(db);
+    let mbox = root.join("two.mbox");
+    fs::write(&mbox, recent_mbox(at)).unwrap();
+    ok(rehearsal(
+        root,
+        &[
+            "add",
+            mbox.to_str().unwrap(),
+            "--source",
+            "mail",
+            "--me",
+            "sam@example.com",
+        ],
+    ));
+    let ledger = ok(rehearsal(root, &["ledger"]));
+    assert!(
+        ledger.contains("Maya: replies") && !ledger.contains("Dan: replies"),
+        "{ledger}"
+    );
 }

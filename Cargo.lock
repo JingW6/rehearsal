@@ -458,12 +458,15 @@ dependencies = [
 name = "cli"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "commitments",
  "ingest",
+ "intake",
  "jiff",
  "kernel",
  "learn",
  "memory",
+ "reqwest",
  "schedule",
  "serde_json",
  "server",
@@ -1234,6 +1237,24 @@ checksum = "3a580c13f0ffc335ef42dd3f6b1a41b726051c5e1656d9a3aa6fddb3c5dfbbf9"
 dependencies = [
  "block-padding",
  "hybrid-array",
+]
+
+[[package]]
+name = "intake"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "gateway",
+ "ingest",
+ "kernel",
+ "memory",
+ "privacy",
+ "schemars",
+ "serde",
+ "serde-saphyr",
+ "serde_json",
+ "store",
+ "tempfile",
 ]
 
 [[package]]
@@ -2673,6 +2694,7 @@ name = "server"
 version = "0.1.0"
 dependencies = [
  "advisor",
+ "anyhow",
  "axum",
  "commitments",
  "evals",
@@ -2681,6 +2703,7 @@ dependencies = [
  "gateway",
  "getrandom 0.4.4",
  "ingest",
+ "intake",
  "jiff",
  "jsonschema",
  "judge",

@@ -620,3 +620,38 @@ test("10,000 settled replies keep the live Ledger payload and DOM bounded", asyn
   await page.getByRole("button", { name: "Oldest" }).first().click();
   await expect(row(page, /^Reader1:/)).toBeVisible();
 });
+
+production("World keeps a draft apart until confirmed and the card closes edited rows", async ({ page, live }) => {
+  await page.goto(live.url);
+  await page.getByRole("link", { name: "World", exact: true }).click();
+  await page.getByRole("button", { name: "Add something" }).click();
+  const intake = panel(page, "world", "intake");
+  await intake.getByLabel("Describe").fill("Reviews Aurora releases.");
+  await intake.getByLabel("What are you adding").selectOption("person");
+  await intake.getByLabel("Name", {exact: true}).fill("Opal");
+  await intake.getByLabel(/recent exchange/).fill("I asked for a review.");
+  await intake.getByLabel(/situation/).fill("a date slips");
+  await intake.getByLabel(/What did they do/).fill("asks for a written plan");
+  await intake.getByLabel(/address/).fill("opal@example.test");
+  await intake.getByLabel(/evidence/).fill("mail");
+  await intake.getByRole("button", {name:"Save draft"}).click();
+  await expect(intake.getByRole("button", { name:"Confirm" })).toBeVisible();
+  await page.reload();
+  await expect(panel(page,"world","graph")).not.toContainText("Opal");
+  await intake.getByRole("button", { name:"Confirm" }).click();
+  const graph = panel(page, "world", "graph");
+  await expect(graph.locator("[data-scored=false]")).toContainText("Opal");
+  await graph.getByRole("link", { name: /Opal/ }).first().click();
+  const beliefs = panel(page, "entity", "beliefs");
+  await expect(beliefs).toContainText("asks for a written plan");
+  await beliefs.getByRole("button", {name:"Edit"}).click();
+  await beliefs.getByLabel("Then", {exact:true}).fill("asks for a call");
+  await beliefs.getByRole("button", {name:"Save"}).click();
+  await expect(beliefs).toContainText("asks for a call");
+  await page.getByRole("button", {name:"Rebuild card"}).click();
+  await expect(page.getByRole("status")).toContainText(/compared/i);
+  await beliefs.getByRole("button", {name:"Delete"}).click();
+  await expect(beliefs).toContainText("No beliefs");
+  await page.reload();
+  await expect(panel(page,"entity","changes")).toContainText("v3");
+});

@@ -1,0 +1,377 @@
+mod support;
+use serde_json::{Value, json};
+use server::context_items::ContextItems;
+use std::fs;
+use support::*;
+
+fn validate(name: &str, view: &Value) {
+    let schema: Value = serde_json::from_str(
+        &fs::read_to_string(format!("../../web/schema/{name}.schema.json")).unwrap(),
+    )
+    .unwrap();
+    let validator = jsonschema::validator_for(&schema).unwrap();
+    for e in validator.iter_errors(view) {
+        panic!("{e} at {} in {view}", e.instance_path())
+    }
+}
+
+#[test]
+fn card_and_context_share_content_and_restrict_it_before_reading() {
+    let root = folder("intake-card");
+    let running = start_with(
+        &root,
+        vec![server::intake_routes::routes(ContextItems::Absent)],
+        vec![],
+    );
+    let call = |method, path, body: Value| {
+        let (code, v) = send_json(running.info(), method, path, &body);
+        assert_eq!(code, 200, "{path} {v}");
+        v
+    };
+    let input = json!({"mode":"person","name":"Opal","kind":"person","sentence":"The reviewer on Aurora.",
+        "answers":["We discussed the release yesterday.","the schedule slips","asks for a written plan","opal@example.test","work"]});
+    let d = call("POST", "/intake", json!({"action":"draft","input":input}));
+    let world = call("GET", "/view/world", Value::Null);
+    validate("world", &world);
+    assert_eq!(world["panels"]["graph"]["data"]["nodes"], json!([]));
+    assert_ne!(
+        send_json(running.info(), "GET", "/view/entity/opal", &Value::Null).0,
+        200
+    );
+    call("POST", "/intake", json!({"action":"confirm","id":d["id"]}));
+    let card = call("GET", "/view/entity/opal", Value::Null);
+    validate("entity", &card);
+    let row = &card["panels"]["beliefs"]["data"]["rows"][0];
+    assert_eq!(row["confidence"], 0.6);
+    assert_eq!(row["then"], "asks for a written plan");
+    let context = || call("POST", "/context", json!({"entity":"Opal"}));
+    assert_eq!(
+        context(),
+        json!(format!(
+            "{}/world/person/opal",
+            running.info().url.trim_end_matches('/')
+        ))
+    );
+    server::settings::set(&root, "endpoints.work", "hosted").unwrap();
+    let text = context();
+    assert!(
+        text.as_str()
+            .unwrap()
+            .contains(row["then"].as_str().unwrap()),
+        "{text}"
+    );
+    assert!(!text.as_str().unwrap().contains("We discussed"));
+    call(
+        "POST",
+        "/intake",
+        json!({"action":"edit","entity":"opal","id":row["id"],"when":"the schedule slips","then":"asks for a call"}),
+    );
+    let card = call("GET", "/view/entity/opal", Value::Null);
+    let rows = &card["panels"]["beliefs"]["data"]["rows"];
+    assert_eq!(rows.as_array().unwrap().len(), 1);
+    assert_eq!(rows[0]["then"], "asks for a call");
+    assert!(
+        fs::read_to_string(root.join("kinds/entity-opal.yaml"))
+            .unwrap()
+            .contains("asks for a call")
+    );
+    call(
+        "POST",
+        "/intake",
+        json!({"action":"delete","entity":"opal","id":rows[0]["id"]}),
+    );
+    let card = call("GET", "/view/entity/opal", Value::Null);
+    assert_eq!(card["panels"]["beliefs"]["data"]["rows"], json!([]));
+    assert_eq!(
+        memory::Memory::open(running.shared().db())
+            .unwrap()
+            .cards(&"opal".into())
+            .unwrap()
+            .len(),
+        3
+    );
+    running.stop();
+}
+
+#[test]
+fn hygiene_is_per_attribute_and_opening_world_is_not_a_model_read() {
+    let root = folder("intake-hygiene");
+    let clock = clock();
+    let running = start(options(&root, &clock).routes(vec![
+        server::core_routes(),
+        server::intake_routes::routes(ContextItems::Absent),
+    ]));
+    let file = root.join("kinds/project.yaml");
+    let mut text =
+        "kind: project\nabout: A deadline, such as the Aurora release\nattributes:\n".to_string();
+    for n in 0..11 {
+        text.push_str(&format!(
+            "  field{n}: {{type: text, about: 'A milestone, e.g. stage {n}'}}\n"
+        ));
+    }
+    fs::write(&file, &text).unwrap();
+    let notes = || {
+        let (code, v) = send_json(running.info(), "GET", "/view/world", &Value::Null);
+        assert_eq!(code, 200, "{v}");
+        validate("world", &v);
+        v["panels"]["kinds"]["data"]["items"][0]["notes"]
+            .as_array()
+            .unwrap()
+            .len()
+    };
+    assert_eq!(notes(), 1);
+    clock.advance(kernel::nouns::Span(30 * 86400));
+    assert_eq!(notes(), 12);
+    text.push_str("  fresh: {type: text, about: 'A new stage, e.g. review'}\n");
+    fs::write(&file, text).unwrap();
+    assert_eq!(notes(), 12);
+    running.stop();
+}
+
+#[test]
+fn one_restricted_episode_blocks_even_an_otherwise_shareable_card_and_its_items() {
+    use memory::{Claim, Episode, Goal, Line, Memory};
+    use server::context_items::{Item, Owner, State};
+    let root = folder("intake-evidence");
+    let items = ContextItems::Registered(|_, entity| {
+        Ok(vec![
+            Item {
+                entity: entity.clone(),
+                owner: Owner::You,
+                state: State::Open,
+                sentence: "Check the cover.".into(),
+            },
+            Item {
+                entity: entity.clone(),
+                owner: Owner::Them,
+                state: State::Open,
+                sentence: "Bring the proofs.".into(),
+            },
+            Item {
+                entity: entity.clone(),
+                owner: Owner::Unnamed,
+                state: State::Maybe,
+                sentence: "Find a printer.".into(),
+            },
+        ])
+    });
+    let running = start_with(&root, vec![server::intake_routes::routes(items)], vec![]);
+    let shared = running.shared();
+    let now = shared.now();
+    let folder = root.join("kinds");
+    fs::write(
+        folder.join("person.yaml"),
+        "kind: person\nabout: A reviewer, e.g. Sky\n",
+    )
+    .unwrap();
+    fs::write(
+        folder.join("sky.yaml"),
+        "name: Sky\nentity: {id: sky, kind: yours/person}\nsources: [personal]\n",
+    )
+    .unwrap();
+    server::settings::set(&root, "endpoints.personal", "hosted").unwrap();
+    let context = || send_json(running.info(), "POST", "/context", &json!({"entity":"sky"})).1;
+    let text = context();
+    assert!(
+        text.as_str().unwrap().contains("Bring the proofs."),
+        "{text}"
+    );
+    let m = Memory::open(shared.db()).unwrap();
+    let quote = "I want a proof by Monday.";
+    let e = Episode {
+        id: "proof".into(),
+        thread: "print".into(),
+        about: vec!["sky".into()],
+        importance: 0.4,
+        lines: vec![Line {
+            record: "r1".into(),
+            source: "work".into(),
+            at: now,
+            from: "sky".into(),
+            text: quote.into(),
+        }],
+    };
+    m.store_episode(&e, now).unwrap();
+    m.state_goal(
+        &Goal {
+            about: "sky".into(),
+            goal: "Check the proof".into(),
+            quote: quote.into(),
+            record: "r1".into(),
+            said_at: now,
+        },
+        now,
+    )
+    .unwrap();
+    m.propose(
+        &Claim {
+            about: "sky".into(),
+            situation: "the artwork is ready".into(),
+            behaviour: "asks for a printed proof".into(),
+        },
+        &["r1".into()],
+        now,
+    )
+    .unwrap();
+    let (code, card) = send_json(running.info(), "GET", "/view/entity/sky", &Value::Null);
+    assert_eq!(code, 200, "{card}");
+    validate("entity", &card);
+    let row = &card["panels"]["beliefs"]["data"]["rows"][0];
+    assert!(
+        row["state"]["text"]
+            .as_str()
+            .unwrap()
+            .contains("Candidate · expires")
+    );
+    assert!(row["citations"][0].as_str().unwrap().contains(quote));
+    assert_eq!(
+        context(),
+        json!(format!(
+            "http://127.0.0.1:{}/world/person/sky",
+            running.info().port
+        ))
+    );
+    server::settings::set(&root, "endpoints.work", "hosted").unwrap();
+    let text = context();
+    for expected in [
+        "Check the cover.",
+        "Bring the proofs.",
+        quote,
+        "Check the proof",
+        "asks for a printed proof",
+    ] {
+        assert!(
+            text.as_str().unwrap().contains(expected) && card.to_string().contains(expected),
+            "{text}"
+        );
+    }
+    assert!(!text.to_string().contains("Find a printer"));
+    running.stop();
+}
+
+#[test]
+fn classifying_and_revising_a_record_keeps_its_original_source_restriction() {
+    use kernel::api::{LogId, Row, Store};
+    use kernel::nouns::Event;
+
+    let root = folder("intake-classify");
+    let running = start_with(
+        &root,
+        vec![server::intake_routes::routes(ContextItems::Absent)],
+        vec![],
+    );
+    let shared = running.shared();
+    let now = shared.now();
+    server::settings::set(&root, "endpoints.personal", "hosted").unwrap();
+    for id in ["receipt-one", "receipt-two"] {
+        let mut event = Event::draft(
+            "purchase",
+            now,
+            vec![],
+            [
+                (
+                    "merchant".into(),
+                    kernel::nouns::Value::Text("Paper Moon".into()),
+                ),
+                ("source".into(), kernel::nouns::Value::Text("work".into())),
+            ]
+            .into(),
+        );
+        event.id = id.into();
+        event.recorded_at = now;
+        event.content_key = Some(id.into());
+        shared
+            .db()
+            .append(LogId::Observed, now, &[Row::Event(event)], None)
+            .unwrap();
+    }
+    let post = |body: Value| {
+        let (code, v) = send_json(running.info(), "POST", "/intake", &body);
+        assert_eq!(code, 200, "{v}");
+        v
+    };
+    let mut draft = post(json!({"action":"list"}))[0].clone();
+    assert_eq!(draft["unclassified"], true);
+    for name in ["Paper Moon", "Paper Moon Studio"] {
+        let input = json!({"mode":"thing","name":name,"kind":"vendor","sentence":"A stationery supplier.",
+            "answers":["The price changes","The size of the order","How often will we reorder?","personal"]});
+        draft = post(json!({"action":"draft","input":input,"replace":draft["id"]}));
+    }
+    post(json!({"action":"confirm","id":draft["id"]}));
+    let context = || {
+        send_json(
+            running.info(),
+            "POST",
+            "/context",
+            &json!({"entity":"paper-moon-studio"}),
+        )
+        .1
+    };
+    assert_eq!(
+        context(),
+        json!(format!(
+            "http://127.0.0.1:{}/world/vendor/paper-moon-studio",
+            running.info().port
+        ))
+    );
+    server::settings::set(&root, "endpoints.work", "hosted").unwrap();
+    assert!(
+        context()
+            .as_str()
+            .unwrap()
+            .contains("A stationery supplier")
+    );
+    running.stop();
+}
+
+#[test]
+fn world_reroutes_links_from_the_merged_entity_until_undo() {
+    let root = folder("intake-graph");
+    let running = start_with(
+        &root,
+        vec![server::intake_routes::routes(ContextItems::Absent)],
+        vec![],
+    );
+    let dir = root.join("kinds");
+    fs::write(
+        dir.join("person.yaml"),
+        "kind: person\nabout: A colleague, e.g. Harper\nkeys: [email, phone]\n",
+    )
+    .unwrap();
+    for id in ["a", "b"] {
+        fs::write(dir.join(format!("{id}.yaml")),format!("name: {id}\nentity: {{id: {id}, kind: yours/person, keys: {{email: test@example.test, phone: fictional}}}}\n")).unwrap();
+    }
+    fs::write(
+        dir.join("c.yaml"),
+        "name: C\nentity: {id: c, kind: yours/person}\n",
+    )
+    .unwrap();
+    let call = |method, path, body: Value| {
+        let (code, v) = send_json(running.info(), method, path, &body);
+        assert_eq!(code, 200, "{v}");
+        v
+    };
+    let world = || call("GET", "/view/world", Value::Null)["panels"].clone();
+    let post = |v| call("POST", "/intake", v);
+    for to in ["a", "c"] {
+        let draft = post(
+            json!({"action":"draft","input":{"mode":"link","name":"Supports","from":"b","to":to,
+            "sentence":"Helps out.","answers":["up","strong"]}}),
+        );
+        post(json!({"action":"confirm","id":draft["id"]}));
+    }
+    let before = world();
+    let pair = |v: &Value| v["found"]["data"]["merges"][0]["id"].clone();
+    post(json!({"action":"merge","id":pair(&before)}));
+    let merged = world();
+    assert_eq!(
+        merged["graph"]["data"]["edges"],
+        json!([{"from":"a","to":"c","label":"Supports · up strong"}])
+    );
+    post(json!({"action":"undo","id":pair(&merged)}));
+    assert_eq!(
+        world()["graph"]["data"]["edges"],
+        before["graph"]["data"]["edges"]
+    );
+    running.stop();
+}

@@ -1,0 +1,208 @@
+//! #23. Both clients use the same draft, decision and card code. Serialise
+//! an entire load / decision / write so two tabs cannot confirm one proposal.
+mod card;
+mod world;
+
+use crate::{Route, RouteModule, Shared, context_items::ContextItems, wire};
+use anyhow::{Context, Result, ensure};
+use axum::{
+    Json,
+    extract::{Path, State},
+    http::{StatusCode, header},
+    response::{IntoResponse, Response},
+};
+use intake::{Intake, Interview, Statement};
+use kernel::nouns::{BeliefId, BeliefState};
+use memory::Memory;
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::sync::{Arc, Mutex};
+
+#[derive(Clone)]
+struct Routes {
+    serial: Arc<Mutex<()>>,
+}
+
+pub fn routes(items: ContextItems) -> RouteModule {
+    routes_with::<crate::remember::NoModel>(items)
+}
+
+/// Deployments with a gateway register intake::naming_prompt and supply
+/// the same Door that provides the memory job with its gateway.
+pub fn routes_with<D: crate::remember::Door>(items: ContextItems) -> RouteModule {
+    let base = Routes {
+        serial: Arc::default(),
+    };
+    let world = base.clone();
+    let card = base.clone();
+    let context = base.clone();
+    RouteModule {
+        name: "intake",
+        routes: vec![
+            Route::get("/view/world", move |State(s)| {
+                world.run(s, |s, i| world::view::<D>(s, i))
+            }),
+            Route::get(
+                "/view/entity/{entity}",
+                move |State(s), Path(id): Path<String>| {
+                    card.run(s, move |s, i| card::view(s, i, &id, items))
+                },
+            ),
+            Route::post("/context", move |State(s), Json(q): Json<Query>| {
+                context.run(s, move |s, i| card::context(s, i, &q.entity, items))
+            }),
+            Route::post("/intake", move |State(s), Json(a): Json<Action>| {
+                base.run(s, move |s, i| change::<D>(s, i, a))
+            }),
+        ],
+    }
+}
+
+impl Routes {
+    async fn run(
+        self,
+        s: Shared,
+        work: impl FnOnce(&Shared, &mut Intake<'_>) -> Result<Value> + Send + 'static,
+    ) -> Response {
+        let r = tokio::task::spawn_blocking(move || {
+            let _lock = self
+                .serial
+                .lock()
+                .map_err(|_| anyhow::anyhow!("Intake is unavailable"))?;
+            let packs = wire::packs(s.root()).map_err(anyhow::Error::msg)?;
+            let schema = wire::schema(&packs).map_err(anyhow::Error::msg)?;
+            let mut i = Intake::open(s.db(), schema, s.now())?;
+            work(&s, &mut i)
+        })
+        .await;
+        let (code, data) = match r {
+            Ok(Ok(v)) => (StatusCode::OK, v),
+            Ok(Err(e)) => (StatusCode::BAD_REQUEST, json!({"error":format!("{e:#}")})),
+            Err(_) => (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                json!({"error":"The card could not be read"}),
+            ),
+        };
+        (code, [(header::CACHE_CONTROL, "no-store")], Json(data)).into_response()
+    }
+}
+
+#[derive(Deserialize)]
+struct Query {
+    entity: String,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "lowercase", deny_unknown_fields)]
+enum Action {
+    Draft {
+        input: Interview,
+        replace: Option<String>,
+    },
+    List,
+    Confirm {
+        id: String,
+    },
+    Ignore {
+        id: String,
+    },
+    Merge {
+        id: String,
+    },
+    Undo {
+        id: String,
+    },
+    Edit {
+        entity: String,
+        id: String,
+        when: String,
+        then: String,
+    },
+    Delete {
+        entity: String,
+        id: String,
+    },
+    Rebuild {
+        entity: String,
+    },
+}
+
+fn change<D: crate::remember::Door>(
+    s: &Shared,
+    i: &mut Intake<'_>,
+    action: Action,
+) -> Result<Value> {
+    let mut out = json!({"ok":true});
+    match action {
+        Action::Draft { input, replace } => {
+            out = json!(i.revise(input, replace.as_deref())?);
+        }
+        Action::List => {
+            let mut pending = world::proposals::<D>(s, i)?;
+            pending.extend(i.drafts()?.into_iter().filter(|d| d.count == 0));
+            return Ok(json!(pending));
+        }
+        Action::Confirm { id } => i.confirm(&id)?,
+        Action::Ignore { id } => i.ignore(&id)?,
+        Action::Merge { id } => {
+            i.merge(&id)?;
+        }
+        Action::Undo { id } => i.undo(&id)?,
+        Action::Rebuild { entity } => {
+            let p = i.profiles.get(&entity).context("Unknown entity")?;
+            let r = Memory::open(s.db())?.rebuild(&p.entity.id, s.now())?;
+            out = json!({"message":format!("Compared with raw episodes. {} differences. {}",r.differences.len(),if r.flagged{"Flagged for review."}else{"Live card unchanged."})});
+        }
+        Action::Edit {
+            entity,
+            id,
+            when,
+            then,
+        } => edit(s, i, &entity, id, Some(Statement { when, then }))?,
+        Action::Delete { entity, id } => edit(s, i, &entity, id, None)?,
+    }
+    s.events().publish("intake", json!({}));
+    Ok(out)
+}
+
+fn edit(
+    s: &Shared,
+    i: &mut Intake<'_>,
+    entity: &str,
+    id: String,
+    replacement: Option<Statement>,
+) -> Result<()> {
+    let memory = Memory::open(s.db())?;
+    let mut profile = i.profiles.get(entity).context("Unknown entity")?.clone();
+    let id = BeliefId::new(id);
+    let b = memory.belief(&id)?.context("No such belief")?;
+    ensure!(
+        b.claim.about == profile.entity.id && b.belief.state != BeliefState::Closed,
+        "That row is no longer on the card"
+    );
+    let previous = Statement {
+        when: b.claim.situation,
+        then: b.claim.behaviour,
+    };
+    let managed =
+        profile.statements.contains(&previous) && b.origin == memory::BeliefOrigin::Stated;
+    if managed {
+        profile.statements.retain(|s| s != &previous);
+    }
+    if let Some(new) = replacement {
+        if let Some(why) = memory::checkable::uncheckable(&new.when, &new.then) {
+            anyhow::bail!(why)
+        }
+        if !profile.statements.contains(&new) {
+            profile.statements.push(new);
+        }
+    }
+    if !managed {
+        profile.closed.push(id);
+    }
+    i.save_profile(profile)
+}
+
+fn kind_name(kind: &str) -> &str {
+    kind.rsplit('/').next().unwrap_or(kind)
+}
