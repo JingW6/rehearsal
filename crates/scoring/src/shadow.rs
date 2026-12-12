@@ -6,8 +6,9 @@
 //! commit the forecasts it opens, make it visible, settle what it answers"): it runs
 //! before the record is stored. For each question the record opens it
 //!
-//! 1. fills the question: its due time in working time, and its carriers, the sources
-//!    that carried a record from the subject in the 90 days before the stimulus;
+//! 1. fills the question: its due time in working time; its carriers, the sources that
+//!    carried a record from the subject in the 90 days before the stimulus; the record
+//!    that opened it, and its conversation, which a reply must come in;
 //! 2. reads only records dated before the stimulus and stored by now, and the beliefs as
 //!    they stood at the stimulus, and asks the [`Predictor`] for a distribution;
 //! 3. calibrates it with the map in force for its set-up, so the probability committed
@@ -30,7 +31,10 @@ use kernel::questions::{Distribution, Question};
 use crate::calendar::{Calendars, Window};
 use crate::calibrate;
 use crate::ledger::Ledger;
-use crate::observe::{Handles, carriers, is_about, is_from, recipients, sent_by, sources_of};
+use crate::observe::{
+    Handles, Lines, MESSAGE, carriers, conversation, is_about, is_from, recipients, sent_by,
+    sources_of, thread_of,
+};
 use crate::wording::Wording;
 
 /// Which records open a question, and the window it is given.
@@ -69,7 +73,9 @@ pub trait Predictor {
 
 /// The kernel's engine as the predictor: the world's active behaviours played forward
 /// from the frame with the stimulus put on the clock, and the question asked of each
-/// run.
+/// run. Everything a run plays follows from the stimulus, so a message it plays that
+/// names no thread is put in the stimulus's, and the reply observer reads a run by the
+/// same rule as the observed log.
 pub struct Engine<'a, 'o> {
     pub world: &'a World,
     pub forms: &'a Forms,
@@ -94,7 +100,7 @@ impl Predictor for Engine<'_, '_> {
                 fields: seen.stimulus.fields.clone(),
             }]),
         };
-        let runs = engine::run_set(
+        let mut runs = engine::run_set(
             self.world,
             self.forms,
             seen.history,
@@ -104,6 +110,14 @@ impl Predictor for Engine<'_, '_> {
             self.threads,
         )
         .map_err(|e| e.to_string())?;
+        if let Some(thread) = thread_of(seen.stimulus) {
+            for e in runs.iter_mut().flat_map(|r| &mut r.events) {
+                if e.kind.as_str() == MESSAGE && thread_of(e).is_none() {
+                    e.fields
+                        .insert("thread_id".into(), Value::Text(thread.to_owned()));
+                }
+            }
+        }
         let logs: Vec<_> = runs.iter().map(|r| r.log(seen.history, frame)).collect();
         api::ask(question, self.observers, &logs)
             .map_err(|e| e.to_string())?
@@ -189,6 +203,8 @@ impl<'w> Scoring<'w> {
             .collect();
         let ledger = Ledger::read(store, now)?;
         let observers = self.observers();
+        // Each stored record's line back, read once, and only for a stimulus in a thread.
+        let mut lines: Option<Lines> = None;
         let mut held: BTreeSet<(QuestionTemplateId, EntityId, Time)> = BTreeSet::new();
         let mut opened = Vec::new();
         for (rule, subject, stimulus) in self.stimuli(record, &events, &ledger) {
@@ -208,6 +224,11 @@ impl<'w> Scoring<'w> {
                 .collect();
             let mut question = template.fill(subject.clone(), s, carriers);
             question.due = due;
+            question.stimulus = Some(stimulus.id.clone());
+            if thread_of(&stimulus).is_some() {
+                let lines = lines.get_or_insert_with(|| Lines::of(&events));
+                question.conversation = conversation(&stimulus, lines);
+            }
             let setup = SetupKey::for_template(
                 &self.world.schema,
                 &template.question,
