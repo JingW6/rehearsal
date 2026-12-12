@@ -9,7 +9,6 @@ use sha2::{Digest, Sha256};
 use crate::engine::Frame;
 use crate::nouns::{BehaviourId, EventId, EventType, ForecastId, QuestionTemplateId, Time, Value};
 use crate::questions::{Distribution, Quantile, Question, VoidReason};
-use crate::schema::records::MESSAGE;
 use crate::schema::{Grounding, Schema};
 
 /// The hex SHA-256 of a value's canonical JSON. Ids of ledger rows and set-up keys.
@@ -30,48 +29,85 @@ pub struct BehaviourKey {
     pub form_version: String,
 }
 
-/// What a track record belongs to: the question template with its version, the
-/// behaviours with their class and form version, the model and the prompt set. Not the
-/// as-of date, not the seed, and not the pack's content hash.
+/// A named observer as a set-up key holds it: its name, its version and the event types
+/// it reads. The kernel cannot see inside code, so whoever supplies the observer declares
+/// this, and raises the version whenever what it reads, or how, changes.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct ObserverKey {
+    pub observer: String,
+    pub version: String,
+    pub reads: Vec<EventType>,
+}
+
+/// What a track record belongs to: the question template with its version, the named
+/// observer that settles it with its version, the behaviours with their class and form
+/// version, the model and the prompt set. Not the as-of date, not the seed, and not the
+/// pack's content hash.
+///
+/// A key with no named observer is written as it was before keys held one, so a key
+/// stored then reads back under the digest it was filed under.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SetupKey {
     pub template: QuestionTemplateId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub observer: Option<ObserverKey>,
     pub behaviours: Vec<BehaviourKey>,
     pub model: Option<String>,
     pub prompts: Option<String>,
 }
 
-/// The event types a named observer reads, for each one the kernel knows: the library's
-/// reply observer counts messages (§08 "Settling silence"). A template settled by a named
-/// observer has no predicate to follow, so its set-up key follows these.
-const OBSERVER_READS: &[(&str, &[&str])] = &[("scoring/reply", &[MESSAGE])];
-
 impl SetupKey {
-    /// The set-up of a question template: every active behaviour its answer can depend
-    /// on, found by following the events it reads (its predicate's or its named
-    /// observer's, and its void conditions') back through what behaviours emit and react
-    /// to.
+    /// The set-up of a question template: the named observer that settles it, if any,
+    /// as `observers` declares it, and every active behaviour its answer can depend on,
+    /// found by following the events its predicate, its observer and its void conditions
+    /// read back through what behaviours emit and react to.
+    ///
+    /// No key for a template the schema does not hold, or one settled by an observer
+    /// `observers` does not declare: its inputs could not be followed.
     pub fn for_template(
         schema: &Schema,
         template: &QuestionTemplateId,
+        observers: &[ObserverKey],
         model: Option<String>,
         prompts: Option<String>,
-    ) -> Option<SetupKey> {
-        let q = schema.questions.get(template)?;
-        let mut events: BTreeSet<EventType> = q.void_if.iter().map(|v| v.event.clone()).collect();
+    ) -> Result<SetupKey, String> {
+        let q = schema
+            .questions
+            .get(template)
+            .ok_or_else(|| format!("question {template} is not declared"))?;
+        let observer = match (&q.settle, &q.observer) {
+            (None, Some(name)) => Some(
+                observers
+                    .iter()
+                    .find(|o| o.observer == *name)
+                    .map(|o| {
+                        let mut o = o.clone();
+                        o.reads.sort();
+                        o.reads.dedup();
+                        o
+                    })
+                    .ok_or_else(|| {
+                        format!(
+                            "question {template} is settled by {name}, which declares nothing \
+                             it reads"
+                        )
+                    })?,
+            ),
+            _ => None,
+        };
+        let mut events: BTreeSet<&EventType> = q.void_if.iter().map(|v| &v.event).collect();
         if let Some(p) = &q.settle {
-            events.extend(p.reads().into_iter().cloned());
+            events.extend(p.reads());
         }
-        if let Some(name) = &q.observer {
-            let reads = OBSERVER_READS.iter().filter(|(o, _)| *o == name.as_str());
-            events.extend(reads.flat_map(|(_, r)| r.iter().map(|e| EventType::new(*e))));
+        if let Some(o) = &observer {
+            events.extend(&o.reads);
         }
         let mut chosen: BTreeSet<&BehaviourId> = BTreeSet::new();
         loop {
             let before = chosen.len();
             for b in schema.behaviours.values().filter(|b| b.active) {
                 if b.emits.iter().any(|e| events.contains(e)) && chosen.insert(&b.behaviour) {
-                    events.extend(b.on.iter().cloned());
+                    events.extend(&b.on);
                 }
             }
             if chosen.len() == before {
@@ -90,18 +126,24 @@ impl SetupKey {
                 }
             })
             .collect();
-        Some(SetupKey {
+        Ok(SetupKey {
             template: template.clone(),
+            observer,
             behaviours,
             model,
             prompts,
         })
     }
 
-    /// The key a score is filed under.
+    /// The key a score is filed under. The order behaviours and an observer's reads are
+    /// listed in does not change it.
     pub fn digest(&self) -> String {
         let mut sorted = self.clone();
         sorted.behaviours.sort();
+        if let Some(o) = sorted.observer.as_mut() {
+            o.reads.sort();
+            o.reads.dedup();
+        }
         digest(&sorted)
     }
 }

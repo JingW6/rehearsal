@@ -1,0 +1,11 @@
+behaviour: fy/reply-v1
+kind: fy/person
+about: answers a message, or a reminder of one, with a message
+governs: {event: message}
+form: base_rate
+form_version: "1"
+grounding: fitted
+backtest: fixtures only
+on: [message, fy/reminded]
+emits: [message]
+params: {rate: 0.6, after: 1, unit: hours}

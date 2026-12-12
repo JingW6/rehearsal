@@ -78,6 +78,7 @@ pub fn append_event(db: &Db, log: LogId, e: &Event) {
 pub fn setup(template: &str) -> SetupKey {
     SetupKey {
         template: QuestionTemplateId::new(template),
+        observer: None,
         behaviours: Vec::new(),
         model: None,
         prompts: None,
