@@ -22,9 +22,15 @@ pub(crate) fn detection(db: &Db, now: Time) -> Result<Option<String>> {
         return Ok(None);
     }
     let last: Option<(Option<String>, String, Option<String>, i64)> = db.read_sql(|c| {
-        c.query_row("SELECT choice,by,record,at FROM advisor_decisions WHERE at<=? ORDER BY at DESC,rowid DESC LIMIT 1", [now.0], |r| {
-            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
-        })
+        c.query_row(
+            "SELECT COALESCE((SELECT json_extract(item.value,'$.about')
+                FROM advisor_situations s, json_each(s.body,'$.choices') item
+                WHERE s.id=d.situation AND json_extract(item.value,'$.choice')=d.choice), d.choice),
+                d.by,d.record,d.at FROM advisor_decisions d
+                WHERE d.at<=? ORDER BY d.at DESC,d.rowid DESC LIMIT 1",
+            [now.0],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        )
         .optional()
     })?;
     Ok(last.map(|(choice, by, record, at)| {
@@ -33,7 +39,7 @@ pub(crate) fn detection(db: &Db, now: Time) -> Result<Option<String>> {
             "deadline" => "The deadline passed without a match, so the choice was do nothing.".into(),
             _ => "You confirmed this choice in the app.".into(),
         };
-        format!("{} · {}. {why}", format::moment(Time(at), now), choice.unwrap_or_else(|| "Other".into()).replace('_', " "))
+        format!("{} · {}. {why}", format::moment(Time(at), now), choice.unwrap_or_else(|| "Other".into()))
     }))
 }
 

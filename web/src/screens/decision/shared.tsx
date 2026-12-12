@@ -24,6 +24,28 @@ export const pretty = (s: string) =>
     .pop()!
     .replace(/-v\d+$/, "")
     .replaceAll("_", " ");
+export const sentence = (s: string) => s.charAt(0).toLocaleUpperCase() + s.slice(1);
+export function pathSummary(text: string) {
+  // Step names contain the participants followed by the pack's event ID.
+  return text.replace(/([\w.-]+) ([\w-]+\/[\w-]+)/g, (_, who, what) => sentence(who) + " " + pretty(what));
+}
+export function fidelityReason(why: string) {
+  return sentence(
+    why
+      .replace(" under the set-up in effect", "")
+      .replace("not tested yet: needs more history: ", "Fidelity test needs more history · ")
+      .replaceAll("_", " "),
+  );
+}
+export function rationale(c: Choice) {
+  if (c.role === "do_nothing") return "This becomes your choice if you take no action by the deadline.";
+  if (c.role === "ask_first") return "Check your assumptions before you decide.";
+  if (c.why.startsWith("a move the pack lists for ")) {
+    const trigger = c.why.slice("a move the pack lists for ".length);
+    return trigger === "advisor/described" ? "Suggested for the situation you described." : "Suggested by " + pretty(trigger) + ".";
+  }
+  return sentence(c.why);
+}
 export const date = (s: string) => new Date(s).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 export const key = encodeURIComponent;
 
@@ -141,9 +163,11 @@ export function Screen<T extends Base>({
 }) {
   return (
     <Frame vs={vs} title={title} settings={vs.status === "ready" ? vs.view.settings : undefined}>
-      <Head title={title} summary={vs.status === "ready" ? summary : vs.status === "loading" ? "Loading…" : vs.error} actions={actions} />
-      {notice}
-      {vs.status === "failed" ? <Link href="/today">Return to Today</Link> : children}
+      <div className="decision-screen">
+        <Head title={title} summary={vs.status === "ready" ? summary : vs.status === "loading" ? "Loading…" : vs.error} actions={actions} />
+        {notice}
+        {vs.status === "failed" ? <Link href="/today">Return to Today</Link> : children}
+      </div>
     </Frame>
   );
 }
@@ -185,7 +209,8 @@ export function Pick({ verdict, choices }: { verdict?: Verdict; choices: Choice[
   const picked = choices.find((c) => c.choice === verdict.choice);
   return (
     <>
-      <b>{picked ? "Pick · " + picked.about : verdict.shown === "held_back" ? "Held back" : "No pick"}</b> · {verdict.why}
+      <b>{picked ? "Pick · " + sentence(picked.about) : verdict.shown === "held_back" ? "Recommendation held back" : "No recommendation"}</b> ·{" "}
+      {verdict.why}
     </>
   );
 }

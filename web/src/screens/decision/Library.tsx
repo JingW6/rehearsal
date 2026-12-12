@@ -56,7 +56,7 @@ export function Methods() {
                     </label>
                   )}
                   <div className="actions">
-                    <button className="btn btn-s" disabled={busy}>
+                    <button className="btn btn-p" disabled={busy}>
                       Accept
                     </button>
                     <button disabled={busy} type="button" className="btn btn-s" onClick={() => post("/methods/" + key(s.id), { accept: false })}>
@@ -96,7 +96,7 @@ export function Methods() {
                 Claim, Move, Cue or Measure followed by a colon.
               </span>
               <div className="actions">
-                <button className="btn" disabled={busy}>
+                <button className="btn btn-p" disabled={busy}>
                   Draft statements
                 </button>
                 <button type="button" className="btn" onClick={() => open(false)}>
@@ -154,13 +154,16 @@ export function SpotCheck() {
             <b>{c.about}</b> · Judge read {c.outcome}
           </p>
           <p>{c.reply ? <q className="ev">{c.reply}</q> : "Record " + c.record + " · reply unavailable"}</p>
+          <p>How would you rate this reply?</p>
           {c.outcomes.map((o) => (
-            <p key={o.outcome}>
-              <button disabled={busy} className="btn btn-s" onClick={() => post("/judge/checks/" + key(c.id), { said: o.outcome })}>
-                {o.outcome}
-              </button>{" "}
-              {o.means}
-            </p>
+            <button
+              key={o.outcome}
+              disabled={busy}
+              className="btn judge-answer"
+              onClick={() => post("/judge/checks/" + key(c.id), { said: o.outcome })}
+            >
+              <b>{o.outcome}</b> <span>{o.means}</span>
+            </button>
           ))}
         </div>
       )}

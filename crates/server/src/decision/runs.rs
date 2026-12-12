@@ -199,6 +199,7 @@ fn simulation<V: Wire>(s: &Shared, id: &str, seed: u32, requested: Option<&str>)
         .find(|c| c.seeds_done.contains(&seed))
         .context("This run has not completed")?;
     let mut data = json!({"settings":settings(s),"id":id,"seed":seed,"job":job,"person":sit.subject,"choice":choice.choice,
+        "about":sit.choices.iter().find(|c| c.choice == choice.choice).map(|c| &c.about),
         "text":sit.text,"partial":shown.partial,"failed":choice.failed,"asked":choice.asked});
     if let Some(why) = withheld::<V>(s, &plan, job)? {
         data["withheld"] = json!(why);

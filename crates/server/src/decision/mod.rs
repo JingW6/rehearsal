@@ -190,6 +190,12 @@ async fn compare<V: Wire>(State(s): State<Shared>, Path(id): Path<String>) -> Re
                 data["verdict"] = json!(sit.verdict);
                 data["gaps"] = json!(card.gaps);
                 data["sensitivity"] = json!(card.sensitivity);
+                let questions = shown.choices.iter().flat_map(|c| &c.questions)
+                    .filter_map(|q| w.schema.questions.get(&q.template))
+                    .filter(|q| !q.text.is_empty())
+                    .map(|q| (q.question.as_str(), &q.text))
+                    .collect::<std::collections::BTreeMap<_, _>>();
+                data["questionText"] = json!(questions);
                 data["shown"] = json!(shown);
             }
         }

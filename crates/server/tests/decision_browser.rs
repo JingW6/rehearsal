@@ -9,11 +9,33 @@ mod rehearse_support;
 mod support;
 use advisor::rehearse::{Voice, Wire};
 use fidelity_support::{ann, cal, days, dee, prompts, t0};
+use kernel::api::{Call, ModelError, ModelPort, Reply};
 use learn::fidelity::Fidelity;
 use rehearse_support::{LOCAL, Wired, fixture, served};
 use schedule::{Clock, ManualClock};
 use std::sync::{Arc, OnceLock};
 use store::Db;
+
+// Retain the shared fixture's seed, stance and call accounting. The browser
+// can detect any leaked reply by the same unique word in all five samples.
+struct LaunchReplies(rehearse_support::Stored);
+impl ModelPort for LaunchReplies {
+    fn call(&self, call: &Call) -> Result<Reply, ModelError> {
+        let mut reply = self.0.call(call)?;
+        let mut body: serde_json::Value = serde_json::from_str(&reply.text).unwrap();
+        body["says"] = match body["stance"].as_u64().unwrap() {
+            1 => "Friday is fixed. I can’t move the launch.",
+            2 => "I doubt we can move it unless the team agrees by Friday.",
+            3 => "Which Friday did you have in mind?",
+            4 => "Two weeks works for me if we keep the review on Friday.",
+            5 => "Yes, I’ll move the launch to the later Friday.",
+            _ => unreachable!(),
+        }
+        .into();
+        reply.text = body.to_string();
+        Ok(reply)
+    }
+}
 
 struct Voiced;
 static WIRED: OnceLock<Wired> = OnceLock::new();
@@ -33,7 +55,7 @@ fn decision_server() {
     let replies = Arc::new(rehearse_support::Replies::default());
     let mut registry = gateway::Registry::default();
     advisor::rehearse::register(&mut registry).unwrap();
-    let stored = gateway::Port(rehearse_support::Stored(replies.clone()));
+    let stored = gateway::Port(LaunchReplies(rehearse_support::Stored(replies.clone())));
     let gateway = gateway::Gateway::with_endpoints(
         Arc::new(Db::open(&root).unwrap()),
         fidelity_support::settings(),

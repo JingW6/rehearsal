@@ -35,21 +35,47 @@ const test = base.extend<{ change: (step: string) => Promise<number> }>({
 });
 test.describe.configure({ timeout: 480_000 });
 async function capture(page: Page, name: string) {
-  if (!process.env.DECISION_SHOTS) return;
-  await page.evaluate(() => document.fonts.ready);
-  for (const colorScheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme });
+  const desktop = page.viewportSize()!;
+  async function shot(label: string) {
+    if (!process.env.DECISION_SHOTS) return;
+    await page.evaluate(() => document.fonts.ready);
     await page.screenshot({
-      path: join(import.meta.dirname, "../shots/live/decision-" + name + "-" + colorScheme + ".png"),
+      path: join(import.meta.dirname, "../shots/live/decision-" + name + "-" + label + ".png"),
       fullPage: true,
       animations: "disabled",
     });
   }
+  await page.emulateMedia({ colorScheme: "light" });
+  await shot("light");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await shot("dark");
+  await page.emulateMedia({ colorScheme: "light" });
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), name).toBeLessThanOrEqual(width);
+    if (name === "compare") {
+      const bars = page.locator(".cmp .ivl");
+      await expect(bars).toHaveCount(3);
+      for (const bar of await bars.all()) await expect(bar).toBeInViewport({ ratio: 1 });
+      await expect(page.getByText("Your own record", { exact: true })).toBeInViewport();
+      const timing = page.locator(".cmp").getByText(/how many hours until/i);
+      await button(page, "Show other outcomes").click();
+      await expect(timing).toBeVisible();
+      await button(page, "Hide other outcomes").click();
+      await expect(timing).toBeHidden();
+    }
+    if (name === "runs") {
+      await expect(page.locator(".tl .glyph").last()).toBeVisible();
+      await expect(page.locator('[data-panel="runs.tree"]')).not.toContainText("people/replied");
+    }
+    if (width === 390 && ["today", "compare", "runs", "rehearse"].includes(name)) await shot("phone");
+  }
+  await page.setViewportSize(desktop);
 }
 const button = (p: Page, name: string) => p.getByRole("button", { name, exact: true });
 const link = (p: Page, name: string) => p.getByRole("link", { name, exact: true });
 const draft = "Can we move the launch by two weeks?";
-const forbidden = /Stored reply|"predictions"|"spread"|"stance"|"samples"|Re-run 20 samples/;
+const forbidden = /Friday|Stored reply|Simulated · sample|Replies by stance|"predictions"|"spread"|"stance"|"samples"|Re-run 20 samples/;
 async function practise(page: Page, person: string) {
   await page.goto(new URL("/chat/" + person, page.url()).href);
   await page.getByLabel("Your draft").fill(draft);
@@ -67,6 +93,10 @@ test("299 replies, failure, pass and rollback on saved turns, Runs, history and 
   for (const who of ["dee", "cal"]) {
     await practise(page, who);
     await closed(page);
+    if (who === "dee") {
+      await expect(page.getByText(/299 of 300 replies/)).toHaveCount(1);
+      await capture(page, "practice");
+    }
     const savedId = new URL(page.url()).searchParams.get("id");
     for (const path of ["/view/rehearse/" + who + "/" + savedId, "/view/runs/" + savedId + "/1"]) {
       const response = await page.request.get(new URL(path, page.url()).href);
@@ -82,22 +112,26 @@ test("299 replies, failure, pass and rollback on saved turns, Runs, history and 
     await closed(page);
   }
   await practise(page, "ann");
-  await expect(page.locator("main")).toContainText("Stored reply");
+  await expect(page.locator("main")).toContainText("Friday");
+  const mine = await page.locator(".msg.me").boundingBox();
+  const reply = await page.locator(".msg:not(.me)").boundingBox();
+  expect(mine!.x).toBeGreaterThan(reply!.x);
   await capture(page, "rehearse");
-  await button(page, "Ask about ann").click();
+  await button(page, "Ask about Ann").click();
   await page.getByLabel("Question about past records").fill("Which week?");
   await button(page, "Ask").click();
   await expect(page.locator("main")).toContainText("ann-1");
-  await button(page, "Talk to ann").click();
+  await button(page, "Talk to Ann").click();
   await button(page, "Edit draft").click();
   await expect(page.getByLabel("Your draft")).toHaveValue(draft);
+  await expect(page.getByLabel("Your draft")).toBeFocused();
   await button(page, "Re-run 20 samples").click();
   await expect(page.locator("main")).toContainText("Draw 2");
   const saved = new URL(page.url());
   const id = saved.searchParams.get("id")!;
   await link(page, "Open in Runs").click();
   const run = new URL(page.url());
-  await expect(page.locator("main")).toContainText("Stored reply");
+  await expect(page.locator("main")).toContainText("Friday");
   for (const path of ["/view/rehearse/ann/" + id, "/view/runs/" + id + "/1"]) {
     const response = await page.request.get(new URL(path, page.url()).href);
     const { turns } = await response.json();
@@ -107,7 +141,7 @@ test("299 replies, failure, pass and rollback on saved turns, Runs, history and 
   }
   await button(page, "Fork from a step").click();
   await expect(page).toHaveURL(/\/chat\/ann/);
-  await expect(page.locator("main")).toContainText("Stored reply");
+  await expect(page.locator("main")).toContainText("Friday");
   await expect(page).not.toHaveURL(saved.href);
   for (const step of ["B", "C", "A", "restart", "before"]) {
     expect(await change(step)).toBe(40);
@@ -135,9 +169,16 @@ test("299 replies, failure, pass and rollback on saved turns, Runs, history and 
   expect(await change("pass")).toBe(40);
   await page.reload();
   await expect(page.locator(".msg.me").getByText(draft, { exact: true })).toBeVisible();
-  await expect(page.locator("main")).not.toContainText("Stored reply");
+  await expect(page.locator("main")).not.toContainText("Friday");
+  await page.goto(new URL(saved.pathname + saved.search, page.url()).href);
+  await expect(page.locator(".msg.me")).toContainText(draft);
+  await expect(page.locator("main")).not.toContainText("Friday");
+  await expect(page.locator(".dist")).toHaveCount(0);
+  await expect(button(page, "Re-run 20 samples")).toBeEnabled();
+  await button(page, "Re-run 20 samples").click();
+  await expect(page.locator(".msg:not(.me)")).toContainText("Friday");
   await practise(page, "ann");
-  await expect(page.locator("main")).toContainText("Stored reply");
+  await expect(page.locator("main")).toContainText("Friday");
 });
 test("Today to Compare, a simulation, a taken choice and its Ledger entry", async ({ page, change }) => {
   await button(page, "Describe a situation").click();
@@ -145,10 +186,21 @@ test("Today to Compare, a simulation, a taken choice and its Ledger entry", asyn
   await page.getByLabel("About whom").selectOption("ann");
   await button(page, "Add situation").click();
   await expect(page.locator("main")).toContainText("Ann needs a new launch date");
+  await expect(page.getByText("Ann needs a new launch date", { exact: true })).toHaveCount(1);
   await capture(page, "today");
   await link(page, "Compare choices").first().click();
   await expect(page.locator("main")).toContainText("80% interval", { timeout: 180000 });
   await expect(page.locator("main")).toContainText("untested", { timeout: 180000 });
+  await expect(
+    page
+      .locator(".cmp tr")
+      .filter({ hasText: /how many hours until/i })
+      .locator("small")
+      .filter({ hasText: "80% interval ·" })
+      .first(),
+  ).toHaveCSS("display", "block");
+  await expect(button(page, "I’m taking this").last()).toBeInViewport({ ratio: 1 });
+  await expect(page.locator(".cmp")).toContainText(/reply within two days/i);
   await capture(page, "compare");
   // Add a cached line to the pack's timing run. Both are replayed. Neither
   // opening Runs nor forking it is allowed to draw another sample.
@@ -159,7 +211,12 @@ test("Today to Compare, a simulation, a taken choice and its Ledger entry", asyn
   const run = new URL(page.url());
   await expect(page.locator("[data-grounded]")).toContainText("ann-1");
   await expect(page.locator("main")).toContainText("The later date works.");
+  await page.getByLabel("Through step").selectOption("1");
+  await expect(page.locator("[data-grounded]")).toHaveCount(0);
+  await expect(page.locator("[data-state-line]")).toHaveCount(1);
   await page.getByLabel("Through step").selectOption("2");
+  await expect(page.locator("[data-grounded]")).toContainText("ann-1");
+  await expect(page.locator('[data-panel="runs.tree"]')).toContainText(/send them the message now/i);
   await capture(page, "runs");
   await button(page, "Fork from a step").click();
   await expect(page).toHaveURL(/chat\/ann/);
@@ -173,10 +230,12 @@ test("Today to Compare, a simulation, a taken choice and its Ledger entry", asyn
   await expect(page).toHaveURL(/\/ledger$/);
   await expect(page.locator('[data-panel="ledger.forecasts"] tbody')).toContainText(/ann/i);
   await expect(page.locator('[data-panel="ledger.detection"]')).toContainText("in the app");
+  await expect(page.locator('[data-panel="ledger.detection"]')).toContainText(/send them the message now/i);
   const judge = page.locator('[data-panel="ledger.judge"]');
   await expect(judge).toContainText("Yes, I will take it this week.");
   await capture(page, "ledger");
-  await judge.getByRole("button", { name: "5", exact: true }).click();
+  await expect(judge.getByRole("button", { name: /^5.*agrees/ })).toBeVisible();
+  await judge.getByRole("button", { name: /^5/ }).click();
   await expect(judge).toContainText("No judged result");
   // Ann still passes, but a second speaker in the job does not.
   expect(await change("second speaker")).toBe(0);
@@ -212,5 +271,6 @@ test("World reviews recalled statements as drafts before use", async ({ page, ch
   await capture(page, "world");
   await page.goto(new URL("/world/person/ann", page.url()).href);
   await expect(page.locator("main")).toContainText("0 untested");
+  await expect(page.locator("main")).not.toContainText("A choice you passed over cited these rows");
   await capture(page, "entity");
 });

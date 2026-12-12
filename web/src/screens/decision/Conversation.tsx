@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "../../app/Link";
 import { navigate } from "../../app/router";
 import { ShareBar } from "../../parts/ShareBar";
-import { type Base, date, key, percent, pretty, rehearsal, Screen, Section, useRemote } from "./shared";
+import { type Base, date, key, percent, pretty, sentence, pathSummary, fidelityReason, rehearsal, Screen, Section, useRemote } from "./shared";
 import type { Paths } from "./Compare";
 
 type Rehearsal = { person: string; rehearsal: string };
@@ -25,28 +25,29 @@ type Turn = {
 type Step =
   | { at: string; engine: string; who: string[]; fields: Record<string, unknown> }
   | { at: string; speaker: string; speech: string; trigger: string; cites: string[] };
-type Chat = Base &
-  Partial<Rehearsal> & {
-    why: string;
-    mode: string;
-    turns: Turn[];
-    choice?: string;
-    situation?: string;
-    plan?: { text: string; ask: string; cue: object; expires: string; basis: string };
-    planned?: boolean;
-    take?: { open: boolean; why?: string };
-    forecasts?: { state: string; reason?: string };
-    resample?: { allowed: boolean };
-    variations: { variation: string; label: string }[];
-    prefix?: Step[];
-    prefixWhy?: string;
-  };
+type Chat = Base & {
+  person: string;
+  why: string;
+  mode: string;
+  turns: Turn[];
+  choice?: string;
+  situation?: string;
+  plan?: { text: string; ask: string; cue: object; expires: string; basis: string };
+  planned?: boolean;
+  take?: { open: boolean; why?: string };
+  forecasts?: { state: string; reason?: string };
+  resample?: { allowed: boolean };
+  variations: { variation: string; label: string }[];
+  prefix?: Step[];
+  prefixWhy?: string;
+};
 type Simulation = Base & {
   id: string;
   job: string;
   seed: number;
   seeds?: number[];
   choice: string;
+  about?: string;
   text: string;
   person: string;
   paths?: Paths;
@@ -83,7 +84,8 @@ function Timeline({ steps }: { steps: Step[] }) {
           </span>
           {"engine" in e ? (
             <div className="gm" data-state-line="">
-              <b>Engine · {pretty(e.engine)}</b> {e.who.join(", ")}
+              <b>Engine · {sentence(pretty(e.engine))}</b>
+              {e.who.length > 0 && " · " + e.who.map(sentence).join(", ")}
               {Object.entries(e.fields).map(([k, v]) => (
                 <span key={k}>
                   {" "}
@@ -93,7 +95,7 @@ function Timeline({ steps }: { steps: Step[] }) {
             </div>
           ) : (
             <div>
-              <b>{e.speaker} · simulated</b>
+              <b>{sentence(e.speaker)} · simulated</b>
               <p>{e.speech}</p>
               <span className="src" data-grounded="">
                 Grounded in {pretty(e.trigger)} · {e.cites.join(", ") || "simulation rules only"}
@@ -105,13 +107,13 @@ function Timeline({ steps }: { steps: Step[] }) {
     </ol>
   );
 }
-function Messages({ turns, actions }: { turns: Turn[]; actions?: (t: Turn) => React.ReactNode }) {
+function Messages({ turns, reason, actions }: { turns: Turn[]; reason: string; actions?: (t: Turn) => React.ReactNode }) {
   return (
     <div className="chat">
       {turns.map((t) => {
         const p = t.reply.predictions;
         return (
-          <div key={t.n}>
+          <div className="conversation-turn" key={t.n}>
             <div className="msg me">
               <div className="meta">
                 <b>You</b> · draft {t.n} · {t.channel}
@@ -126,20 +128,26 @@ function Messages({ turns, actions }: { turns: Turn[]; actions?: (t: Turn) => Re
                   </b>
                 </div>
                 <p>{p.shown.says}</p>
-                <span className="src" data-grounded="">
-                  Grounded in the person’s card and your draft at {date(t.at)} · {p.shown.means}
-                </span>
+                <div className="reply-basis" data-grounded="">
+                  Based on the person’s card and your draft · {date(t.at)}
+                  <br />
+                  Stance · {p.shown.means}
+                </div>
               </div>
             )}
-            {t.reply.why && <p className="src">{t.reply.why}</p>}
-            <p className="src">
-              {t.timing.expect && (
-                <b>
-                  {t.timing.expect} within {t.timing.within} {t.timing.delay && " · " + t.timing.delay} ·{" "}
-                </b>
-              )}
-              {t.timing.basis}
-            </p>
+            {t.reply.why && t.reply.why !== reason && <p className="reply-basis">{fidelityReason(t.reply.why)}</p>}
+            {t.timing.expect ? (
+              <details className="reply-timing">
+                <summary>
+                  {t.timing.expect === "silence" ? "No reply expected for " : "Reply expected within "}
+                  {t.timing.within}
+                  {t.timing.delay && " · median wait " + t.timing.delay}
+                </summary>
+                <p className="src">{t.timing.basis}</p>
+              </details>
+            ) : (
+              <span className="src">{t.timing.basis}</span>
+            )}
             {actions?.(t)}
           </div>
         );
@@ -151,7 +159,7 @@ function Spread({ p }: { p: Predictions }) {
   return (
     <div className="dist">
       {p.spread.map((r) => (
-        <ShareBar key={r.means} label={r.means} share={percent(r.count / p.samples)} detail={r.count + " of " + p.samples + " samples"} />
+        <ShareBar key={r.means} label={sentence(r.means)} share={percent(r.count / p.samples)} detail={r.count + " of " + p.samples + " samples"} />
       ))}
       <p className="src">
         Draw {p.draw + 1} · {p.samples} samples · {p.failed} failed
@@ -174,22 +182,32 @@ export function LiveRehearse({ person }: { person: string }) {
   const [ask, tab] = useState(false),
     [answer, show] = useState<Answer>();
   const [copied, copy] = useState("");
+  const editor = useRef<HTMLTextAreaElement>(null);
+  function revise(text: string, channel: string) {
+    edit(text);
+    via(channel);
+    copy("");
+    editor.current?.focus();
+  }
+  const situation = v?.situation ?? sit;
   const last = v?.turns.at(-1),
     p = last?.reply.predictions;
   const base = "/rehearse/" + key(id ?? "");
   const plan = v?.plan;
+  const canSample = v?.mode === "simulated" && v.resample?.allowed;
   const canTake = v?.take?.open && last;
   const take = async () => {
     if (v?.choice && v.situation) await post("/situations/" + key(v.situation) + "/take", { choice: v.choice });
   };
   const actions = (
     <>
+      {situation && <Link href={"/s/" + key(situation)}>Compare choices</Link>}
       <span className="seg" role="group" aria-label="Mode">
         <button aria-pressed={!ask} onClick={() => tab(false)}>
-          Talk to {person}
+          Talk to {sentence(person)}
         </button>
         <button aria-pressed={ask} onClick={() => tab(true)}>
-          Ask about {person}
+          Ask about {sentence(person)}
         </button>
       </span>
       {!ask && (
@@ -208,21 +226,28 @@ export function LiveRehearse({ person }: { person: string }) {
           Copy my draft
         </button>
       )}
-      <span role="status" className="src">
-        {copied}
-      </span>
+      {copied && (
+        <span role="status" className="src">
+          {copied}
+        </span>
+      )}
     </>
   );
   return (
     <Screen
       vs={vs}
-      title={"Rehearse · " + person}
+      title={"Rehearse · " + sentence(person)}
       actions={actions}
       notice={notice}
       summary={
         v && (
           <>
-            {v.mode === "practice" ? "Draft practice" : "Simulated replies"} · {v.why}. Nothing is sent.
+            {ask
+              ? "Look up past records and their sources."
+              : v.mode === "practice"
+                ? "Draft practice · " + fidelityReason(v.why) + "."
+                : "Simulated replies · Current fidelity test passed."}{" "}
+            Nothing is sent.
           </>
         )
       }
@@ -231,8 +256,8 @@ export function LiveRehearse({ person }: { person: string }) {
         <div className="cols cols-w">
           <Section
             id="rehearse.chat"
-            title={ask ? "Ask about " + person : "Conversation"}
-            note={v.choice || choice ? pretty((v.choice || choice)!) : "No choice attached"}
+            title={ask ? "Ask about " + sentence(person) : "Conversation"}
+            note={v.choice || choice ? sentence(pretty((v.choice || choice)!).replace(/^person /, "")) : "Private rehearsal"}
           >
             {ask ? (
               <>
@@ -274,15 +299,10 @@ export function LiveRehearse({ person }: { person: string }) {
                 {v.prefix && <Timeline steps={v.prefix} />}
                 <Messages
                   turns={v.turns}
+                  reason={v.why}
                   actions={(t) => (
                     <div className="actions">
-                      <button
-                        className="btn btn-s"
-                        onClick={() => {
-                          edit(t.draft);
-                          via(t.channel);
-                        }}
-                      >
+                      <button className="btn btn-s" onClick={() => revise(t.draft, t.channel)}>
                         Edit draft
                       </button>
                       <button
@@ -315,9 +335,10 @@ export function LiveRehearse({ person }: { person: string }) {
                   <label>
                     <span className="sr-only">Your draft</span>
                     <textarea
+                      ref={editor}
                       rows={3}
                       required
-                      placeholder="Write your draft…"
+                      placeholder={last ? "Write another draft or edit the one above…" : "What would you like to say?"}
                       value={draft}
                       onChange={(e) => {
                         edit(e.target.value);
@@ -376,9 +397,14 @@ export function LiveRehearse({ person }: { person: string }) {
           </Section>
           {!ask && (
             <aside className="stack">
-              {p && (
+              {(p || canSample) && (
                 <Section id="rehearse.replies" title="Replies by stance">
-                  <Spread p={p} />
+                  {p ? <Spread p={p} /> : <p>Run a fresh sample for this draft with the current setup.</p>}
+                  {canSample && (
+                    <button className="btn btn-s" disabled={busy} onClick={() => post(base + "/resample")}>
+                      Re-run 20 samples
+                    </button>
+                  )}
                 </Section>
               )}
               <Section
@@ -403,20 +429,12 @@ export function LiveRehearse({ person }: { person: string }) {
                       disabled={busy}
                       onClick={async () => {
                         const variation = await post<{ draft: string; channel: string }>(base + "/vary", { variation: x.variation }, false);
-                        if (variation) {
-                          edit(variation.draft);
-                          via(variation.channel);
-                        }
+                        if (variation) revise(variation.draft, variation.channel);
                       }}
                     >
-                      {x.label}
+                      {x.variation === "email" ? "Try as email" : x.label}
                     </button>
                   ))}
-                  {v.mode === "simulated" && v.resample?.allowed && (
-                    <button className="btn btn-s" disabled={busy} onClick={() => post(base + "/resample")}>
-                      Re-run 20 samples
-                    </button>
-                  )}
                 </div>
               </Section>
             </aside>
@@ -443,7 +461,7 @@ export function LiveRuns({ id, seed }: { id: string; seed: string }) {
   const step = Math.min(chosen ?? count, count);
   const seeds = run?.seeds ?? [],
     index = seeds.indexOf(Number(seed));
-  const p = chat?.turns.at(-1)?.reply.predictions;
+  const p = chat?.turns[step - 1]?.reply.predictions;
   const actions = v && (
     <>
       {[index - 1, index + 1].map(
@@ -454,22 +472,16 @@ export function LiveRuns({ id, seed }: { id: string; seed: string }) {
             </Link>
           ),
       )}
-      {count > 0 && (
-        <select aria-label="Through step" value={step} onChange={(e) => choose(Number(e.target.value))}>
-          {Array.from({ length: count }, (_, i) => (
-            <option key={i} value={i + 1}>
-              Step {i + 1}
-            </option>
-          ))}
-        </select>
+      {run && (
+        <Link className="btn" href={"/s/" + key(id)}>
+          Compare choices
+        </Link>
       )}
-      <button
-        className="btn btn-p"
-        disabled={busy}
-        onClick={async () => go(await post<Rehearsal>("/runs/" + key(id) + "/" + key(seed) + "/fork", { step, job: run?.job }, false))}
-      >
-        Fork from a step
-      </button>
+      {chat && (
+        <Link className="btn" href={rehearsal(chat.person, id)}>
+          Back to rehearsal
+        </Link>
+      )}
     </>
   );
   return (
@@ -478,15 +490,17 @@ export function LiveRuns({ id, seed }: { id: string; seed: string }) {
       title="Runs"
       notice={notice}
       actions={actions}
-      summary={run ? run.text : chat && (chat.mode === "practice" ? "Draft practice" : "Saved rehearsal") + " · " + chat.why}
+      summary={run ? run.text : chat && (chat.mode === "practice" ? "Draft practice" : "Saved rehearsal") + " · " + fidelityReason(chat.why)}
     >
       {v && (
         <div className="cols cols-l">
-          <Section id="runs.tree" title="Where the runs went" note={run?.partial ? "Partial" : undefined}>
+          <Section id="runs.tree" title={chat ? "Through turn " + step : "Where the runs went"} note={run?.partial ? "Partial" : undefined}>
             {run && (
               <>
                 <p>
-                  {pretty(run.choice)} · {run.asked} runs · {run.failed} failed
+                  <b>{sentence(run.about || pretty(run.choice))}</b>
+                  <br />
+                  {run.asked} runs · {run.failed} failed
                 </p>
                 {run.withheld ? (
                   <p>{run.withheld}</p>
@@ -495,26 +509,59 @@ export function LiveRuns({ id, seed }: { id: string; seed: string }) {
                     {run.paths?.groups.map((g, i) => (
                       <ShareBar
                         key={i}
-                        label={g.steps.map(pretty).join(" → ") || "No change"}
+                        label={sentence(g.steps.map(pretty).join(" → ") || "No change")}
                         share={percent(g.share)}
                         detail={g.runs + " runs · " + percent(g.lead) + "% reached the lead outcome"}
                       />
                     ))}
                   </div>
                 )}
-                <Link href={"/s/" + key(id)}>Compare choices</Link>
+                {run.paths?.why && <p className="reply-basis">{pathSummary(run.paths.why)}</p>}
               </>
             )}
-            {chat && (p ? <Spread p={p} /> : <p>Draft practice · {chat.why}</p>)}
+            {chat && (p ? <Spread p={p} /> : <p>No simulated reply for this turn.</p>)}
           </Section>
-          <Section id="runs.run" title={run ? "Run " + seed : "Through turn " + seed} note={run ? "Seed " + seed : chat?.person}>
+          <Section
+            id="runs.run"
+            title={run ? (index >= 0 ? "Run " + (index + 1) + " of " + seeds.length : "Run") : "Saved rehearsal"}
+            note={run ? "Seed " + seed : chat && sentence(chat.person)}
+          >
             {chat && (
               <>
                 <Timeline steps={chat.prefix ?? []} />
-                <Messages turns={chat.turns} />
+                <Messages turns={chat.turns.slice(0, step)} reason={chat.why} />
               </>
             )}
-            {run && (run.steps?.length ? <Timeline steps={run.steps} /> : <p>{run.withheld ?? "Nothing changed in this run."}</p>)}
+            {run && (run.steps?.length ? <Timeline steps={run.steps.slice(0, step)} /> : <p>{run.withheld ?? "Nothing changed in this run."}</p>)}
+            <div className="fork-controls">
+              <p role="status">
+                {count ? (
+                  <>
+                    Keep {step} of {count} {count === 1 ? "step" : "steps"} in a new rehearsal. Only permitted replies carry over.
+                  </>
+                ) : (
+                  "Start with an empty draft."
+                )}
+              </p>
+              <div className="actions">
+                {count > 0 && (
+                  <select aria-label="Through step" value={step} onChange={(e) => choose(Number(e.target.value))}>
+                    {Array.from({ length: count }, (_, i) => (
+                      <option key={i} value={i + 1}>
+                        Through step {i + 1}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <button
+                  className="btn btn-p"
+                  disabled={busy}
+                  onClick={async () => go(await post<Rehearsal>("/runs/" + key(id) + "/" + key(seed) + "/fork", { step, job: run?.job }, false))}
+                >
+                  {count ? "Fork from a step" : "Start a rehearsal"}
+                </button>
+              </div>
+            </div>
           </Section>
         </div>
       )}

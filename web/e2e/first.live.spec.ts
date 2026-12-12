@@ -109,6 +109,9 @@ async function sourcesScreen(page: Page) {
 test("the link up prints opens Today on an empty folder, with its first action, and survives a reload", async ({ page, up, seen }) => {
   await enter(page, up);
   await firstScreen(page);
+  await page.getByRole("button", { name: "Describe a situation" }).click();
+  await expect(page.getByRole("link", { name: "Add someone in World" })).toHaveAttribute("href", "/world");
+  await expect(page.getByRole("button", { name: "Add situation" })).toHaveCount(0);
   expect(views(seen)).toEqual(["/view/today"]);
   expect(seen.failed, "requests the server refused").toEqual([]);
 
@@ -175,6 +178,8 @@ test("Today leads to the first import and unknown decision links offer a way bac
 });
 
 test("a view the server fills still shows its failure in words when it cannot be read", async ({ page, up, seen }) => {
+  // Isolate the failed read. A late stream hello would correctly request a second read.
+  await page.route("**/events", (route) => route.fulfill({ status: 204 }));
   await enter(page, up);
   await page.route("**/view/ledger", (route) =>
     route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "the store could not be read" }) }),

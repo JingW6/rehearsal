@@ -1,9 +1,27 @@
+import { useState } from "react";
 import { Link } from "../../app/Link";
 import { navigate } from "../../app/router";
 import { IntervalBar } from "../../parts/IntervalBar";
 import { Swatch } from "../../parts/Lists";
 import { Table } from "../../parts/Table";
-import { type Base, type Choice, type Verdict, key, pretty, percent, series, practise, Pick, Screen, Section, useRemote } from "./shared";
+import {
+  type Base,
+  type Choice,
+  type Verdict,
+  key,
+  pretty,
+  percent,
+  series,
+  sentence,
+  rationale,
+  pathSummary,
+  fidelityReason,
+  practise,
+  Pick,
+  Screen,
+  Section,
+  useRemote,
+} from "./shared";
 
 export type Paths = { groups: { steps: string[]; runs: number; share: number; lead: number }[]; why?: string };
 type Shares = Record<string, number>;
@@ -40,6 +58,7 @@ type Comparison = Base & {
   weakest?: { name: string; why: string; replies: number };
   gaps?: { lead: string; other: string; gap: number; untested: boolean; why?: string }[];
   sensitivity?: string;
+  questionText?: Record<string, string>;
   shown?: { choices: Result[]; lead: { question: string; outcome: string }; anchor?: { shares: Shares; scored: number }; unread: string[] };
 };
 const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
@@ -48,100 +67,116 @@ function shares(s: Shares) {
     .map(([k, v]) => pretty(k) + " " + percent(v) + "%")
     .join(" · ");
 }
+function answers(q: Question, except?: string) {
+  return [
+    ...Object.entries(q.shares)
+      .filter(([name]) => name !== except)
+      .map(([name, value]) => sentence(pretty(name)) + " " + percent(value) + "%"),
+    q.not_yet > 0 && "Pending " + percent(q.not_yet) + "%",
+    q.void > 0 && "Void " + percent(q.void) + "%",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 function Outcomes({ v }: { v: Comparison }) {
+  const [expanded, show] = useState(false);
   const shown = v.shown!;
-  const name = (id: string) => v.choices.find((c) => c.choice === id)?.about ?? pretty(id);
+  const name = (id: string) => sentence(v.choices.find((c) => c.choice === id)?.about ?? pretty(id));
+  const question = (id: string) => sentence(v.questionText?.[id] ?? pretty(id));
   const questions = [...new Set(shown.choices.flatMap((c) => c.questions.map((q) => q.template)))];
-  const partial = v.progress?.partial ? "Partial · " : "";
+  const other = questions.filter((id) => id !== shown.lead.question);
+  const failures = shown.choices.some((c) => c.failed);
+  const label = (c: Result, i: number) => (
+    <span className="oh">
+      <Swatch series={series(i)} />
+      {name(c.choice)}
+    </span>
+  );
+  // The same cells stack under their outcome on narrow screens. Keep the
+  // choice beside each figure there so the reader never has to pan back.
+  const row = (id: string, title: string, note: string, cell: (c: Result, i: number) => React.ReactNode) => (
+    <tr key={id}>
+      <td>
+        <b>{title}</b>
+        <small>{note}</small>
+      </td>
+      {shown.choices.map((c, i) => (
+        <td key={c.choice}>
+          <div className="mobile-label" aria-hidden="true">
+            {label(c, i)}
+          </div>
+          {cell(c, i)}
+        </td>
+      ))}
+    </tr>
+  );
   return (
     <Table
-      className="cmp"
+      className={expanded ? "cmp expanded" : "cmp"}
       label="Outcomes by choice"
-      head={[
-        "Outcome",
-        ...shown.choices.map((c, i) => ({
-          label: (
-            <span className="oh">
-              <Swatch series={series(i)} />
-              {name(c.choice)}
-            </span>
-          ),
-        })),
-      ]}
+      head={["Outcome", ...shown.choices.map((c, i) => ({ label: label(c, i) }))]}
     >
-      <tr>
-        <td>
-          {pretty(shown.lead.question)} · {shown.lead.outcome}
-          <small>Share of runs · 80% interval</small>
-        </td>
-        {shown.choices.map((c, i) => (
-          <td key={c.choice}>
-            {c.done ? (
-              <>
-                <div className="cell">
-                  <IntervalBar
-                    series={series(i)}
-                    label={name(c.choice)}
-                    estimate={percent(c.lead.share)}
-                    lo={percent(c.lead.low)}
-                    hi={percent(c.lead.high)}
-                  />
-                  <b>{percent(c.lead.share)}%</b>
-                </div>
-                <small>
-                  {partial}
-                  {percent(c.lead.low)}–{percent(c.lead.high)}% of runs
-                </small>
-              </>
-            ) : (
-              "Waiting"
-            )}
+      {row("lead", question(shown.lead.question), sentence(shown.lead.outcome) + " · share of runs", (c, i) =>
+        c.done ? (
+          <>
+            <div className="cell">
+              <IntervalBar
+                series={series(i)}
+                label={name(c.choice)}
+                estimate={percent(c.lead.share)}
+                lo={percent(c.lead.low)}
+                hi={percent(c.lead.high)}
+              />
+              <b>{percent(c.lead.share)}%</b>
+            </div>
+            <small>
+              80% interval · {percent(c.lead.low)}–{percent(c.lead.high)}%
+            </small>
+            {c.questions
+              .filter((q) => q.template === shown.lead.question)
+              .map((q) => (
+                <small key={q.template}>{answers(q, shown.lead.outcome)}</small>
+              ))}
+          </>
+        ) : (
+          "Waiting"
+        ),
+      )}
+      {(other.length > 0 || failures) && (
+        <tr className="outcome-toggle">
+          <td colSpan={shown.choices.length + 1}>
+            <button className="btn" aria-expanded={expanded} onClick={() => show(!expanded)}>
+              {expanded ? "Hide" : "Show"} other outcomes
+            </button>
           </td>
-        ))}
-      </tr>
-      {questions.map((id) => (
-        <tr key={id}>
-          <td>
-            {pretty(id)}
-            <small>{partial}Across runs</small>
-          </td>
-          {shown.choices.map((c) => {
-            const q = c.questions.find((q) => q.template === id);
-            return (
-              <td key={c.choice}>
-                {!q ? (
-                  "Not forecast"
-                ) : !c.done ? (
-                  "Waiting"
-                ) : q.spread ? (
-                  <>
-                    {number.format(q.spread.median)} {q.spread.unit}
-                    <small>
-                      80% interval · {number.format(q.spread.low)}–{number.format(q.spread.high)}
-                    </small>
-                  </>
-                ) : (
-                  <>
-                    {shares(q.shares)}
-                    {q.not_yet > 0 && " · pending " + percent(q.not_yet) + "%"}
-                    {q.void > 0 && " · void " + percent(q.void) + "%"}
-                  </>
-                )}
-              </td>
-            );
-          })}
         </tr>
-      ))}
-      <tr>
-        <td>
-          Run failed<small>After one retry</small>
-        </td>
-        {shown.choices.map((c) => (
-          <td key={c.choice}>
+      )}
+      {other.map((id) => {
+        const timing = shown.choices.some((c) => c.questions.some((q) => q.template === id && q.spread));
+        return row(id, question(id), timing ? "Median across runs" : "Share of runs", (c) => {
+          const q = c.questions.find((q) => q.template === id);
+          if (!q) return "Not forecast";
+          if (!c.done) return "Waiting";
+          if (!q.spread) return answers(q);
+          return (
+            <>
+              <b>
+                {number.format(q.spread.median)} {q.spread.unit}
+              </b>
+              <small>
+                80% interval · {number.format(q.spread.low)}–{number.format(q.spread.high)}
+              </small>
+            </>
+          );
+        });
+      })}
+      {failures &&
+        row("failures", "Failed runs", "After one retry", (c) => (
+          <>
             {c.failed} of {c.asked} · {percent(c.failed / (c.asked || 1))}%
-          </td>
+          </>
         ))}
-      </tr>
     </Table>
   );
 }
@@ -152,6 +187,8 @@ export function LiveCompare({ id }: { id: string }) {
     p = v?.progress;
   const name = (id: string) => v?.choices.find((c) => c.choice === id)?.about ?? pretty(id);
   const explain = (text?: string) => text?.replace(/^[Uu]ntested: /, "").replace(/\b[\w-]+\/[\w-]+/g, name);
+  const sensitivity = explain(v?.sensitivity);
+  const gapLeader = v?.gaps?.[0]?.lead;
   return (
     <Screen
       title="Compare choices"
@@ -169,89 +206,48 @@ export function LiveCompare({ id }: { id: string }) {
           <Section
             id="compare.outcomes"
             title="Outcomes across runs"
-            note={p?.partial ? "Partial shares · simulation unfinished" : "Shares of runs · 80% interval"}
+            note={
+              p && (
+                <span role="status">
+                  {p.partial ? "Partial · " : ""}
+                  {sentence(pretty(p.state))} · {number.format(p.runs.done)} of {number.format(p.runs.asked)} runs · {p.runs.failed} failed{" "}
+                  {p.runs.stopped_early && " · stopped early"}
+                </span>
+              )
+            }
             flush
           >
+            {p?.budget && <p className="caveat">Needs budget · {p.budget}</p>}
             {shown && <Outcomes v={v} />}
-            <div className="panel-b">
-              {p && (
-                <p className="src" role="status">
-                  <b>
-                    {p.partial ? "Partial · " : ""}
-                    {pretty(p.state)}
-                  </b>{" "}
-                  · {p.runs.done} of {p.runs.asked} runs finished · {p.runs.failed} failed {p.runs.stopped_early && " · stopped early"}{" "}
-                  {p.budget && " · Needs budget · " + p.budget}
-                </p>
+            <div className="panel-b comparison-summary">
+              <div>
+                {v.withheld ?? <Pick verdict={v.verdict} choices={v.choices} />}
+                {v.note && <p>{v.note}</p>}
+                {!!shown?.unread.length && <small>Not forecast · {shown.unread.map(pretty).join(", ")}</small>}
+              </div>
+              {shown && (
+                <div>
+                  <b>Your own record</b>
+                  <small>
+                    {shown.anchor?.scored
+                      ? shown.anchor.scored + " scored · " + shares(shown.anchor.shares)
+                      : "No scored outcomes for this question yet."}
+                  </small>
+                </div>
               )}
-              {v.withheld ? (
-                <p>{v.withheld}</p>
-              ) : (
-                <p>
-                  <Pick verdict={v.verdict} choices={v.choices} />
-                </p>
-              )}
-              {v.note && <p>{v.note}</p>}
-              {shown?.unread.map((q) => (
-                <p className="src" key={q}>
-                  {pretty(q)} · not forecast
-                </p>
-              ))}
             </div>
           </Section>
-          <div className="three">
-            <Section id="compare.split" title="Why the runs split">
-              <ul className="learn">
-                {shown?.choices.map((c) => (
-                  <li key={c.choice}>
-                    <b>{name(c.choice)}</b>
-                    <span>{explain(c.paths.why) ?? "No split among completed paths."}</span>
-                  </li>
-                ))}
-              </ul>
-              <h3 className="ai-h">Your own record</h3>
-              <p>
-                {shown?.anchor?.scored ? (
-                  <>
-                    {shown.anchor.scored} scored · {shares(shown.anchor.shares)}
-                  </>
-                ) : (
-                  "No scored outcomes for this question yet."
-                )}
-              </p>
-            </Section>
-            <Section id="compare.trust" title="How far to trust this">
-              {v.weakest && (
-                <p>
-                  <b>Weakest persona · {v.weakest.name}</b>
-                  <br />
-                  {v.weakest.replies} replies · {v.weakest.why}
-                </p>
-              )}
-              {v.record && (
-                <p>
-                  {v.record.scored} scored forecasts under this setup.{" "}
-                  {v.record.beats_baselines ? "Ahead of baselines." : "No demonstrated lead over baselines."}
-                </p>
-              )}
-              {v.gaps?.map((g) => (
-                <p key={g.other}>
-                  {name(g.lead)} vs. {name(g.other)} · {percent(g.gap)} points {g.untested && <b className="tag">untested</b>}
-                  <br />
-                  {explain(g.why)}
-                </p>
-              ))}
-            </Section>
-            <Section id="compare.ranking" title="What would change the ranking">
-              <p>{explain(v.sensitivity) ?? v.withheld ?? "Waiting for the sensitivity runs."}</p>
-            </Section>
-          </div>
-          <Section id="compare.take" title="If you take a choice" note="Only the chosen forecasts go into the Ledger">
-            {v.choices.map((c) => {
+          <Section
+            id="compare.take"
+            title={v.open ? "Choose a next step" : "Review choices"}
+            note={v.open && "Only the choice you take goes into the Ledger"}
+          >
+            {v.choices.map((c, i) => {
               const run = shown?.choices.find((r) => r.choice === c.choice)?.seeds_done[0];
               const methods = v.methods.filter((m) => m.choices.includes(c.choice));
               return (
                 <form
+                  aria-label={sentence(c.about)}
                   key={c.choice}
                   className="decision-line"
                   onSubmit={async (e) => {
@@ -268,18 +264,24 @@ export function LiveCompare({ id }: { id: string }) {
                   }}
                 >
                   <div>
-                    <b>{c.about}</b>
-                    <p className="src">{explain(c.why)}</p>
-                    {c.opens
-                      .filter((q) => !q.forecast)
-                      .map((q) => (
-                        <p key={q.template}>
-                          {pretty(q.template)} · Not forecast. {explain(q.why_not)}
-                        </p>
+                    <div className="choice-h">
+                      <Swatch series={series(i)} />
+                      {sentence(c.about)}
+                    </div>
+                    <details>
+                      <summary>Forecast details</summary>
+                      <p>{rationale(c)}</p>
+                      {c.opens
+                        .filter((q) => !q.forecast)
+                        .map((q) => (
+                          <p key={q.template}>
+                            {pretty(q.template)} · Not forecast. {explain(q.why_not)}
+                          </p>
+                        ))}
+                      {c.not_forecast.map((q) => (
+                        <p key={q}>{pretty(q)} · Not forecast</p>
                       ))}
-                    {c.not_forecast.map((q) => (
-                      <p key={q}>{pretty(q)} · Not forecast</p>
-                    ))}
+                    </details>
                     {v.open && methods.length > 0 && (
                       <details>
                         <summary>Guidance used</summary>
@@ -294,17 +296,17 @@ export function LiveCompare({ id }: { id: string }) {
                   </div>
                   <div className="actions">
                     {run !== undefined && (
-                      <Link className="btn btn-s" href={"/s/" + key(id) + "/runs/" + run + "?job=" + key(v.job!)}>
+                      <Link className="btn" href={"/s/" + key(id) + "/runs/" + run + "?job=" + key(v.job!)}>
                         Open the runs
                       </Link>
                     )}
                     {c.role !== "do_nothing" && (
-                      <Link className="btn btn-s" href={practise(v.subject, id, c)}>
+                      <Link className="btn" href={practise(v.subject, id, c)}>
                         Rehearse
                       </Link>
                     )}
                     {v.open && (
-                      <button className="btn btn-s" disabled={busy || (p != null && p.state !== "done")}>
+                      <button className="btn btn-p" disabled={busy || (p != null && p.state !== "done")}>
                         I’m taking this
                       </button>
                     )}
@@ -314,6 +316,56 @@ export function LiveCompare({ id }: { id: string }) {
             })}
             {!v.open && <Link href="/ledger">Open Ledger</Link>}
           </Section>
+          <div className="three">
+            <Section id="compare.split" title="Why the runs split">
+              {!shown && <p>{v.withheld ?? "Waiting for runs."}</p>}
+              <ul className="learn">
+                {shown?.choices.map((c) => (
+                  <li key={c.choice}>
+                    <b>{sentence(name(c.choice))}</b>
+                    <span>{c.paths.why ? pathSummary(c.paths.why) : c.done ? "No split among completed paths." : "Waiting for runs."}</span>
+                  </li>
+                ))}
+              </ul>
+            </Section>
+            <Section id="compare.trust" title="How far to trust this">
+              {v.weakest && (
+                <p>
+                  <b>Weakest persona · {sentence(v.weakest.name)}</b>
+                  <br />
+                  {v.weakest.replies} replies · {fidelityReason(v.weakest.why)}
+                </p>
+              )}
+              {v.record && (
+                <p>
+                  {v.record.scored} scored forecasts under this setup.{" "}
+                  {v.record.beats_baselines ? "Ahead of baselines." : "No demonstrated lead over baselines."}
+                </p>
+              )}
+              {gapLeader && <b>Gaps from “{sentence(name(gapLeader))}”</b>}
+              {v.gaps?.map((g) => (
+                <details key={g.other} className="comparison-gap">
+                  <summary>
+                    {sentence(name(g.other))} · {percent(g.gap)} points {g.untested && <b className="tag">untested</b>}
+                  </summary>
+                  {explain(g.why) ?? "Both choices have a settled record."}
+                </details>
+              ))}
+            </Section>
+            <Section id="compare.ranking" title="What would change the ranking">
+              {sensitivity?.startsWith("nothing tried changes the lead") ? (
+                <>
+                  <p>The tests found no change in the lead.</p>
+                  <details>
+                    <summary>What was tested</summary>
+                    {sentence(sensitivity)}
+                  </details>
+                </>
+              ) : (
+                <p>{sentence(sensitivity ?? v.withheld ?? "Waiting for the sensitivity runs.")}</p>
+              )}
+            </Section>
+          </div>
         </div>
       )}
     </Screen>

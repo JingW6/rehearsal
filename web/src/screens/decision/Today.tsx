@@ -3,7 +3,23 @@ import { Link } from "../../app/Link";
 import { Card } from "../../parts/Panel";
 import { CountedList } from "../../parts/CountedList";
 import { Figures, Swatch } from "../../parts/Lists";
-import { type Base, type Choice, type Verdict, date, key, pretty, series, practise, Pick, Screen, Section, useRemote } from "./shared";
+import {
+  type Base,
+  type Choice,
+  type Verdict,
+  date,
+  key,
+  pretty,
+  series,
+  sentence,
+  rationale,
+  fidelityReason,
+  practise,
+  Pick,
+  Screen,
+  Section,
+  useRemote,
+} from "./shared";
 
 type Situation = {
   id: string;
@@ -163,22 +179,33 @@ export function LiveToday() {
   const card = (s: Situation) => (
     <Card key={s.id} className="sit" as="article">
       <div className="sit-top">
+        <h3>{s.quote === s.text ? <q>{s.text}</q> : s.text}</h3>
         <span className="tag">Decide by {date(s.deadline)}</span>
-        <h3>{s.text}</h3>
       </div>
       <p className="sit-why" data-why="">
-        Surfaced by {s.trigger === "advisor/described" ? "your description" : pretty(s.trigger)} · {s.subject}.{" "}
-        {s.quote ? <q className="ev">{s.quote}</q> : s.record && <>Record {s.record}</>}
+        {sentence(s.subject)} · {s.trigger === "advisor/described" ? "Described by you" : "Surfaced by " + pretty(s.trigger)}
+        {s.quote
+          ? s.quote !== s.text && (
+              <>
+                {" "}
+                · <q className="ev">{s.quote}</q>
+              </>
+            )
+          : s.record && <> · Record {s.record}</>}
       </p>
       <div className="choices">
         {s.choices.map((c, i) => (
           <div key={c.choice} className={s.verdict?.choice === c.choice ? "choice rec" : "choice"}>
             <div className="choice-h">
               <Swatch series={series(i)} />
-              {c.about}
+              {sentence(c.about)}
             </div>
-            <p>{c.why.replace("advisor/described", "a situation you described")}</p>
-            {c.role !== "do_nothing" && <Link href={practise(s.subject, s.id, c)}>Rehearse</Link>}
+            <p>{rationale(c)}</p>
+            {c.role !== "do_nothing" && (
+              <Link className="btn btn-s" href={practise(s.subject, s.id, c)}>
+                Rehearse
+              </Link>
+            )}
           </div>
         ))}
       </div>
@@ -191,7 +218,7 @@ export function LiveToday() {
         <button disabled={busy} className="btn btn-s" onClick={() => post("/situations/" + key(s.id) + "/dismiss")}>
           Dismiss
         </button>
-        <Link className="btn" href={"/s/" + key(s.id)}>
+        <Link className="btn btn-p" href={"/s/" + key(s.id)}>
           Compare choices
         </Link>
       </div>
@@ -226,48 +253,61 @@ export function LiveToday() {
       {v && board && (
         <div className="cols">
           <div className="stack">
-            {describe && (
-              <form
-                className="interview"
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  const fields = new FormData(e.currentTarget);
-                  const r = await post<{ described: string }>("/recommend", {
-                    wait_ms: 0,
-                    text: fields.get("text"),
-                    about: fields.get("about") || undefined,
-                  });
-                  if (r) {
-                    added(r.described);
-                    open(false);
-                  }
-                }}
-              >
-                <label>
-                  Situation in your words
-                  <textarea name="text" required rows={3} autoFocus />
-                </label>
-                <label>
-                  About whom
-                  <select name="about">
-                    <option value="">Find a name in my description</option>
-                    {v.people.map((p) => (
-                      <option key={p} value={p}>
-                        {p}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <div className="actions">
-                  <button disabled={busy} className="btn btn-p">
-                    {busy ? "Simulating…" : "Add situation"}
-                  </button>
-                  <button className="btn" type="button" onClick={() => open(false)}>
-                    Cancel
-                  </button>
+            {describe &&
+              (v.people.length === 0 ? (
+                <div className="interview">
+                  <p>First, add the person this situation is about. Then come back here to describe it.</p>
+                  <div className="actions">
+                    <Link className="btn btn-p" href="/world">
+                      Add someone in World
+                    </Link>
+                    <button className="btn" onClick={() => open(false)}>
+                      Cancel
+                    </button>
+                  </div>
                 </div>
-              </form>
-            )}
+              ) : (
+                <form
+                  className="interview"
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const fields = new FormData(e.currentTarget);
+                    const r = await post<{ described: string }>("/recommend", {
+                      wait_ms: 0,
+                      text: fields.get("text"),
+                      about: fields.get("about") || undefined,
+                    });
+                    if (r) {
+                      added(r.described);
+                      open(false);
+                    }
+                  }}
+                >
+                  <label>
+                    Situation in your words
+                    <textarea name="text" required rows={3} autoFocus />
+                  </label>
+                  <label>
+                    About whom
+                    <select name="about">
+                      <option value="">Find a name in my description</option>
+                      {v.people.map((p) => (
+                        <option key={p} value={p}>
+                          {p}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <div className="actions">
+                    <button disabled={busy} className="btn btn-p">
+                      {busy ? "Simulating…" : "Add situation"}
+                    </button>
+                    <button className="btn" type="button" onClick={() => open(false)}>
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              ))}
             <Section id="today.situations" title="Situations" bare empty={!cards.length ? "No situation needs a decision today." : undefined}>
               {cards.map(card)}
             </Section>
@@ -284,7 +324,12 @@ export function LiveToday() {
               >
                 {later.map(nudge)}
               </CountedList>
-              <CountedList name="Held back" count={held.length} note="Kept for up to 14 days" open={held.some((s) => s.id === newId)}>
+              <CountedList
+                name="Held back"
+                count={held.length}
+                note="Kept for up to 14 days"
+                open={held.some((s) => s.id === newId) || (!cards.length && held.length === 1)}
+              >
                 {held.map(card)}
               </CountedList>
               <CountedList name="Missed" count={missed.length} note="Past the deadline">
@@ -385,9 +430,9 @@ export function LiveToday() {
                 {v.health.map((p) => (
                   <li key={p.name}>
                     <b>
-                      <Link href={"/chat/" + key(p.name)}>{p.name}</Link> · {p.replies} replies
+                      <Link href={"/chat/" + key(p.name)}>{sentence(p.name)}</Link> · {p.replies} replies
                     </b>
-                    <span>{p.why}</span>
+                    <span>{fidelityReason(p.why)}</span>
                   </li>
                 ))}
               </ul>
@@ -396,7 +441,7 @@ export function LiveToday() {
                 {v.triggers.map((t) => (
                   <li key={t.trigger}>
                     <b>
-                      {pretty(t.trigger)} · {pretty(t.mode)}
+                      {sentence(pretty(t.trigger))} · {pretty(t.mode)}
                     </b>
                     <span>
                       {t.dismissed} dismissed of {t.of}. {t.note}
