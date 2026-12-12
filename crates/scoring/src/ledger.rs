@@ -144,13 +144,25 @@ impl Ledger {
         self.scores.get(row)
     }
 
-    /// A forecast is already held for this question: the same template, subject and
-    /// opening.
-    pub fn holds(&self, template: &QuestionTemplateId, subject: &EntityId, opened: Time) -> bool {
+    /// A forecast is already held for this question: the same template and subject,
+    /// opened by the same record, given as its id and the ids of the versions it replaces.
+    /// A forecast committed before questions named their stimulus holds what it held
+    /// then: every question of its template and subject opened in the same second.
+    pub fn holds(
+        &self,
+        template: &QuestionTemplateId,
+        subject: &EntityId,
+        versions: &[EventId],
+        opened: Time,
+    ) -> bool {
         self.forecasts.iter().any(|f| {
-            f.question.template == *template
-                && f.question.subject == *subject
-                && f.question.opened == opened
+            let q = &f.question;
+            q.template == *template
+                && q.subject == *subject
+                && match &q.stimulus {
+                    Some(s) => versions.contains(s),
+                    None => q.opened == opened,
+                }
         })
     }
 }

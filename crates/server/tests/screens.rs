@@ -504,6 +504,195 @@ fn forecasts_open_on_one_archive_and_settle_on_a_later_one() {
 }
 
 // ---------------------------------------------------------------------------
+// Issue #53: two requests to the same people in the same second are four questions.
+
+/// `archive` added through the importer `format`, as source `mail`.
+fn add_as(file: &ServerFile, archive: &str, format: &str) -> serde_json::Value {
+    let (code, body) = send_json(
+        file,
+        "POST",
+        "/add",
+        &serde_json::json!({
+            "path": fixture(archive),
+            "format": format,
+            "source": "mail",
+            "me": ["sam@example.com"],
+        }),
+    );
+    assert_eq!(code, 200, "{body}");
+    body
+}
+
+/// Each forecast's subject and the Message-ID of the request that opened it, sorted.
+fn requests(root: &Path) -> Vec<(String, String)> {
+    let db = Db::open(root).unwrap();
+    let ingest = ingest::Ingest::open(&db).unwrap();
+    let ledger = scoring::ledger::Ledger::read(&db, Time::LATEST).unwrap();
+    let mut out: Vec<(String, String)> = ledger
+        .forecasts()
+        .iter()
+        .map(|f| {
+            let request = match &f.question.stimulus {
+                Some(id) => ingest.seen_via(id).unwrap().remove(0).native_id,
+                None => "no request named".to_owned(),
+            };
+            (f.question.subject.to_string(), request)
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+fn four() -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for who in ["dan", "maya"] {
+        for id in ["<s1.sam@example.com>", "<s3.sam@example.com>"] {
+            out.push((who.to_owned(), id.to_owned()));
+        }
+    }
+    out
+}
+
+#[test]
+fn two_requests_in_the_same_second_open_four_forecasts_once_through_replays_and_a_restart() {
+    let root = world_folder("screens-same-second");
+    let clock = clock();
+    clock.set(t("2026-12-07T10:30:00Z"));
+    let running = screens_server(&root, &clock);
+    let file = running.info().clone();
+
+    // Two requests sent at 10:00:00 to Maya and Dan, in two conversations.
+    let body = add_as(&file, "mail/same-second.mbox", "mbox");
+    assert_eq!(body["counts"]["added"], 3, "{body}");
+    assert_eq!(requests(&root), four());
+    let open = rows(&view(&file, "ledger"));
+    assert_eq!(open.len(), 4, "{open:#?}");
+    assert_eq!(tile(&view(&file, "ledger"), "Open forecasts")["value"], "4");
+
+    // The same file again, then the same mail as Gmail's export: nothing new.
+    for format in ["mbox", "takeout"] {
+        let body = add_as(&file, "mail/same-second.mbox", format);
+        assert_eq!(body["counts"]["added"], 0, "{format}: {body}");
+        assert_eq!(requests(&root), four(), "{format}");
+    }
+
+    // After a restart, the same file once more: nothing new.
+    drop(running);
+    let running = screens_server(&root, &clock);
+    let file = running.info().clone();
+    let body = add_as(&file, "mail/same-second.mbox", "mbox");
+    assert_eq!(body["counts"]["added"], 0, "{body}");
+    assert_eq!(requests(&root), four());
+
+    // Maya answers the river survey at noon; Dan answers neither request, and the mail
+    // is read past his window. Each forecast is settled by a row of its own.
+    clock.set(t("2026-12-10T12:00:00Z"));
+    add(&file, "mail/later.mbox", "mail");
+    let db = Db::open(&root).unwrap();
+    let ingest = ingest::Ingest::open(&db).unwrap();
+    let ledger = scoring::ledger::Ledger::read(&db, Time::LATEST).unwrap();
+    let native = |id: &kernel::nouns::EventId| ingest.seen_via(id).unwrap().remove(0).native_id;
+    let mut settled = Vec::new();
+    for f in ledger.forecasts() {
+        let rows = ledger.settlements(&f.id);
+        assert_eq!(rows.len(), 1, "one row for {}", f.id);
+        let request = native(f.question.stimulus.as_ref().unwrap());
+        let value = match &rows[0].found {
+            kernel::ledger::Resolved::Value(v) => v.as_text().unwrap().to_owned(),
+            other => panic!("{other:?}"),
+        };
+        let cites: Vec<String> = rows[0].cites.iter().map(native).collect();
+        settled.push((f.question.subject.to_string(), request, value, cites));
+    }
+    settled.sort();
+    let dan: Vec<_> = settled.iter().filter(|s| s.0 == "dan").collect();
+    assert!(
+        dan.iter().all(|s| s.2 == "no" && s.3.is_empty()),
+        "{dan:#?}"
+    );
+    let survey = settled
+        .iter()
+        .find(|s| s.0 == "maya" && s.1 == "<s1.sam@example.com>")
+        .unwrap();
+    assert_eq!(survey.2, "yes");
+    assert_eq!(survey.3, ["<m2.maya@example.org>"]);
+    // Her reply is in the survey's conversation, so it does not answer the other request
+    // (issue #52): that forecast resolves on its own, as Dan's do.
+    let other = settled
+        .iter()
+        .find(|s| s.0 == "maya" && s.1 == "<s3.sam@example.com>")
+        .unwrap();
+    assert_eq!((other.2.as_str(), other.3.len()), ("no", 0), "{other:#?}");
+    assert_eq!(settled.len(), 4);
+}
+
+/// The app's hooks with the fixed model, in a process that stops right after the first
+/// forecasts are committed, before the request that opened them is stored.
+struct StopsAfterForecasts<'d>(Box<dyn ingest::Hooks + 'd>);
+
+impl ingest::Hooks for StopsAfterForecasts<'_> {
+    fn open(&self, db: &Db, record: &Event, now: Time) -> Result<(), String> {
+        self.0.open(db, record, now)?;
+        let ledger = scoring::ledger::Ledger::read(db, Time::LATEST).map_err(|e| e.0)?;
+        if ledger.forecasts().is_empty() {
+            Ok(())
+        } else {
+            Err("the process stopped".into())
+        }
+    }
+
+    fn settle(&self, db: &Db, now: Time) -> Result<(), String> {
+        self.0.settle(db, now)
+    }
+}
+
+#[test]
+fn forecasts_made_before_a_crash_are_not_made_again_when_the_mail_comes_back_through_takeout() {
+    let root = world_folder("screens-same-second-crash");
+    let now = t("2026-12-07T10:30:00Z");
+    let db = Db::open(&root).unwrap();
+    let stopped = ingest::add_file(
+        &db,
+        &ingest::AddFile {
+            path: fixture("mail/same-second.mbox"),
+            format: sources::files::Format::Mbox,
+            options: sources::files::Options {
+                me: vec!["sam@example.com".into()],
+                ..Default::default()
+            },
+            source: kernel::nouns::SourceId::new("mail"),
+        },
+        &StopsAfterForecasts(wire::hooks::<Fixed>(&db)),
+        now,
+    );
+    assert!(stopped.is_err());
+    // The first request's two forecasts are in; the request is not stored.
+    let ledger = scoring::ledger::Ledger::read(&db, Time::LATEST).unwrap();
+    assert_eq!(ledger.forecasts().len(), 2);
+    let stored = kernel::api::Store::read(
+        &db,
+        kernel::api::LogId::Observed,
+        &kernel::api::Cut {
+            recorded_at: Time::LATEST,
+        },
+    )
+    .unwrap()
+    .rows
+    .len();
+    assert_eq!(stored, 1, "only Maya's draft is stored");
+    drop(db);
+
+    // The app starts again, and the same mail is added as Gmail's export.
+    let clock = clock();
+    clock.set(now);
+    let running = screens_server(&root, &clock);
+    let file = running.info().clone();
+    let body = add_as(&file, "mail/same-second.mbox", "takeout");
+    assert_eq!(body["counts"]["added"], 2, "{body}");
+    assert_eq!(requests(&root), four());
+}
+
+// ---------------------------------------------------------------------------
 // Issue #52: a message in another conversation does not settle a reply forecast.
 
 #[test]
