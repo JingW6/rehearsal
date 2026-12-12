@@ -139,7 +139,11 @@ pub fn display(ledger: &Ledger, setup: &str, at: Time) -> Coverage {
             let Resolved::Value(Value::Text(outcome)) = &row.found else {
                 return None;
             };
-            Some((row.recorded_at, i, conformal::score(p, outcome)))
+            // Revising the citation does not move a score to the end of the sequence.
+            let at = ledger
+                .score_of(&row.id)
+                .map_or(row.recorded_at, |s| s.recorded_at);
+            Some((at, i, conformal::score(p, outcome)))
         })
         .collect();
     settled.sort_by_key(|&(at, i, _)| (at, i));

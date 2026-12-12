@@ -7,6 +7,9 @@ use store::Db;
 use crate::Result;
 
 const SCHEMA: &str = "
+-- Both checks of the last append time need the maximum across all sources.
+CREATE INDEX IF NOT EXISTS ingest_cursors_recorded ON cursors (recorded_at);
+
 CREATE TABLE IF NOT EXISTS ingest_lines (
     seq INTEGER PRIMARY KEY,
     record TEXT NOT NULL,
@@ -67,7 +70,8 @@ CREATE TABLE IF NOT EXISTS ingest_merges (
 pub(crate) fn make(db: &Db) -> Result<()> {
     let have: bool = db.read_sql(|c| {
         c.query_row(
-            "SELECT count(*) = 1 FROM sqlite_schema WHERE name = 'ingest_merges'",
+            "SELECT count(*) = 2 FROM sqlite_schema
+             WHERE name IN ('ingest_merges', 'ingest_cursors_recorded')",
             [],
             |r| r.get(0),
         )

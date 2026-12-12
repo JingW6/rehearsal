@@ -176,6 +176,8 @@ enum Write {
 pub struct Pending {
     writes: VecDeque<Write>,
     committed: Committed,
+    /// Hold only the last append across Keep, until its Settle step.
+    appended: Option<(Vec<Row>, Option<Cursor>)>,
     /// The time of this batch's last append: later writes are never before it.
     floor: Time,
 }
@@ -391,10 +393,16 @@ impl Ingest<'_> {
                 writes.push_back(Write::Settle);
             }
         }
+        // A retry after a crash between Record and Settle may have nothing
+        // left to append, even though a committed answer still needs settling.
+        if !writes.iter().any(|w| matches!(w, Write::Settle)) {
+            writes.push_back(Write::Settle);
+        }
         committed.done.sort_by_key(|d| (d.part, d.index));
         Ok(Pending {
             writes,
             committed,
+            appended: None,
             floor: Time::EARLIEST,
         })
     }
@@ -421,8 +429,12 @@ impl Ingest<'_> {
                     row.recorded_at = at;
                 }
                 let rows: Vec<Row> = rows.into_iter().map(Row::Event).collect();
-                self.db
+                let result = self
+                    .db
                     .append(LogId::Observed, at, &rows, cursor.as_ref())?;
+                // A link found at append time means another writer got there
+                // first. In that case only a full settle is safe.
+                pending.appended = (result.linked == 0).then_some((rows, cursor));
                 pending.floor = at;
             }
             Write::Keep(records) => {
@@ -431,7 +443,11 @@ impl Ingest<'_> {
                     self.keep_rows(rows)?;
                 }
             }
-            Write::Settle => hooks.settle(self.db, now).map_err(IngestError::Hook)?,
+            Write::Settle => match pending.appended.take() {
+                Some((rows, cursor)) => hooks.settle_after(self.db, now, &rows, cursor.as_ref()),
+                None => hooks.settle(self.db, now),
+            }
+            .map_err(IngestError::Hook)?,
         }
         Ok(!pending.writes.is_empty())
     }

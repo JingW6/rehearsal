@@ -123,6 +123,8 @@ impl QuestionTemplate {
             controlled_by: self.controlled_by,
             grace: self.grace,
             carriers,
+            stimulus: None,
+            conversation: Vec::new(),
         }
     }
 }
@@ -143,6 +145,15 @@ pub struct Question {
     pub controlled_by: Controller,
     pub grace: Span,
     pub carriers: Vec<SourceId>,
+    /// The record that opened it, when one did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stimulus: Option<EventId>,
+    /// The conversation an answer must come in, for an observer that reads one: digests
+    /// of the ids that name the stimulus's thread, never the ids themselves, so a
+    /// forecast keeps nothing readable of them after erasure. Empty when the stimulus
+    /// names no thread, and for a question asked before conversations were kept.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub conversation: Vec<String>,
 }
 
 impl Question {

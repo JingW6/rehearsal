@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use serde::de::DeserializeOwned;
 
+use super::records::is_record_type;
 use super::{
     BehaviourDef, ChoiceTemplate, Grounding, KindDef, Manifest, Pack, Schema, Target, ValueType,
 };
@@ -169,7 +170,7 @@ fn finish(
     uses: &[&Pack],
     mut reasons: Vec<String>,
 ) -> Result<Pack, LoadError> {
-    let mut full = Schema::default();
+    let mut full = Schema::base();
     for pack in uses {
         reasons.extend(full.merge(&pack.full));
     }
@@ -284,6 +285,13 @@ fn validate(manifest: &Manifest, own: &Schema, full: &Schema) -> Vec<String> {
         );
     }
 
+    // A record type is the kernel's: a pack names it and does not declare it.
+    for id in own.event_types.keys().filter(|id| is_record_type(id)) {
+        r.push(format!(
+            "event type {id} is a record type the kernel declares; name it without declaring it"
+        ));
+    }
+
     // Names: pack/name, in this pack, and versions in the name where they score.
     let mut name = |what: &str, id: &str, needs_version: bool| match namespace_of(id) {
         Some(p) if p == pack => {
@@ -297,7 +305,7 @@ fn validate(manifest: &Manifest, own: &Schema, full: &Schema) -> Vec<String> {
     for id in own.kinds.keys() {
         name("kind", id.as_str(), false);
     }
-    for id in own.event_types.keys() {
+    for id in own.event_types.keys().filter(|id| !is_record_type(id)) {
         name("event type", id.as_str(), false);
     }
     for id in own.relation_types.keys() {
