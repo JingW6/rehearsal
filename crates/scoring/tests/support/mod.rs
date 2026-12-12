@@ -71,6 +71,11 @@ impl Folder {
             root,
         }
     }
+
+    /// The same folder opened again, as after a restart.
+    pub fn reopen(&self) -> Db {
+        Db::open(&self.root).expect("the data folder opens again")
+    }
 }
 
 impl Drop for Folder {

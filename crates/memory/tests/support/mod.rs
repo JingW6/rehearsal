@@ -167,6 +167,7 @@ pub fn forecast(subject: &str, opened: Time, yes: f64) -> Forecast {
         controlled_by: Controller::Others,
         grace: days(7),
         carriers: Vec::new(),
+        stimulus: None,
     };
     let frame = Frame {
         as_of: opened,

@@ -123,6 +123,7 @@ impl QuestionTemplate {
             controlled_by: self.controlled_by,
             grace: self.grace,
             carriers,
+            stimulus: None,
         }
     }
 }
@@ -143,6 +144,12 @@ pub struct Question {
     pub controlled_by: Controller,
     pub grace: Span,
     pub carriers: Vec<SourceId>,
+    /// The record that opened it, named by its first version's id: two requests to one
+    /// person in the same second are two questions. None for a question no record
+    /// opened, and for one committed before questions named their stimulus; such a
+    /// question is written as it was before, so its forecast keeps its id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stimulus: Option<EventId>,
 }
 
 impl Question {
