@@ -2596,6 +2596,7 @@ dependencies = [
  "server",
  "sources",
  "spec",
+ "stats",
  "store",
  "tokio",
  "toml_edit",

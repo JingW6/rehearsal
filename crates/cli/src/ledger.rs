@@ -1,6 +1,6 @@
 //! `rehearsal ledger` (package 2.4, sentence 7): the Ledger's rows in the terminal. It
-//! reads the server's `/view/ledger`, the document the Ledger screen reads, so the
-//! terminal and the screen show the same rows. The server is started first if none runs.
+//! reads the full JSON export in the screen's order, including every correction.
+//! The server is started first if none runs.
 
 use std::process::{Command as Process, ExitCode, Stdio};
 use std::time::Duration;
@@ -47,7 +47,7 @@ fn server(ctx: &Context) -> Result<ServerFile, String> {
 
 fn view(ctx: &Context) -> Result<Value, String> {
     let file = server(ctx)?;
-    let reply = client::request(&file, "GET", "/view/ledger", WAIT)
+    let reply = client::request(&file, "GET", "/export/ledger.json", WAIT)
         .map_err(|e| format!("the server did not answer: {e}"))?;
     let json: Value = serde_json::from_str(&reply.body).unwrap_or(Value::Null);
     if reply.status != 200 {

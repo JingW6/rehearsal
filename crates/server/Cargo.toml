@@ -22,6 +22,7 @@ sources = { path = "../sources" }
 # Package 2.4: the scoring hooks of a sync, the engine's forms, and the Ledger and
 # Sources screens' times in your time zone.
 scoring = { path = "../scoring" }
+stats = { path = "../stats" }
 forms = { path = "../forms" }
 # Issue #56: committed episodes reach memory's write path through the gateway, and cited
 # beliefs are stepped when the ledger settles.

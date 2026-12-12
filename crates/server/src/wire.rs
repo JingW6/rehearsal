@@ -19,6 +19,9 @@
 //!   forecast used go through [`remember::cite`](crate::remember::cite) as it opens, and a
 //!   settle that adds a resolution or a correction steps the beliefs cited.
 
+mod settlement;
+
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::marker::PhantomData;
 use std::path::Path;
@@ -26,7 +29,7 @@ use std::path::Path;
 use ingest::Hooks;
 use ingest::job::Wire;
 use jiff::tz::TimeZone;
-use kernel::api::Source;
+use kernel::api::{Cursor, Row, Source};
 use kernel::engine::World;
 use kernel::nouns::{Entity, EntityId, Event, EventType, KindId, SourceId, Span, Time, Value};
 use kernel::schema::{Manifest, Pack, Schema, load_pack};
@@ -100,6 +103,7 @@ pub fn hooks<M: Model>(db: &Db) -> Box<dyn Hooks + '_> {
     match Loop::read(db) {
         Ok(found) => Box::new(ScoringHooks::<M> {
             found,
+            last: RefCell::default(),
             model: PhantomData,
         }),
         Err(why) => Box::new(Broken(why)),
@@ -140,6 +144,7 @@ impl Loop {
 
 struct ScoringHooks<M> {
     found: Loop,
+    last: RefCell<Option<settlement::Checkpoint>>,
     model: PhantomData<M>,
 }
 
@@ -156,6 +161,7 @@ impl<M: Model> Hooks for ScoringHooks<M> {
     }
 
     fn settle(&self, db: &Db, now: Time) -> Result<(), String> {
+        self.last.take();
         if !has_forecasts(db)? {
             return Ok(());
         }
@@ -170,6 +176,23 @@ impl<M: Model> Hooks for ScoringHooks<M> {
             remember::settle(db, now)?;
         }
         Ok(())
+    }
+
+    fn settle_after(
+        &self,
+        db: &Db,
+        now: Time,
+        rows: &[Row],
+        cursor: Option<&Cursor>,
+    ) -> Result<(), String> {
+        settlement::Checkpoint::settle_after(
+            &mut self.last.borrow_mut(),
+            &self.found,
+            db,
+            now,
+            rows,
+            cursor,
+        )
     }
 }
 

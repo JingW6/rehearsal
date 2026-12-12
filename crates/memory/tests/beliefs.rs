@@ -470,6 +470,51 @@ fn a_correction_row_reverses_exactly_the_step_its_record_caused() {
 }
 
 #[test]
+fn a_new_reply_citation_keeps_the_step_until_the_answer_changes() {
+    let db = world("new-citation");
+    let memory = Memory::open(&db).unwrap();
+    let b = candidate(&memory);
+    let opened = t("2026-09-11T09:00:00Z");
+    let f = forecast(MAYA, opened, 0.30);
+    ledger(&db, opened, vec![Row::Forecast(f.clone())]);
+    memory
+        .cite(
+            &f.id,
+            &Citation {
+                belief: b.clone(),
+                expects: "yes".into(),
+                record: EventId::new("a1"),
+                thread: "ta".into(),
+                at: t(FIRST),
+                situation: Vec::new(),
+            },
+            opened,
+        )
+        .unwrap();
+    let at = opened.plus(hours(2));
+    let mut answer = resolution(&f, "yes", at);
+    answer.cites = vec![EventId::new("noon")];
+    ledger(&db, at, vec![Row::Resolution(answer.clone())]);
+    assert_eq!(memory.settle(at).unwrap().stepped, 1);
+    let versions = memory.versions(&b).unwrap();
+
+    let later = at.plus(hours(1));
+    let mut evidence = correction(&f, &answer.id, "yes", later);
+    evidence.cites = vec![EventId::new("earlier")];
+    ledger(&db, later, vec![Row::Correction(evidence.clone())]);
+    assert_eq!(memory.settle(later).unwrap(), Default::default());
+    assert_eq!(memory.versions(&b).unwrap(), versions);
+
+    // A subsequent change in value still reverses the original step exactly once.
+    let end = opened.plus(days(1));
+    let changed = correction(&f, &evidence.id, "no", end);
+    ledger(&db, end, vec![Row::Correction(changed)]);
+    assert_eq!(memory.settle(end).unwrap().reversed, 1);
+    assert!((conf(&memory, &b) - 0.50).abs() < 1e-9);
+    assert_eq!(memory.settle(end).unwrap(), Default::default());
+}
+
+#[test]
 fn a_surprise_is_tested_against_the_situation_before_the_belief_moves() {
     let db = world("situation");
     let memory = Memory::open(&db).unwrap();

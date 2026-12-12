@@ -240,6 +240,9 @@
     "Forecasts": {
       "type": "object",
       "properties": {
+        "page": {
+          "$ref": "#/definitions/ForecastPage"
+        },
         "rows": {
           "type": "array",
           "items": {
@@ -251,6 +254,28 @@
         "rows"
       ],
       "additionalProperties": false
+    },
+    "ForecastPage": {
+      "type": "object",
+      "properties": {
+        "through": {
+          "type": "number",
+          "description": "Newest forecast on this page, counting from the oldest (one-based)."
+        },
+        "total": {
+          "type": "number"
+        },
+        "size": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "through",
+        "total",
+        "size"
+      ],
+      "additionalProperties": false,
+      "description": "Forecast counts, independent of how many correction rows each has."
     },
     "LedgerRow": {
       "anyOf": [
@@ -268,6 +293,10 @@
     "OpenRow": {
       "type": "object",
       "properties": {
+        "rowKey": {
+          "$ref": "#/definitions/Text",
+          "description": "Stable across live refreshes, including a correction to an older entry."
+        },
         "text": {
           "$ref": "#/definitions/Text"
         },
@@ -349,6 +378,10 @@
     "VoidRow": {
       "type": "object",
       "properties": {
+        "rowKey": {
+          "$ref": "#/definitions/Text",
+          "description": "Stable across live refreshes, including a correction to an older entry."
+        },
         "text": {
           "$ref": "#/definitions/Text"
         },
@@ -382,6 +415,10 @@
     "ScoredRow": {
       "type": "object",
       "properties": {
+        "rowKey": {
+          "$ref": "#/definitions/Text",
+          "description": "Stable across live refreshes, including a correction to an older entry."
+        },
         "text": {
           "$ref": "#/definitions/Text"
         },
