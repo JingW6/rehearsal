@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { ScreenId } from "../view";
+import { served } from "../data/source";
 
 export interface Route {
   screen: ScreenId | "missing";
@@ -8,11 +9,18 @@ export interface Route {
   run?: string;
 }
 
-/** The paths of the mock-up's address bar (design section 09). */
+/** Where `/` leads, the link `rehearsal up` prints: Today, or Sources while the server
+ * does not fill Today. */
+export function landing(): string {
+  return served("today") ? "/today" : "/sources";
+}
+
+/** The paths of the mock-up's address bar (design section 09). `/` is the landing screen. */
 export function match(pathname: string): Route {
   const p = pathname.replace(/\/+$/, "") || "/";
   let m: RegExpMatchArray | null;
-  if (p === "/" || p === "/today") return { screen: "today" };
+  if (p === "/") return match(landing());
+  if (p === "/today") return { screen: "today" };
   if ((m = p.match(/^\/s\/([\w-]+)$/))) return { screen: "compare", key: m[1] };
   if ((m = p.match(/^\/s\/([\w-]+)\/runs\/([\w-]+)$/))) return { screen: "runs", key: m[1], run: m[2] };
   if ((m = p.match(/^\/chat\/([\w-]+)$/))) return { screen: "rehearse", key: m[1] };

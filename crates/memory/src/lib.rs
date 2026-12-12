@@ -27,6 +27,8 @@
 //! - [`forget`]: erasing a person removes their episodes, beliefs, card versions and
 //!   vectors, from the database and every snapshot.
 //! - [`job`]: the consolidate and rebuild jobs, for the scheduler.
+//! - [`persona`]: the persona builder and tie strength the people pack reads (package
+//!   3.3).
 //!
 //! The library keeps its own tables beside the store's (`memory_*`), reached through
 //! [`store::Db::read_sql`] and [`store::Db::write_sql`]; belief versions go in the
@@ -51,6 +53,7 @@ mod embed;
 pub mod episode;
 pub mod forget;
 pub mod job;
+pub mod persona;
 pub mod retrieve;
 pub mod step;
 mod tables;

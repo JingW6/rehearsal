@@ -2,21 +2,26 @@
 //! and 5):
 //!
 //! - Every screen's address (`/today`, `/ledger`, `/sources`, …) serves the page built
-//!   by `web/`, from inside the binary, marked to read live data. `/assets/…` serves its
-//!   scripts, styles and fonts. Nothing is read from beside the binary.
+//!   by `web/`, from inside the binary, marked to read live data and naming the view
+//!   models this server fills (issue 54): the page links only to those screens, asks for
+//!   no other view, and opens `/` on Today once a module serves `/view/today`, on
+//!   Sources until then. `/assets/…` serves its scripts, styles and fonts. Nothing is
+//!   read from beside the binary.
 //! - A page opened with `?token=<token>`, the link `rehearsal up` prints, sets this
 //!   server's cookie and is sent on to the same address without the token.
 //! - `GET /view/ledger` and `GET /view/sources`: the view models, filled from the store.
 //! - `GET /export/ledger.csv` and `GET /export/ledger.json`: all rows, in screen order.
 //! - `GET /settings.toml`: the settings file the screens' setting lines link to.
-//! - `POST /drop?name=<file>`: a file dropped on Sources. It is kept in `inbox/` in the
-//!   data folder and read by the importer its extension names, as `rehearsal add`
-//!   reads it.
+//! - `POST /drop?name=<file>`: a file dropped on Sources. Only unrestricted sources
+//!   keep the original in `inbox/` after import.
+//!   For mail, X-Rehearsal-Me lists your addresses, separated by commas.
 //!
 //! "Sync now" is `POST /sync` of package 2.1. Each change is published on the event
 //! stream, and both screens fetch their view again when one arrives.
 
-use std::path::{Path, PathBuf};
+pub(crate) mod upload;
+
+use std::collections::BTreeSet;
 
 use ::sources::files::{Format, Options};
 use axum::Json;
@@ -122,6 +127,23 @@ fn without_token(uri: &Uri) -> String {
     }
 }
 
+/// The views this server fills, as the page names them: `ledger sources`. Each is the
+/// first part after `/view/` of a GET route, whichever module registered it.
+fn views(shared: &Shared) -> String {
+    let names: BTreeSet<&str> = shared
+        .gets()
+        .iter()
+        .filter_map(|path| path.strip_prefix("/view/")?.split('/').next())
+        .filter(|name| {
+            !name.is_empty()
+                && name
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        })
+        .collect();
+    names.into_iter().collect::<Vec<_>>().join(" ")
+}
+
 /// A screen: the built page, marked live. Opened with `?token=`, the cookie instead.
 async fn page(State(shared): State<Shared>, uri: Uri) -> Response {
     if guard::query_token(&uri).is_some() {
@@ -150,7 +172,12 @@ async fn page(State(shared): State<Shared>, uri: Uri) -> Response {
              then build the binary again",
         ));
     };
-    let html = String::from_utf8_lossy(index).replacen("<head>", &format!("<head>\n{LIVE}"), 1);
+    let named = format!(
+        r#"<meta name="rehearsal-views" content="{}">"#,
+        views(&shared)
+    );
+    let html =
+        String::from_utf8_lossy(index).replacen("<head>", &format!("<head>\n{LIVE}\n{named}"), 1);
     let mut r = html.into_response();
     r.headers_mut().insert(
         header::CONTENT_TYPE,
@@ -364,22 +391,6 @@ fn me(db: &store::Db) -> Result<Vec<String>, String> {
     .map_err(|e| e.0)
 }
 
-/// A free path for `name` in `dir`: the name, or the name with ` (2)`, ` (3)`, ….
-fn free_path(dir: &Path, name: &str) -> PathBuf {
-    let first = dir.join(name);
-    if !first.exists() {
-        return first;
-    }
-    let (stem, ext) = match name.rsplit_once('.') {
-        Some((s, e)) => (s, format!(".{e}")),
-        None => (name, String::new()),
-    };
-    (2..)
-        .map(|n| dir.join(format!("{stem} ({n}){ext}")))
-        .find(|p| !p.exists())
-        .expect("some number is free")
-}
-
 /// `POST /drop?name=<file>[&source=<source>]`: the body is the file.
 async fn drop<W: Wire + 'static>(
     State(shared): State<Shared>,
@@ -408,37 +419,76 @@ async fn drop<W: Wire + 'static>(
         .into_iter()
         .find(|s| !s.trim().is_empty())
         .unwrap_or_else(|| default_source.to_owned());
-    let dir = shared.root().join(INBOX);
-    if let Err(e) = tokio::fs::create_dir_all(&dir).await {
-        return refused(StatusCode::INTERNAL_SERVER_ERROR, e.to_string());
+    let mut options = Options::default();
+    if matches!(format, Format::Mbox | Format::Pst) {
+        options.me = request
+            .headers()
+            .get("x-rehearsal-me")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or_default()
+            .split(',')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(String::from)
+            .collect();
     }
-    let path = free_path(&dir, &name);
-    if let Err(r) = save(request.into_body(), &path).await {
-        let _ = tokio::fs::remove_file(&path).await;
+    let source = SourceId::new(source);
+    let prepare = shared.clone();
+    let id = source.clone();
+    let mut upload = match tokio::task::spawn_blocking(move || {
+        let scope = privacy::Book::open(prepare.db())
+            .and_then(|book| book.get(&id))
+            .map_err(|e| failed(e.0))?;
+        if let Some(scope) = scope {
+            scope
+                .may_read(privacy::Route::Direct)
+                .map_err(|why| refused(StatusCode::CONFLICT, why))?;
+        }
+        upload::Upload::begin(prepare, &id).map_err(|e| failed(e.to_string()))
+    })
+    .await
+    {
+        Ok(Ok(upload)) => upload,
+        Ok(Err(r)) => return r,
+        Err(e) => return failed(e.to_string()),
+    };
+    let file = match upload.file.try_clone() {
+        Ok(f) => tokio::fs::File::from_std(f),
+        Err(e) => return failed(e.to_string()),
+    };
+    if let Err(r) = save(request.into_body(), file).await {
         return r;
     }
     blocking(shared, move |shared| {
         let db = shared.db();
+        if matches!(format, Format::Mbox | Format::Pst) && options.me.is_empty() {
+            options.me = me(db).map_err(failed)?;
+        }
         let add = AddFile {
-            path: path.clone(),
+            path: upload.path.clone(),
             format,
-            options: Options {
-                me: me(db).map_err(failed)?,
-                zone: None,
-                account: None,
-                day_first: None,
-            },
-            source: SourceId::new(source),
+            options,
+            source,
         };
         let hooks = W::hooks(db);
-        let added = add_file(db, &add, hooks.as_ref(), shared.now())
+        let mut added = add_file(db, &add, hooks.as_ref(), shared.now())
             .map_err(|e| refused(StatusCode::UNPROCESSABLE_ENTITY, e.to_string()))?;
+        let file = if added.may_keep_archive {
+            upload
+                .publish(&name)
+                .map_err(|e| failed(format!("Records imported, but the inbox copy failed: {e}")))?
+        } else {
+            name
+        };
+        upload.close().map_err(|e| failed(e.to_string()))?;
+        added.receipt.file = file.clone();
         shared.events().publish(
             "drop",
             serde_json::json!({ "source": add.source, "counts": added.counts }),
         );
         Ok(Json(serde_json::json!({
-            "file": path.file_name().map(|n| n.to_string_lossy().into_owned()),
+            "file": file,
+            "kept": added.may_keep_archive,
             "source": add.source,
             "receipt": added.receipt.to_string(),
             "counts": added.counts,
@@ -448,10 +498,9 @@ async fn drop<W: Wire + 'static>(
     .await
 }
 
-/// Write a request body to `path`, up to [`DROP_LIMIT`].
-async fn save(body: Body, path: &Path) -> Result<(), Response> {
+/// Write a request body to the private staging file, up to [`DROP_LIMIT`].
+async fn save(body: Body, mut out: tokio::fs::File) -> Result<(), Response> {
     let io = |e: std::io::Error| refused(StatusCode::INTERNAL_SERVER_ERROR, e.to_string());
-    let mut out = tokio::fs::File::create_new(path).await.map_err(io)?;
     let mut stream = body.into_data_stream();
     let mut written: u64 = 0;
     while let Some(chunk) = stream.next().await {

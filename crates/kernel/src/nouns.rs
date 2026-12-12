@@ -273,6 +273,7 @@ pub enum Value {
     Bool(bool),
     Number(f64),
     Text(String),
+    Decimal(Box<crate::decimal::Amount>),
 }
 
 impl Value {
@@ -302,6 +303,7 @@ impl fmt::Display for Value {
             Value::Bool(b) => write!(f, "{b}"),
             Value::Number(n) => write!(f, "{n}"),
             Value::Text(t) => f.write_str(t),
+            Value::Decimal(d) => write!(f, "{d}"),
         }
     }
 }

@@ -174,3 +174,49 @@ fn the_encryption_build_keeps_a_keyed_file_unreadable_without_its_key() {
             .is_err()
     );
 }
+
+#[test]
+fn earlier_scores_keep_their_numbers_and_append_only_guard() {
+    for version in [1, 2] {
+        let root = scratch("decimal-upgrade");
+        fs::create_dir_all(&root).unwrap();
+        let conn = Connection::open(root.join("rehearsal.db")).unwrap();
+        conn.execute_batch(include_str!("../src/sql/0001.sql"))
+            .unwrap();
+        if version == 2 {
+            conn.execute_batch(include_str!("../src/sql/0002.sql"))
+                .unwrap();
+        }
+        conn.pragma_update(None, "user_version", version).unwrap();
+        conn.execute_batch(
+            "INSERT INTO forecasts VALUES (1,'f','s','t','e','shadow',0,'{}','{}','{}',0);
+            INSERT INTO scores VALUES (2,'old','f','r','brier',0.125,'{}','s',0,0);",
+        )
+        .unwrap();
+        drop(conn);
+        let db = Db::open(&root).unwrap();
+        db.read_sql(|c| {
+            assert!(c.table_exists(None, "record_evidence")?);
+            let stored: (String, f64) = c.query_row(
+                "SELECT typeof(value), value FROM scores WHERE id='old'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )?;
+            assert_eq!(stored, ("real".into(), 0.125));
+            assert!(
+                c.execute("UPDATE scores SET value=1 WHERE id='old'", [])
+                    .is_err()
+            );
+            c.execute(
+                "INSERT INTO scores VALUES (3,'exact','f','r2','pinball',?1,'{}','s',0,0)",
+                [r#"{"unit":"USD","amount":"0.0001"}"#],
+            )?;
+            assert!(
+                c.execute("DELETE FROM scores WHERE id='exact'", [])
+                    .is_err()
+            );
+            Ok(())
+        })
+        .unwrap();
+    }
+}

@@ -1,0 +1,5 @@
+choice: people/team_ask_them
+for: people/team
+about: ask the team what they think before proposing anything
+change: {inject: [{event: people/question}]}
+opens: [people/team_decision-v1]

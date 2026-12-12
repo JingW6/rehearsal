@@ -31,11 +31,13 @@
 
 pub mod client;
 pub mod commands;
+pub mod context_items;
 mod down;
 pub mod events;
 pub mod folder;
 mod guard;
 pub mod ingest_routes;
+pub mod judge_routes;
 pub mod remember;
 mod routes;
 mod run;

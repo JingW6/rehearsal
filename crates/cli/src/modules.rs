@@ -6,6 +6,11 @@
 use schedule::JobModule;
 use server::RouteModule;
 use server::commands::CommandModule;
+use server::context_items::ContextItems;
+
+/// #67: 3.4 passes this to its Entity and context routes. 4.4 registers its own
+/// reader here with `ContextItems::Registered`, whichever package lands first.
+pub const CONTEXT_ITEMS: ContextItems = ContextItems::Absent;
 
 /// Every HTTP route module.
 pub fn routes() -> Vec<RouteModule> {
@@ -17,6 +22,8 @@ pub fn routes() -> Vec<RouteModule> {
         // 2.4 · screens: every screen's page, /view/ledger, /view/sources,
         // /export/ledger.csv, /settings.toml, /drop.
         server::screens::routes::<server::wire::Scored>(),
+        // 3.3 · people pack: the judge's spot checks, /judge/checks.
+        server::judge_routes::routes(),
     ]
 }
 
@@ -27,6 +34,7 @@ pub fn commands() -> Vec<CommandModule> {
         crate::shell::module(),
         // 2.1 · records in: sync, add, ingest --stdin, scope.
         crate::records::module(),
+        crate::retention::module(),
         // 2.4 · screens: ledger.
         crate::ledger::module(),
     ]
@@ -46,5 +54,7 @@ pub fn jobs() -> Vec<JobModule> {
         server::remember::jobs::<server::remember::NoModel>(),
         // 3.1 · memory: consolidate when due, rebuild and compare cards monthly.
         memory::job::module(),
+        // 3.2 · learn: refit, calibrate and propose weekly; revise every 30 minutes.
+        learn::job::module::<learn::job::Packs>(),
     ]
 }

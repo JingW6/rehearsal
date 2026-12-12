@@ -1,18 +1,30 @@
 //! The persona the fidelity test asks: a person's card and a message you sent them, and
 //! the stance out of five their reply would take.
 //!
-//! A card is what package 3.1 builds from a person's records; here it is only its text,
-//! the label its text carries, and the records it was drawn from, so the harness can
-//! refuse a card built from records past the cut. [`ByGateway`] asks through the
+//! The harness checks the version of each card and both dates of every record it
+//! used. Only its text and label reach the predictor. [`ByGateway`] asks through the
 //! gateway, so the persona prompt is pinned, carries no tools, and a backtest replays
 //! from the cache.
 
 use gateway::{Answer, Content, Gateway, Label, Outcome, Request};
-use kernel::nouns::{EntityId, Time};
+use kernel::nouns::{EntityId, SourceId, Time};
+pub use memory::card::Evidence;
 use schemars::JsonSchema;
 use serde::Deserialize;
 
-use crate::fidelity::Case;
+use crate::split::Dated;
+
+impl Dated for Evidence {
+    fn key(&self) -> &str {
+        self.record.as_str()
+    }
+    fn at(&self) -> Time {
+        self.at
+    }
+    fn known_at(&self) -> Time {
+        self.recorded_at
+    }
+}
 
 /// A person's card, as the fidelity test reads it.
 #[derive(Clone, Debug, PartialEq)]
@@ -22,15 +34,40 @@ pub struct Card {
     /// The rule and sources of the records the text was derived from, so that a card
     /// drawn from work data goes only where work data may.
     pub label: Label,
-    /// The records it was drawn from, with their dates.
-    pub drawn_from: Vec<(String, Time)>,
+    /// When this version was available, independently of the dates of its inputs.
+    pub recorded_at: Time,
+    pub drawn_from: Vec<Evidence>,
 }
 
-/// One persona call: this card, this message, this seed.
+impl Card {
+    /// A replayed persona is a snapshot as of its frame. Even with only old
+    /// quotes, a later snapshot may include newer beliefs or retrieval choices.
+    pub fn from_persona(p: memory::persona::Persona, settings: &gateway::Settings) -> Self {
+        Self {
+            text: p.text(),
+            label: p.label(settings),
+            person: p.person,
+            recorded_at: p.frame,
+            drawn_from: p.drawn_from,
+        }
+    }
+}
+
+/// One persona call. The reference reply, its timing and even whether it exists
+/// stay with the evaluator.
+///
+/// ```compile_fail
+/// fn read_answer(ask: &evals::persona::Ask<'_>) {
+///     let _ = &ask.case.outcome;
+/// }
+/// ```
 #[derive(Clone, Copy, Debug)]
 pub struct Ask<'a> {
-    pub card: &'a Card,
-    pub case: &'a Case,
+    pub card: &'a str,
+    pub label: &'a Label,
+    pub source: &'a SourceId,
+    pub id: &'a str,
+    pub text: &'a str,
     pub seed: u64,
 }
 
@@ -60,12 +97,8 @@ pub struct ByGateway<'g> {
 impl ByGateway<'_> {
     fn request(&self, ask: &Ask) -> Request {
         Request::new(&self.prompt, ask.seed)
-            .with(Content::derived(&ask.card.text, &ask.card.label))
-            .with(Content::record(
-                ask.case.source.clone(),
-                &ask.case.id,
-                &ask.case.text,
-            ))
+            .with(Content::derived(ask.card, ask.label))
+            .with(Content::record(ask.source.clone(), ask.id, ask.text))
     }
 }
 

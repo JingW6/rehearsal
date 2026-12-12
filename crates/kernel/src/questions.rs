@@ -6,7 +6,8 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::api::Observer;
+use crate::api::{self, Asked, KernelError, Observer, ObserverFor};
+use crate::decimal::{Amount, Decimal, valid_unit};
 use crate::nouns::{
     EntityId, Event, EventId, EventType, KindId, QuestionTemplateId, SourceId, Span, Time, Value,
 };
@@ -23,6 +24,16 @@ pub const LEVELS: [f64; 5] = [0.1, 0.25, 0.5, 0.75, 0.9];
 pub enum AnswerShape {
     Outcomes(Vec<String>),
     Number { unit: String },
+}
+
+impl AnswerShape {
+    /// Exact quantities opt in explicitly. Ordinary numbers retain their units.
+    pub fn decimal_unit(&self) -> Option<&str> {
+        match self {
+            Self::Number { unit } => unit.strip_prefix("decimal:"),
+            _ => None,
+        }
+    }
 }
 
 /// The closed set of predicates a question settles on, or an attribute is read by. A
@@ -157,6 +168,44 @@ pub struct Question {
 }
 
 impl Question {
+    /// Collect the runs in the question's representation. The original numeric
+    /// `api::ask` only accepts binary64 observations.
+    pub fn ask(&self, observers: &ObserverFor, logs: &[Log]) -> Result<Asked, KernelError> {
+        let Some(unit) = self.answer.decimal_unit() else {
+            return api::ask(self, observers, logs);
+        };
+        let observer = observers(self)
+            .ok_or_else(|| KernelError::Refused(format!("nothing can read {}", self.template)))?;
+        let mut values = Vec::new();
+        let (mut not_yet, mut void) = (0, 0);
+        for log in logs {
+            match observer.read(log) {
+                Reading::Value {
+                    value: Value::Decimal(d),
+                    ..
+                } if d.unit == unit => values.push(d.amount),
+                Reading::Value { .. } => {
+                    return Err(KernelError::Invalid(format!(
+                        "expected a decimal in {unit}"
+                    )));
+                }
+                Reading::NotYet => not_yet += 1,
+                Reading::Void(_) => void += 1,
+            }
+        }
+        let distribution =
+            Decimal::quantiles(values.iter().collect()).map(|points| Distribution::Decimal {
+                unit: unit.to_owned(),
+                points: Box::new(points),
+            });
+        Ok(Asked {
+            distribution,
+            values: values.len(),
+            not_yet,
+            void,
+        })
+    }
+
     /// The kernel's observer for a question that settles on a predicate.
     pub fn predicate_observer(&self) -> Option<PredicateObserver> {
         let predicate = self.settle.clone()?;
@@ -172,6 +221,7 @@ impl Question {
             grace: self.grace,
             void_if: self.void_if.iter().map(|v| v.event.clone()).collect(),
             unit_seconds: unit,
+            decimal_unit: self.answer.decimal_unit().map(str::to_owned),
         })
     }
 }
@@ -235,6 +285,7 @@ pub struct PredicateObserver {
     pub grace: Span,
     pub void_if: Vec<EventType>,
     pub unit_seconds: i64,
+    pub decimal_unit: Option<String>,
 }
 
 impl PredicateObserver {
@@ -316,11 +367,28 @@ impl Observer for PredicateObserver {
                         e.touches(&self.subject) && e.at <= self.due && reads.contains(&&e.kind)
                     })
                     .filter(|e| e.fields.contains_key(field))
+                    .filter(|e| {
+                        self.decimal_unit.as_deref().is_none_or(|unit| {
+                            e.fields.get("currency").and_then(Value::as_text) == Some(unit)
+                        })
+                    })
                     .max_by(|a, b| (a.at, &a.id).cmp(&(b.at, &b.id)));
-                match latest {
-                    Some(e) => value(e.fields[field].clone(), vec![e.id.clone()]),
-                    None => Reading::Void(VoidReason::NotObservable),
-                }
+                let Some(e) = latest else {
+                    return Reading::Void(VoidReason::NotObservable);
+                };
+                let observation = if let Some(unit) = &self.decimal_unit {
+                    let Some(amount) = e.fields[field].as_text().and_then(|s| s.parse().ok())
+                    else {
+                        return Reading::Void(VoidReason::NotObservable);
+                    };
+                    Value::Decimal(Box::new(Amount {
+                        unit: unit.clone(),
+                        amount,
+                    }))
+                } else {
+                    e.fields[field].clone()
+                };
+                value(observation, vec![e.id.clone()])
             }
             Predicate::Count { .. } | Predicate::Latest { .. } => self.pending(log),
         }
@@ -368,7 +436,15 @@ pub struct Quantile {
 #[serde(rename_all = "snake_case")]
 pub enum Distribution {
     Outcomes(BTreeMap<String, f64>),
-    Quantiles { unit: String, points: Vec<Quantile> },
+    Quantiles {
+        unit: String,
+        points: Vec<Quantile>,
+    },
+    /// Exact amounts at the 10th, 25th, 50th, 75th and 90th percentiles.
+    Decimal {
+        unit: String,
+        points: Box<[Decimal; 5]>,
+    },
 }
 
 impl Distribution {
@@ -393,7 +469,17 @@ impl Distribution {
                     out.push("the probabilities do not sum to 1".into());
                 }
             }
-            (Distribution::Quantiles { unit, points }, AnswerShape::Number { unit: wanted }) => {
+            (Distribution::Decimal { unit, points }, _) => {
+                if !valid_unit(unit) || shape.decimal_unit() != Some(unit) {
+                    out.push("expected the question's exact decimal unit".into());
+                }
+                if !points.is_sorted() {
+                    out.push("quantiles must never fall in value".into());
+                }
+            }
+            (Distribution::Quantiles { unit, points }, AnswerShape::Number { unit: wanted })
+                if shape.decimal_unit().is_none() =>
+            {
                 if unit != wanted {
                     out.push(format!(
                         "the unit is {unit}, and the question's is {wanted}"

@@ -47,7 +47,7 @@ struct World {
     early_run: i64,
     later_run: i64,
     her_run: i64,
-    her_score: f64,
+    her_score: kernel::ledger::Loss,
 }
 
 fn world() -> World {
@@ -304,7 +304,7 @@ fn erasure_keeps_each_row_with_a_content_free_marker() {
             Row::Forecast(f) => assert!(
                 f.question.subject == EntityId::new(BRAM) || f.question.subject.as_str().is_empty()
             ),
-            Row::Score(s) => scores.push(s.value),
+            Row::Score(s) => scores.push(s.value.clone()),
             Row::Correction(c) => assert_eq!(c.found, Resolved::Value(text(""))),
             _ => {}
         }

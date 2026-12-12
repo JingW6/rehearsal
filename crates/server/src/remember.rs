@@ -514,7 +514,7 @@ pub fn cite(db: &Db, stimulus: &Event, cites: &[Cite], now: Time) -> Result<Cite
                     .map_err(|e| e.to_string())?;
                 let answers = match &f.distribution {
                     Distribution::Outcomes(p) => p.contains_key(&c.expects),
-                    Distribution::Quantiles { .. } => false,
+                    Distribution::Quantiles { .. } | Distribution::Decimal { .. } => false,
                 };
                 match known {
                     _ if f.question.opened != stimulus.at => {

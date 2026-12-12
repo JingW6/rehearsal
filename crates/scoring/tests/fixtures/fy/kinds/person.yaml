@@ -1,0 +1,11 @@
+kind: fy/person
+version: 1
+about: someone you write to, such as a colleague
+keys: [email]
+events:
+  fy/reminded:
+    version: 1
+    about: a nudge to answer a message
+  fy/sighed:
+    version: 1
+    about: a sigh at a message, which leads nowhere

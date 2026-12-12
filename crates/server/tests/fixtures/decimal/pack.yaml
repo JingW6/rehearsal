@@ -1,0 +1,4 @@
+pack: fx
+version: 0.1.0
+kernel: ">=0.1 <0.2"
+purpose: Invented decimal observations for the ledger contract

@@ -5,6 +5,7 @@
 mod support;
 
 use kernel::nouns::BeliefState;
+use memory::card::Evidence;
 use memory::{CardRow, Goal, Memory, MemoryError};
 use store::Db;
 use support::*;
@@ -39,6 +40,74 @@ fn with_beliefs(name: &str) -> Db {
         )
         .unwrap();
     db
+}
+
+#[test]
+fn card_evidence_keeps_the_first_import_for_each_source_record() {
+    use kernel::api::{Cursor, LogId, Row, Store};
+    use kernel::nouns::{Event, SourceId};
+    let db = folder("card-clocks");
+    let memory = Memory::open(&db).unwrap();
+    let written = t("2026-01-01T09:00:00Z");
+    let first = written.plus(days(5));
+    let later = first.plus(days(20));
+    let imported = written.plus(days(1));
+    let mut event = Event::draft("message", written, vec![e(MAYA)], Default::default());
+    event.id = r("c");
+    event.recorded_at = imported;
+    let cursor = Cursor {
+        source: SourceId::new("mail"),
+        position: "1".into(),
+        watermark: imported,
+    };
+    db.append(
+        LogId::Observed,
+        imported,
+        &[Row::Event(event)],
+        Some(&cursor),
+    )
+    .unwrap();
+    let a = line("a", written, MAYA, "Please keep Friday free.");
+    let b = line("b", written, MAYA, "Move the launch to Monday.");
+    memory
+        .store_episode(&episode("one", "t", &[MAYA], vec![a.clone()], 0.5), first)
+        .unwrap();
+    let c = line("c", written, MAYA, "Send a separate agenda.");
+    memory
+        .store_episode(&episode("two", "t", &[MAYA], vec![b, a, c], 0.5), later)
+        .unwrap();
+    let sources = [
+        (r("b"), written),
+        (r("a"), written),
+        (r("a"), written),
+        (r("c"), written),
+    ];
+    let evidence = memory.card_evidence(&e(MAYA), &sources).unwrap();
+    assert_eq!(
+        evidence,
+        [
+            Evidence {
+                record: r("a"),
+                at: written,
+                recorded_at: first
+            },
+            Evidence {
+                record: r("b"),
+                at: written,
+                recorded_at: later
+            },
+            Evidence {
+                record: r("c"),
+                at: written,
+                recorded_at: imported
+            },
+        ]
+    );
+    // A missing or mismatched pointer must never silently lose a date.
+    for bad in [(r("missing"), written), (r("a"), later)] {
+        assert!(memory.card_evidence(&e(MAYA), &[bad]).is_err());
+    }
+    assert!(memory.card_evidence(&e(TOMAS), &sources).is_err());
 }
 
 #[test]
