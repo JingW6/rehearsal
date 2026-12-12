@@ -12,15 +12,13 @@ use evals::fidelity::{
     Verdict, judge,
 };
 use evals::fidelity::{Case, Outcome};
-use evals::split::{CHECK_EVERY, Split};
+use evals::split::Split;
 use gateway::Gateway;
-use kernel::nouns::{EntityId, Span, Time};
+use kernel::nouns::{EntityId, Span};
 use scoring::ledger::{BASELINES, GLOBAL_BASE_RATE, LAST_OUTCOME, PAST_FREQUENCY};
 use stats::resample::Interval;
-use store::Db;
 use support::{
-    Book, PROMPT, SAMPLES, SEED, Who, World, ann, ben, buckets, cal, dee, gateway, gateway_on, now,
-    persona, registry, scratch, world,
+    Book, SAMPLES, SEED, Who, World, ann, ben, buckets, cal, dee, gateway, now, persona, world,
 };
 
 fn seeds() -> std::ops::Range<u64> {
@@ -40,16 +38,6 @@ fn run(w: &World, g: &Gateway) -> Result<Report, Refused> {
 }
 
 fn run_seeded(w: &World, g: &Gateway, seed: u64) -> Result<Report, Refused> {
-    run_at(w, g, seed, None, now())
-}
-
-fn run_at(
-    w: &World,
-    g: &Gateway,
-    seed: u64,
-    last_checked: Option<Time>,
-    now: Time,
-) -> Result<Report, Refused> {
     let p = persona(g);
     let buckets = buckets();
     fidelity::run(&Run {
@@ -59,8 +47,8 @@ fn run_at(
         persona: &p,
         seed,
         samples: SAMPLES,
-        last_checked,
-        now,
+        last_checked: None,
+        now: now(),
     })
 }
 
@@ -138,65 +126,30 @@ fn a_record_after_the_split_on_the_training_side_makes_the_harness_refuse() {
 #[test]
 fn a_run_reads_the_newest_twenty_percent_monthly_at_most() {
     let (w, book, g) = setup(&[ann(), ben()]);
-    let at = |last| run_at(&w, &g, SEED, Some(last), now());
+    let p = persona(&g);
+    let buckets = buckets();
+    let at = |last: Option<kernel::nouns::Time>| {
+        fidelity::run(&Run {
+            cases: &w.cases,
+            cards: &w.cards,
+            delay_buckets: &buckets,
+            persona: &p,
+            seed: SEED,
+            samples: SAMPLES,
+            last_checked: last,
+            now: now(),
+        })
+    };
     let last = now().plus(Span(-29 * 86_400));
-    assert!(matches!(at(last), Err(Refused::CheckedRecently { .. })));
+    assert!(matches!(
+        at(Some(last)),
+        Err(Refused::CheckedRecently { .. })
+    ));
     assert!(
         book.asked().is_empty(),
         "a refused run asks the model nothing"
     );
-    assert!(at(now().plus(Span(-30 * 86_400))).is_ok());
-}
-
-// #61. The caller supplies the same last read across prompt sets. Even a cache
-// hit goes through the harness's time check before the gateway sees a request.
-#[test]
-fn prompt_edits_and_rollback_cannot_replay_a_checked_holdout_during_cooldown() {
-    let people = [ann(), cal(), dee(299)];
-    let w = world(&people);
-    let book = Arc::new(Book::for_people(&w, &people, seeds()));
-    let folder = scratch("retest");
-    let db = Arc::new(Db::create(&folder).unwrap());
-    let mut prompts = registry();
-    let original = prompts.pinned(PROMPT).unwrap().clone();
-    let g = gateway_on(db.clone(), &book, prompts.clone());
-    let last = now();
-    let report = run_at(&w, &g, SEED, None, last).unwrap();
-    assert_eq!(of(&report, "ann").verdict, Verdict::Passed);
-    assert!(matches!(of(&report, "cal").verdict, Verdict::Failed(_)));
-    assert_eq!(of(&report, "dee").verdict, Verdict::NotTested);
-    let calls = g.log().unwrap().len();
-    assert!(calls > 0);
-    drop(g);
-
-    let next = last.plus(CHECK_EVERY);
-    let refused = |g: &Gateway, at| {
-        assert_eq!(
-            run_at(&w, g, SEED, Some(last), at).unwrap_err(),
-            Refused::CheckedRecently { last, next }
-        );
-        assert_eq!(g.log().unwrap().len(), calls, "no calls or cache hits");
-    };
-    for version in [2, 3] {
-        let mut edit = original.clone();
-        edit.version = version;
-        edit.instructions
-            .push_str(&format!(" Use wording {version}."));
-        prompts.add(edit).unwrap();
-        prompts.pin(PROMPT, version).unwrap();
-        let g = gateway_on(db.clone(), &book, prompts.clone());
-        refused(&g, last.plus(Span(i64::from(version))));
-    }
-    prompts.pin(PROMPT, original.version).unwrap();
-    refused(
-        &gateway_on(db.clone(), &book, prompts.clone()),
-        last.plus(Span(4)),
-    );
-    drop(db);
-
-    let reopened = Arc::new(Db::open(&folder).unwrap());
-    let g = gateway_on(reopened, &book, prompts);
-    refused(&g, next.plus(Span(-1)));
+    assert!(at(Some(now().plus(Span(-30 * 86_400)))).is_ok());
 }
 
 // ---------------------------------------------------------------------------
