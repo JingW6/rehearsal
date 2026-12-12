@@ -17,6 +17,8 @@ pub fn routes() -> Vec<RouteModule> {
         // 2.4 · screens: every screen's page, /view/ledger, /view/sources,
         // /export/ledger.csv, /settings.toml, /drop.
         server::screens::routes::<server::wire::Scored>(),
+        // 3.3 · people pack: the judge's spot checks, /judge/checks.
+        server::judge_routes::routes(),
     ]
 }
 

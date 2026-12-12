@@ -1,0 +1,16 @@
+# Whether and when a person replies, before your own record says anything: an assumption,
+# the weakest class, and the active one until a fitted candidate beats it on your ledger.
+# Starting figures from mail at scale: 90% of replies within a day, median 47 minutes
+# (Kooti 2015), and most messages never answered (Yang 2017).
+behaviour: people/reply_assumed-v1
+kind: people/person
+about: a message or a question you send them is answered with the chance you state, after a delay you state
+governs: {event: people/replied}
+form: stated_range
+form_version: "1"
+grounding: assumed
+on: [people/message, people/question]
+emits: [people/replied]
+settable: [chance]
+params: {chance: 0.5, delay: 1, unit: hours}
+assumed: {param: delay, low: 0.25, best: 1, high: 24, sure: 0.8}

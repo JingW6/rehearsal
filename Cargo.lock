@@ -1390,6 +1390,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "judge"
+version = "0.1.0"
+dependencies = [
+ "evals",
+ "forms",
+ "gateway",
+ "kernel",
+ "memory",
+ "proptest",
+ "schemars",
+ "serde",
+ "serde-saphyr",
+ "serde_json",
+ "store",
+]
+
+[[package]]
 name = "kernel"
 version = "0.1.0"
 dependencies = [
@@ -1564,6 +1581,7 @@ dependencies = [
  "gateway",
  "kernel",
  "memory",
+ "proptest",
  "schedule",
  "schemars",
  "serde",
@@ -2579,11 +2597,14 @@ dependencies = [
  "axum",
  "forms",
  "futures-util",
+ "gateway",
  "getrandom 0.4.4",
  "ingest",
  "jiff",
  "jsonschema",
+ "judge",
  "kernel",
+ "memory",
  "privacy",
  "schedule",
  "scoring",

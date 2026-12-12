@@ -1,0 +1,40 @@
+# The people pack: the first field, built through the same door as any other (§03 "No
+# private door"). Data only. The persona builder and tie strength are library code in
+# crates/memory (persona/); the judge that reads stance against the rubric here is
+# crates/judge. Nothing here is a type, a trait or a reading of character.
+pack: people
+version: 0.1.0
+kernel: ">=0.1 <0.2"
+purpose: forecast whether and when people reply to you and the stance their reply takes, from their own record
+not_modelled: [character, personality types, trait scores, sincerity, feelings, how members' replies become a team decision]
+uses: []
+adds:
+  kinds: [people/person, people/team, people/meeting]
+  behaviours:
+    - people/reply_assumed-v1
+    - people/reply_timing-v1
+    - people/reply_in_context-v1
+    - people/team_decides-v1
+    - people/meeting_decides-v1
+  questions:
+    - people/replies_within-v1
+    - people/reply_after-v1
+    - people/stance-v1
+    - people/team_decision-v1
+    - people/meeting_decision-v1
+  choices:
+    - people/person_send_now
+    - people/person_ask_them
+    - people/person_do_nothing
+    - people/team_propose
+    - people/team_ask_them
+    - people/team_do_nothing
+    - people/meeting_raise
+    - people/meeting_ask_them
+    - people/meeting_do_nothing
+  triggers: [people/unanswered_ask-v1, people/no_reply-v1]
+  rubrics: [people/stance]
+  intake: [people/person, people/team, people/meeting]
+permissions: {network: none, model: judge only}
+code: none
+settles_per_month: about 120
