@@ -54,10 +54,12 @@ async function practise(page: Page, person: string) {
   await page.goto(new URL("/chat/" + person, page.url()).href);
   await page.getByLabel("Your draft").fill(draft);
   await button(page, "Practise draft").click();
-  await expect(page.getByText(draft, { exact: true })).toBeVisible();
+  // A controlled textarea can already match the draft before creation finishes.
+  await expect(page).toHaveURL(/\/chat\/[^?]+\?id=reh-[a-f0-9]+$/);
+  await expect(page.locator(".msg.me").getByText(draft, { exact: true })).toBeVisible();
 }
 async function closed(page: Page) {
-  await expect(page.getByText(draft, { exact: true })).toBeVisible();
+  await expect(page.locator(".msg.me").getByText(draft, { exact: true })).toBeVisible();
   await expect(page.locator("main")).not.toContainText(forbidden);
   await expect(page.locator("main")).toContainText(/practice/i);
 }
@@ -68,8 +70,8 @@ test("299 replies, failure, pass and rollback on saved turns, Runs, history and 
     const savedId = new URL(page.url()).searchParams.get("id");
     for (const path of ["/view/rehearse/" + who + "/" + savedId, "/view/runs/" + savedId + "/1"]) {
       const response = await page.request.get(new URL(path, page.url()).href);
-      expect(response.ok()).toBeTruthy();
       const raw = await response.text();
+      expect(response.status(), path + " · " + raw).toBe(200);
       expect(raw).toContain(draft);
       expect(raw).not.toMatch(forbidden);
     }
@@ -132,7 +134,7 @@ test("299 replies, failure, pass and rollback on saved turns, Runs, history and 
   }
   expect(await change("pass")).toBe(40);
   await page.reload();
-  await expect(page.getByText(draft, { exact: true })).toBeVisible();
+  await expect(page.locator(".msg.me").getByText(draft, { exact: true })).toBeVisible();
   await expect(page.locator("main")).not.toContainText("Stored reply");
   await practise(page, "ann");
   await expect(page.locator("main")).toContainText("Stored reply");
