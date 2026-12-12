@@ -24,9 +24,18 @@ sources = { path = "../sources" }
 scoring = { path = "../scoring" }
 stats = { path = "../stats" }
 forms = { path = "../forms" }
+# Issue #56: committed episodes reach memory's write path through the gateway, and cited
+# beliefs are stepped when the ledger settles.
+gateway = { path = "../gateway" }
 # Package 3.3: the judge's spot checks, and the reply text memory holds for each.
 judge = { path = "../judge" }
 memory = { path = "../memory" }
+# Package 3.5: the fidelity gate, asked through /fidelity.
+learn = { path = "../learn" }
+# Package 4.1: run sets, which `/simulate` plans, starts and shows.
+advisor = { path = "../advisor" }
+# Package 4.4: the routes of `rehearsal items`.
+commitments = { path = "../commitments" }
 jiff = { version = "0.2", default-features = false, features = ["std", "tz-system", "tzdb-bundle-always"] }
 # The `uses` of a pack's manifest, read as the kernel reads it.
 serde-saphyr = "3.0.0"
@@ -48,3 +57,5 @@ spec = { path = "../../spec" }
 jsonschema = { version = "0.65.0", default-features = false }
 # The spot-check route's test settles a judged question first, on stored replies.
 gateway = { path = "../gateway" }
+# The fidelity route's test runs package 2.3's check first, on stored persona replies.
+evals = { path = "../../evals" }

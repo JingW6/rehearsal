@@ -1,0 +1,748 @@
+//! What a run set shows (§05, §08 "Runs and recommendations"): shares of runs, never
+//! chances.
+//!
+//! - Every share is taken over every run asked for, so a run that failed twice is in
+//!   none of the outcomes and shows in the "failed" share; the shares and the failed
+//!   share add up to the whole. While a job is not done, the shares are over the runs
+//!   that have ended, and marked partial.
+//! - Every choice shrinks toward one anchor, your record for the template (the share of
+//!   past questions of the template that ended each way), by one weight:
+//!   20 ÷ (20 + scored forecasts). With no scored record there is no anchor, and nothing
+//!   is shrunk; the result says so.
+//! - The lead outcome's 80% interval comes from resampling the runs, is shrunk by the
+//!   same weight, and is widened on each side by the calibration error on past
+//!   forecasts of the template.
+//! - Paths are grouped after the fact by what happened in each run, ignoring when; the
+//!   result says at which step the runs split, and how.
+//! - Sensitivity: the lead under the weakest input at each end of its range, and under
+//!   each weight doubled.
+
+use std::collections::BTreeMap;
+
+use kernel::nouns::{ChoiceTemplateId, Event, QuestionTemplateId, Value};
+use kernel::questions::AnswerShape;
+use schedule::SeedState;
+use serde::{Deserialize, Serialize};
+use stats::resample::{INTERVAL_LEVEL, RESAMPLES, share_interval};
+use stats::shrink;
+
+use super::Lead;
+use super::plan::{Plan, Variant};
+use super::tables::{Kept, SeedOf};
+
+/// What a run gave for one question.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Answer {
+    Value(Value),
+    NotYet,
+    Void(String),
+}
+
+/// Your record for a template: the anchor every choice shrinks toward, and how hard.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Anchor {
+    pub template: QuestionTemplateId,
+    /// The share of past questions of the template that ended each way.
+    pub shares: BTreeMap<String, f64>,
+    pub scored: usize,
+    /// 20 ÷ (20 + scored).
+    pub weight: f64,
+    /// The calibration error on past forecasts of the template, 0 with none.
+    pub calibration_error: f64,
+}
+
+/// How many runs a job played.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RunCount {
+    /// Runs per choice in the base world, asked for so far.
+    pub per_choice: u32,
+    pub first: u32,
+    pub max: u32,
+    /// Stopped before `max` because the leading share was known to within 5 points.
+    pub stopped_early: bool,
+    /// Every run asked for, the sensitivity runs included, and how many ended each way.
+    pub asked: u32,
+    pub done: u32,
+    pub failed: u32,
+}
+
+/// A number question over the runs that answered it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Spread {
+    pub unit: String,
+    /// The value 10%, 50% and 90% of the answering runs were at or under.
+    pub low: f64,
+    pub median: f64,
+    pub high: f64,
+    pub runs: u32,
+}
+
+/// One question over a choice's runs.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct QuestionShown {
+    pub template: QuestionTemplateId,
+    /// Each outcome's share of runs, as played.
+    pub raw: BTreeMap<String, f64>,
+    /// Each outcome's share, shrunk toward the anchor: what is shown.
+    pub shares: BTreeMap<String, f64>,
+    pub not_yet: f64,
+    pub void: f64,
+    pub failed: f64,
+    pub spread: Option<Spread>,
+}
+
+/// The lead outcome for one choice.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LeadShown {
+    pub raw: f64,
+    pub share: f64,
+    /// The 80% interval.
+    pub low: f64,
+    pub high: f64,
+}
+
+/// One group of runs that took the same path.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PathGroup {
+    /// What happened, in order: who, and which event.
+    pub steps: Vec<String>,
+    pub runs: u32,
+    /// Its share of the choice's runs.
+    pub share: f64,
+    /// The share of its runs that ended in the lead outcome.
+    pub lead: f64,
+}
+
+/// Where a choice's runs went.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Paths {
+    /// Largest first.
+    pub groups: Vec<PathGroup>,
+    /// The first step (from 1) at which runs differ.
+    pub split_at: Option<usize>,
+    /// Why the runs split: what happened at that step, and in what share of runs.
+    pub why: Option<String>,
+}
+
+/// One choice over its runs.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ChoiceShown {
+    pub choice: ChoiceTemplateId,
+    pub asked: u32,
+    pub done: u32,
+    pub failed: u32,
+    /// Seeds whose runs are in the shares, and seeds shown as failed, with why.
+    pub seeds_done: Vec<u32>,
+    pub seeds_failed: Vec<u32>,
+    pub failed_because: Vec<String>,
+    pub questions: Vec<QuestionShown>,
+    pub lead: LeadShown,
+    /// The weighted score the choices are ranked on.
+    pub score: f64,
+    pub paths: Paths,
+}
+
+/// The lead under the weakest input at one end of its range.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FlipShown {
+    pub value: f64,
+    /// Each choice's lead share, in the order asked.
+    pub shares: Vec<f64>,
+    pub leader: Option<ChoiceTemplateId>,
+    pub flips: bool,
+}
+
+/// The lead with one weight doubled.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct WeightShown {
+    pub weight: String,
+    pub leader: Option<ChoiceTemplateId>,
+    pub flips: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Sensitivity {
+    pub weakest: Option<super::Weakest>,
+    pub low: Option<FlipShown>,
+    pub high: Option<FlipShown>,
+    pub weights: Vec<WeightShown>,
+    /// The lead holds under every weight doubled.
+    pub survives_weights: bool,
+}
+
+/// What a run set shows.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Shown {
+    pub job: String,
+    /// queued, running, paused or done.
+    pub state: String,
+    /// The job is not done: shares are over the runs that have ended.
+    pub partial: bool,
+    pub needs_budget: Option<String>,
+    pub runs: RunCount,
+    pub lead: Lead,
+    pub leader: Option<ChoiceTemplateId>,
+    pub anchor: Option<Anchor>,
+    pub choices: Vec<ChoiceShown>,
+    /// Questions the choices open that no run can answer here.
+    pub unread: Vec<QuestionTemplateId>,
+    pub sensitivity: Sensitivity,
+    pub wordings: usize,
+    pub models: Vec<String>,
+    /// The result in words.
+    pub words: Vec<String>,
+}
+
+/// One seed as it stands.
+pub(crate) struct SeedNow<'a> {
+    pub of: SeedOf,
+    pub state: SeedState,
+    pub kept: Option<&'a Kept>,
+}
+
+/// What the ledger says about each template: the anchor.
+pub(crate) type Records = BTreeMap<QuestionTemplateId, Anchor>;
+
+pub(crate) struct Inputs<'a> {
+    pub job: &'a str,
+    pub state: String,
+    pub needs_budget: Option<String>,
+    pub plan: &'a Plan,
+    pub seeds: Vec<SeedNow<'a>>,
+    pub failures: &'a BTreeMap<u32, String>,
+    pub records: &'a Records,
+    pub models: Vec<String>,
+    /// As first worded: the shares are over the runs that finished, and no run shows as
+    /// failed.
+    pub drop_failed: bool,
+}
+
+fn ended(s: &SeedNow) -> bool {
+    matches!(s.state, SeedState::Done | SeedState::Failed)
+}
+
+fn pct(x: f64) -> String {
+    format!("{:.0}%", 100.0 * x)
+}
+
+/// The shares of one choice's runs in one variant.
+struct Tally<'a> {
+    seeds: Vec<&'a SeedNow<'a>>,
+}
+
+impl<'a> Tally<'a> {
+    fn of(input: &'a Inputs<'a>, variant: Variant, choice: usize) -> Tally<'a> {
+        let seeds = input
+            .seeds
+            .iter()
+            .filter(|s| s.of.variant == variant && s.of.choice == choice)
+            .filter(|s| ended(s))
+            .filter(|s| !(input.drop_failed && s.state == SeedState::Failed))
+            .collect();
+        Tally { seeds }
+    }
+
+    fn n(&self) -> usize {
+        self.seeds.len()
+    }
+
+    fn answers(
+        &self,
+        template: &QuestionTemplateId,
+    ) -> impl Iterator<Item = Option<&'a Answer>> + '_ {
+        let key = template.to_string();
+        self.seeds.iter().map(move |s| {
+            if s.state == SeedState::Done {
+                s.kept.and_then(|k| k.answers.get(&key))
+            } else {
+                None
+            }
+        })
+    }
+
+    /// Whether each run ended in `outcome`: a failed run did not.
+    fn hits(&self, template: &QuestionTemplateId, outcome: &str) -> Vec<bool> {
+        self.answers(template)
+            .map(|a| matches!(a, Some(Answer::Value(Value::Text(t))) if t == outcome))
+            .collect()
+    }
+
+    fn share(&self, template: &QuestionTemplateId, outcome: &str) -> f64 {
+        let hits = self.hits(template, outcome);
+        if hits.is_empty() {
+            return 0.0;
+        }
+        hits.iter().filter(|h| **h).count() as f64 / hits.len() as f64
+    }
+
+    fn failed(&self) -> usize {
+        self.seeds
+            .iter()
+            .filter(|s| s.state == SeedState::Failed)
+            .count()
+    }
+}
+
+/// Shrink a share toward its template's anchor, if it has one.
+fn shrunk(records: &Records, template: &QuestionTemplateId, outcome: &str, share: f64) -> f64 {
+    match records
+        .get(template)
+        .and_then(|a| Some((a, a.shares.get(outcome)?)))
+    {
+        Some((a, anchor)) => shrink::shrink(share, *anchor, a.scored),
+        None => share,
+    }
+}
+
+/// The weighted score of one choice's tally.
+fn score(input: &Inputs, tally: &Tally) -> f64 {
+    input
+        .plan
+        .weights()
+        .iter()
+        .map(|(t, o, w)| w * shrunk(input.records, t, o, tally.share(t, o)))
+        .sum()
+}
+
+/// The choice with the highest score; the first asked on a tie; none with no runs.
+fn leader(plan: &Plan, scores: &[Option<f64>]) -> Option<ChoiceTemplateId> {
+    let mut best: Option<(usize, f64)> = None;
+    for (i, s) in scores.iter().enumerate() {
+        if let Some(s) = s
+            && best.is_none_or(|(_, b)| *s > b)
+        {
+            best = Some((i, *s));
+        }
+    }
+    best.map(|(i, _)| plan.choices[i].template.clone())
+}
+
+fn spread(unit: &str, mut xs: Vec<f64>) -> Option<Spread> {
+    if xs.is_empty() {
+        return None;
+    }
+    xs.sort_by(f64::total_cmp);
+    let at = |q: f64| kernel::questions::quantile(&xs, q);
+    Some(Spread {
+        unit: unit.to_owned(),
+        low: at(0.1),
+        median: at(0.5),
+        high: at(0.9),
+        runs: xs.len() as u32,
+    })
+}
+
+fn question(input: &Inputs, tally: &Tally, q: &kernel::questions::Question) -> QuestionShown {
+    let n = tally.n().max(1) as f64;
+    let answers: Vec<Option<&Answer>> = tally.answers(&q.template).collect();
+    let count =
+        |f: &dyn Fn(&Option<&Answer>) -> bool| answers.iter().filter(|a| f(a)).count() as f64 / n;
+    let mut raw = BTreeMap::new();
+    let mut shares = BTreeMap::new();
+    let mut spread_of = None;
+    match &q.answer {
+        AnswerShape::Outcomes(names) => {
+            for name in names {
+                let s = count(&|a| matches!(a, Some(Answer::Value(Value::Text(t))) if t == name));
+                raw.insert(name.clone(), s);
+                shares.insert(name.clone(), shrunk(input.records, &q.template, name, s));
+            }
+        }
+        AnswerShape::Number { unit } => {
+            let xs = answers
+                .iter()
+                .filter_map(|a| match a {
+                    Some(Answer::Value(v)) => v.as_number(),
+                    _ => None,
+                })
+                .collect();
+            spread_of = spread(unit, xs);
+        }
+    }
+    QuestionShown {
+        template: q.template.clone(),
+        raw,
+        shares,
+        not_yet: count(&|a| matches!(a, Some(Answer::NotYet))),
+        void: count(&|a| matches!(a, Some(Answer::Void(_)))),
+        failed: tally.failed() as f64 / n,
+        spread: spread_of,
+    }
+}
+
+/// The lead's share and its interval: resampled over the runs, shrunk, then widened by
+/// the calibration error.
+fn lead(input: &Inputs, tally: &Tally, seed: u64) -> LeadShown {
+    let plan = input.plan;
+    let (t, o) = (&plan.lead.question, plan.lead.outcome.as_str());
+    let hits = tally.hits(t, o);
+    let raw = tally.share(t, o);
+    let share = shrunk(input.records, t, o, raw);
+    let Ok(i) = share_interval(&hits, 0.0, INTERVAL_LEVEL, RESAMPLES, seed) else {
+        return LeadShown {
+            raw,
+            share,
+            low: 0.0,
+            high: 1.0,
+        };
+    };
+    let error = input.records.get(t).map_or(0.0, |a| a.calibration_error);
+    LeadShown {
+        raw,
+        share,
+        low: (shrunk(input.records, t, o, i.low) - error).max(0.0),
+        high: (shrunk(input.records, t, o, i.high) + error).min(1.0),
+    }
+}
+
+/// How far the leading choice's lead share may be from its value, at 80%, over the runs
+/// so far: the early-stopping test. `None` before any run has ended.
+pub(crate) fn lead_known_within(input: &Inputs) -> Option<f64> {
+    let plan = input.plan;
+    let scores: Vec<Option<f64>> = (0..plan.choices.len())
+        .map(|c| {
+            let t = Tally::of(input, Variant::Base, c);
+            (t.n() > 0).then(|| score(input, &t))
+        })
+        .collect();
+    let leader = leader(plan, &scores)?;
+    let c = plan.choices.iter().position(|ch| ch.template == leader)?;
+    let tally = Tally::of(input, Variant::Base, c);
+    let hits = tally.hits(&plan.lead.question, &plan.lead.outcome);
+    let i = share_interval(&hits, 0.0, INTERVAL_LEVEL, RESAMPLES, plan.frame.seed).ok()?;
+    Some((i.estimate - i.low).max(i.high - i.estimate))
+}
+
+fn step_name(e: &Event) -> String {
+    let who: Vec<&str> = e.entities.iter().map(|x| x.as_str()).collect();
+    format!("{} {}", who.join(", "), e.kind)
+}
+
+fn paths(input: &Inputs, tally: &Tally) -> Paths {
+    let plan = input.plan;
+    let n = tally.n().max(1) as f64;
+    let mut groups: BTreeMap<Vec<String>, (u32, u32)> = BTreeMap::new();
+    for s in &tally.seeds {
+        let Some(kept) = s.kept.filter(|_| s.state == SeedState::Done) else {
+            continue;
+        };
+        let steps: Vec<String> = kept.events.iter().map(step_name).collect();
+        let hit = matches!(
+            kept.answers.get(plan.lead.question.as_str()),
+            Some(Answer::Value(Value::Text(t))) if *t == plan.lead.outcome
+        );
+        let g = groups.entry(steps).or_default();
+        g.0 += 1;
+        g.1 += u32::from(hit);
+    }
+    let mut groups: Vec<PathGroup> = groups
+        .into_iter()
+        .map(|(steps, (runs, hits))| PathGroup {
+            steps,
+            runs,
+            share: runs as f64 / n,
+            lead: hits as f64 / runs as f64,
+        })
+        .collect();
+    groups.sort_by(|a, b| b.runs.cmp(&a.runs).then_with(|| a.steps.cmp(&b.steps)));
+    let longest = groups.iter().map(|g| g.steps.len()).max().unwrap_or(0);
+    let split_at = (0..longest).find(|&k| {
+        let first = groups.first().and_then(|g| g.steps.get(k));
+        groups.iter().any(|g| g.steps.get(k) != first)
+    });
+    let why = split_at.map(|k| {
+        let mut at: BTreeMap<String, u32> = BTreeMap::new();
+        for g in &groups {
+            let step = g
+                .steps
+                .get(k)
+                .cloned()
+                .unwrap_or_else(|| "nothing more happens".into());
+            *at.entry(step).or_default() += g.runs;
+        }
+        let mut at: Vec<(String, u32)> = at.into_iter().collect();
+        at.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        let parts: Vec<String> = at
+            .iter()
+            .map(|(step, runs)| format!("{step} in {} of runs", pct(*runs as f64 / n)))
+            .collect();
+        format!("Runs split at step {}: {}.", k + 1, parts.join("; "))
+    });
+    Paths {
+        groups,
+        split_at: split_at.map(|k| k + 1),
+        why,
+    }
+}
+
+fn flip(
+    input: &Inputs,
+    variant: Variant,
+    value: f64,
+    base: &Option<ChoiceTemplateId>,
+) -> Option<FlipShown> {
+    let plan = input.plan;
+    let tallies: Vec<Tally> = (0..plan.choices.len())
+        .map(|c| Tally::of(input, variant, c))
+        .collect();
+    if tallies.iter().all(|t| t.n() == 0) {
+        return None;
+    }
+    let scores: Vec<Option<f64>> = tallies
+        .iter()
+        .map(|t| (t.n() > 0).then(|| score(input, t)))
+        .collect();
+    let leader = leader(plan, &scores);
+    Some(FlipShown {
+        value,
+        shares: tallies
+            .iter()
+            .map(|t| t.share(&plan.lead.question, &plan.lead.outcome))
+            .collect(),
+        flips: leader != *base,
+        leader,
+    })
+}
+
+pub(crate) fn shown(input: &Inputs) -> Shown {
+    let plan = input.plan;
+    let done = input.state == "done";
+    let base: Vec<&SeedNow> = input
+        .seeds
+        .iter()
+        .filter(|s| s.of.variant == Variant::Base)
+        .collect();
+    let per_choice = base.iter().filter(|s| s.of.choice == 0).count() as u32;
+
+    let mut choices = Vec::new();
+    let mut scores = Vec::new();
+    for (c, choice) in plan.choices.iter().enumerate() {
+        let tally = Tally::of(input, Variant::Base, c);
+        let mine: Vec<&&SeedNow> = base.iter().filter(|s| s.of.choice == c).collect();
+        let with = |want: SeedState| -> Vec<u32> {
+            mine.iter()
+                .filter(|s| s.state == want)
+                .map(|s| s.of.seed)
+                .collect()
+        };
+        let mut seeds_failed = with(SeedState::Failed);
+        let seeds_done = with(SeedState::Done);
+        if input.drop_failed {
+            seeds_failed.clear();
+        }
+        let failed_because = seeds_failed
+            .iter()
+            .filter_map(|s| input.failures.get(s).cloned())
+            .collect();
+        let score_of = score(input, &tally);
+        scores.push((tally.n() > 0).then_some(score_of));
+        choices.push(ChoiceShown {
+            choice: choice.template.clone(),
+            asked: if input.drop_failed {
+                (mine.len() - with(SeedState::Failed).len()) as u32
+            } else {
+                mine.len() as u32
+            },
+            done: seeds_done.len() as u32,
+            failed: seeds_failed.len() as u32,
+            seeds_done,
+            seeds_failed,
+            failed_because,
+            questions: plan.questions[c]
+                .iter()
+                .map(|q| question(input, &tally, q))
+                .collect(),
+            lead: lead(input, &tally, plan.frame.seed.wrapping_add(c as u64)),
+            score: score_of,
+            paths: paths(input, &tally),
+        });
+    }
+    let leader = leader(plan, &scores);
+
+    let weights = plan.weights();
+    let weight_rows: Vec<WeightShown> = weights
+        .iter()
+        .enumerate()
+        .map(|(k, (t, o, _))| {
+            let doubled: Vec<Option<f64>> = (0..plan.choices.len())
+                .map(|c| {
+                    let tally = Tally::of(input, Variant::Base, c);
+                    (tally.n() > 0).then(|| {
+                        weights
+                            .iter()
+                            .enumerate()
+                            .map(|(j, (t, o, w))| {
+                                let w = if j == k { 2.0 * w } else { *w };
+                                w * shrunk(input.records, t, o, tally.share(t, o))
+                            })
+                            .sum()
+                    })
+                })
+                .collect();
+            let l = self::leader(plan, &doubled);
+            WeightShown {
+                weight: format!("{t}/{o}"),
+                flips: l != leader,
+                leader: l,
+            }
+        })
+        .collect();
+    let sensitivity = Sensitivity {
+        weakest: plan.weakest.clone(),
+        low: plan
+            .weakest
+            .as_ref()
+            .and_then(|w| flip(input, Variant::WeakestLow, w.low, &leader)),
+        high: plan
+            .weakest
+            .as_ref()
+            .and_then(|w| flip(input, Variant::WeakestHigh, w.high, &leader)),
+        survives_weights: weight_rows.iter().all(|w| !w.flips),
+        weights: weight_rows,
+    };
+
+    let counted: Vec<&SeedNow> = input
+        .seeds
+        .iter()
+        .filter(|s| !(input.drop_failed && s.state == SeedState::Failed))
+        .collect();
+    let runs = RunCount {
+        per_choice,
+        first: plan.ask.runs.first,
+        max: plan.ask.runs.max,
+        stopped_early: done && per_choice < plan.ask.runs.max,
+        asked: counted.len() as u32,
+        done: counted
+            .iter()
+            .filter(|s| s.state == SeedState::Done)
+            .count() as u32,
+        failed: counted
+            .iter()
+            .filter(|s| s.state == SeedState::Failed)
+            .count() as u32,
+    };
+    let mut shown = Shown {
+        job: input.job.to_owned(),
+        state: input.state.clone(),
+        partial: !done,
+        needs_budget: input.needs_budget.clone(),
+        runs,
+        lead: plan.lead.clone(),
+        leader,
+        anchor: input.records.get(&plan.lead.question).cloned(),
+        choices,
+        unread: plan.unread.clone(),
+        sensitivity,
+        wordings: plan.wordings,
+        models: input.models.clone(),
+        words: Vec::new(),
+    };
+    shown.words = words(plan, &shown);
+    shown
+}
+
+/// The result in words: shares of runs, never chances.
+fn words(plan: &Plan, s: &Shown) -> Vec<String> {
+    let mut out = Vec::new();
+    let r = &s.runs;
+    if let Some(why) = &s.needs_budget {
+        out.push(format!(
+            "Paused: needs budget ({why}). Done {} of {} runs; every share is marked partial. It resumes when the budget in settings.toml is raised.",
+            r.done + r.failed,
+            r.asked
+        ));
+    } else if s.partial {
+        out.push(format!(
+            "Running: {} of {} runs done so far; every share is partial.",
+            r.done + r.failed,
+            r.asked
+        ));
+    } else {
+        let stop = if r.stopped_early {
+            format!(
+                "stopped at {} runs per choice, once the leading share was known to within {:.0} points",
+                r.per_choice,
+                100.0 * super::LEAD_WITHIN
+            )
+        } else {
+            "no early stop".to_owned()
+        };
+        out.push(format!(
+            "Done {} of {} runs · {stop}.",
+            r.done + r.failed,
+            r.asked
+        ));
+    }
+    let question = plan
+        .questions
+        .iter()
+        .flatten()
+        .find(|q| q.template == plan.lead.question);
+    let asked_as = question.map_or(String::new(), |q| format!(" ({})", q.template));
+    for c in &s.choices {
+        let mut line = format!(
+            "{}: `{}`{asked_as} in {} of runs, 80% interval {} to {}.",
+            c.choice,
+            plan.lead.outcome,
+            pct(c.lead.share),
+            pct(c.lead.low),
+            pct(c.lead.high)
+        );
+        if c.failed > 0 {
+            line.push_str(&format!(
+                " {} of {} runs failed (a model call failed twice) and are in no outcome.",
+                c.failed, c.asked
+            ));
+        }
+        out.push(line);
+    }
+    match &s.anchor {
+        Some(a) => out.push(format!(
+            "Every share is shrunk toward your record for {} ({} of past questions `{}`) by the same weight, {:.2}, from {} scored forecasts.",
+            a.template,
+            pct(a.shares.get(&plan.lead.outcome).copied().unwrap_or(0.0)),
+            plan.lead.outcome,
+            a.weight,
+            a.scored
+        )),
+        None => out.push(format!(
+            "No scored record for {} yet, so no share is shrunk toward one.",
+            plan.lead.question
+        )),
+    }
+    if s.choices.len() > 1 {
+        out.push("Read the order of the choices, not the size of the gaps.".into());
+    }
+    if let (Some(w), Some(low), Some(high)) = (
+        &s.sensitivity.weakest,
+        &s.sensitivity.low,
+        &s.sensitivity.high,
+    ) {
+        let flips = low.flips || high.flips;
+        out.push(format!(
+            "Weakest input: {} (assumed, you are {} sure). At either end of its range the lead {}.",
+            w.behaviour,
+            pct(w.sure),
+            if flips { "changes" } else { "holds" }
+        ));
+    }
+    if !s.sensitivity.survives_weights {
+        for w in s.sensitivity.weights.iter().filter(|w| w.flips) {
+            out.push(format!(
+                "Doubling the weight on {} changes the lead.",
+                w.weight
+            ));
+        }
+    }
+    for c in &s.choices {
+        if let Some(why) = &c.paths.why {
+            out.push(format!("{}: {why}", c.choice));
+        }
+    }
+    if !s.unread.is_empty() {
+        let names: Vec<String> = s.unread.iter().map(ToString::to_string).collect();
+        out.push(format!("Not read in a run: {}.", names.join(", ")));
+    }
+    out
+}

@@ -1,6 +1,6 @@
 [package]
 name = "forms"
-description = "The shipped forms: arithmetic, schedule, stock and flow (rule); base rate, timing, regression (fitted); stated range (assumed). Each implements the kernel's Behaviour."
+description = "The shipped forms: arithmetic, schedule, stock and flow (rule); base rate, timing, regression (fitted); stated range (assumed); and voice, a model through the gateway for what an entity says. Each implements the kernel's Behaviour."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,5 +9,9 @@ publish.workspace = true
 [dependencies]
 kernel = { path = "../kernel" }
 stats = { path = "../stats" }
+# The voice form reaches a model through the gateway (package 4.1).
+gateway = { path = "../gateway" }
+serde = { version = "1.0.228", features = ["derive"] }
+schemars = "1.2.3"
 statrs = { version = "0.19.1", default-features = false }
 

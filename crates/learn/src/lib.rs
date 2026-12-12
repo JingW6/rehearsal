@@ -33,6 +33,9 @@
 //!   (Build 14).
 //! - [`job`]: the refit, calibration, proposal and revise jobs, for the scheduler
 //!   (Build 15).
+//! - [`fidelity`]: the fidelity gate (package 3.5): package 2.3's test run as a job, and
+//!   the one function that decides whether behavioural predictions about a person are
+//!   shown.
 //!
 //! The library keeps its own tables beside the store's (`learn_*`), reached through
 //! [`store::Db::read_sql`] and [`store::Db::write_sql`]. It reads the ledger and memory;
@@ -50,6 +53,7 @@ use store::Db;
 pub mod assumed;
 pub mod calibration;
 pub mod edit;
+pub mod fidelity;
 pub mod gate;
 pub mod job;
 pub mod kinds;
