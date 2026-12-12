@@ -30,3 +30,5 @@ serde_json = "1.0.149"
 jiff = { version = "0.2", default-features = false, features = ["std"] }
 # The remember test imports the server's invented mbox, as `add` does.
 sources = { path = "../sources" }
+# The answer test keeps a plan with a choice taken before the server starts (package 4.6).
+advisor = { path = "../advisor" }
