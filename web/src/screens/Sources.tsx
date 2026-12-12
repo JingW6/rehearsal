@@ -8,8 +8,11 @@ import { StateBadge } from "../parts/Badge";
 import { Table } from "../parts/Table";
 import { Figures } from "../parts/Lists";
 
-/** Export is one click. Delete asks twice and shows what will go. */
-function Home({ d }: { d: DataHome }) {
+/**
+ * Export is one click. Delete asks twice and shows what will go. Served live, neither is
+ * offered until it works (package 6.3): a screen offers only what it can do.
+ */
+function Home({ d, live }: { d: DataHome; live: boolean }) {
   const [asking, setAsking] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const del = useRef<HTMLButtonElement>(null);
@@ -18,6 +21,7 @@ function Home({ d }: { d: DataHome }) {
     setAsking(false);
     setTimeout(() => del.current?.focus());
   };
+  if (live) return <Figures figures={d.figures} />;
   return (
     <>
       <Figures figures={d.figures} />
@@ -58,8 +62,7 @@ function Home({ d }: { d: DataHome }) {
               className="btn btn-s"
               type="button"
               onClick={() => {
-                // Deleting belongs to a later package.
-                setNote(isLive() ? "Nothing was deleted: deleting comes in a later version." : "Nothing was deleted: this build shows example data only.");
+                setNote("Nothing was deleted: this build shows example data only.");
                 close();
               }}
             >
@@ -105,7 +108,7 @@ function isMail(file: File) {
   return /\.(mbox|pst)$/i.test(file.name);
 }
 
-/** A file dropped or chosen: kept in the inbox folder and read by the importer its name says. */
+/** Read a dropped or chosen export using the importer for its file extension. */
 async function dropFile(f: File, addresses: string): Promise<string> {
   const headers = new Headers();
   if (addresses && isMail(f)) headers.set("X-Rehearsal-Me", addresses);
@@ -175,7 +178,7 @@ export function Sources({ which }: { which: string }) {
             </button>
             {live ? (
               <>
-                <button className="btn" type="button" disabled={busy} onClick={() => chooser.current?.click()}>
+                <button className="btn btn-p" type="button" disabled={busy} onClick={() => chooser.current?.click()}>
                   Add a source
                 </button>
                 <input
@@ -202,7 +205,7 @@ export function Sources({ which }: { which: string }) {
         </p>
       )}
       <div className="stack">
-        <Panel id="sources.sources" title="Sources" headless flush panel={p((v) => v.panels.sources)} isEmpty={(d) => d.rows.length === 0} empty="No source is connected. Add one, or drop an export into the inbox.">
+        <Panel id="sources.sources" title="Sources" headless flush panel={p((v) => v.panels.sources)} isEmpty={(d) => d.rows.length === 0} empty={live ? "No source yet. Start with Add a source: choose a mail, calendar or bank export, and it is read at once." : "No source is connected. Add one, or drop an export into the inbox."}>
           {(d) => (
             <>
               <Table className="srcs" label="Sources" head={["Source", "How it connects", "Scope", { label: "Records", className: "num" }, "Last sync", "State"]}>
@@ -245,7 +248,7 @@ export function Sources({ which }: { which: string }) {
           >
             {(d) => live ? (
               <div className="inbox-import">
-                <p>Mail, calendar and bank exports are kept in the inbox folder and read at once.</p>
+                <p>Mail, calendar and bank exports are read at once. Only unrestricted sources keep a copy in the inbox folder.</p>
                 <div className="actions">
                   <label htmlFor="mail-addresses">Your email addresses</label>
                   <input id="mail-addresses" ref={email} type="email" multiple disabled={busy}
@@ -270,7 +273,7 @@ export function Sources({ which }: { which: string }) {
         </div>
         <div className="two">
           <Panel id="sources.home" title="Where data lives" panel={p((v) => v.panels.home)} isEmpty={(d) => d.figures.length === 0} empty="No data is stored yet.">
-            {(d) => <Home d={d} />}
+            {(d) => <Home d={d} live={live} />}
           </Panel>
           <Panel id="sources.never" title="Never read" panel={p((v) => v.panels.never)} isEmpty={(d) => d.items.length === 0} empty="Nothing is excluded. Every source reads only the scope listed above.">
             {(d) => <p style={{ fontSize: "var(--t-sm)", margin: 0 }}>{d.items.join(" · ")}</p>}

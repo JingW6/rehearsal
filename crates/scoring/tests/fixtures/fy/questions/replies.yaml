@@ -1,0 +1,7 @@
+question: fy/replies-v1
+about: fy/person
+text: does a reply come within a day?
+answer: {outcomes: ["yes", "no"]}
+horizon: 1d
+observer: scoring/reply
+controlled_by: others

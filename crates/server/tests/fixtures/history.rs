@@ -14,7 +14,12 @@ use store::{Db, Target};
 pub fn populate(db: &Db, now: Time, count: usize) {
     let world = server::wire::world(db).unwrap();
     let template = world.schema.questions.values().next().unwrap();
-    let setup = SetupKey::for_template(&world.schema, &template.question, None, None).unwrap();
+    let declared = server::wire::Loop::read(db)
+        .unwrap()
+        .scoring()
+        .observer_keys;
+    let setup =
+        SetupKey::for_template(&world.schema, &template.question, &declared, None, None).unwrap();
     let digest = setup.digest();
     let forgotten = EntityId::new("forgotten");
     let mut events = Vec::new();
@@ -134,7 +139,12 @@ fn forecast(template: &QuestionTemplate, setup: &SetupKey, i: usize, at: Time) -
 pub fn newest(db: &Db, now: Time) {
     let world = server::wire::world(db).unwrap();
     let template = world.schema.questions.values().next().unwrap();
-    let setup = SetupKey::for_template(&world.schema, &template.question, None, None).unwrap();
+    let declared = server::wire::Loop::read(db)
+        .unwrap()
+        .scoring()
+        .observer_keys;
+    let setup =
+        SetupKey::for_template(&world.schema, &template.question, &declared, None, None).unwrap();
     let f = forecast(template, &setup, 99999, now);
     db.append(LogId::Ledger, now, &[Row::Forecast(f)], None)
         .unwrap();

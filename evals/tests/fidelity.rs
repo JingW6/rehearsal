@@ -248,10 +248,12 @@ fn the_stance_baselines_read_only_what_was_known_before_each_message() {
         Outcome::Reply { stance, .. } => Some(stance as usize),
         Outcome::Silence => None,
     };
+    // Half the squared error summed over the five stances (issue #58).
     let brier = |p: &[f64; 5], s: usize| -> f64 {
         (1..=5)
             .map(|k| (p[k - 1] - f64::from(u8::from(k == s))).powi(2))
-            .sum()
+            .sum::<f64>()
+            / 2.0
     };
     let laplace = |seen: &[usize]| -> [f64; 5] {
         let total = seen.len() as f64 + 5.0;

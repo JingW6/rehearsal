@@ -1,0 +1,14 @@
+# Invented, for issue #57: people you write to, a reply that a reminder can prompt, and a
+# sigh that leads nowhere. No real names, addresses or text.
+pack: fy
+version: 0.1.0
+kernel: ">=0.1 <0.2"
+purpose: test that a reply forecast's set-up key follows what its observer reads
+not_modelled: [what the reply says]
+uses: []
+adds:
+  kinds: [fy/person]
+  behaviours: [fy/reply-v1, fy/remind-v1, fy/sigh-v1]
+  questions: [fy/replies-v1]
+permissions: {network: none, model: none}
+code: none
