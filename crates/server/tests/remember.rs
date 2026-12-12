@@ -641,6 +641,39 @@ fn a_cited_forecast_moves_its_belief_once_a_late_correction_compensates_once_and
     assert_eq!(versions(&memory, &later), 1, "never cited, never moved");
 }
 
+/// A sync that settles with no fresh append to reuse (another writer linked first) runs
+/// the plain settle hook. It steps cited beliefs, and compensates a correction, the same.
+#[test]
+fn the_plain_settle_hook_steps_cited_beliefs_and_compensates_a_correction() {
+    let db = world("plain-settle");
+    let memory = Memory::open(&db).unwrap();
+    let at = t("2026-12-01T09:00:00Z");
+    let maya = memory
+        .state(&claim(MAYA, "replies within the working day"), at)
+        .unwrap();
+    let dan = memory
+        .state(&claim(DAN, "replies within the working day"), at)
+        .unwrap();
+    let hooks = wire::hooks::<Citing>(&db);
+    add(&db, "first.mbox", &*hooks, t("2026-12-07T10:45:00Z"));
+
+    // The later records are stored with no hooks; the plain hook settles them.
+    add(&db, "later.mbox", &NoHooks, t("2026-12-10T09:30:00Z"));
+    hooks.settle(&db, t("2026-12-10T09:30:00Z")).unwrap();
+    assert_eq!(
+        (confidence(&memory, &maya), confidence(&memory, &dan)),
+        (0.638, 0.573)
+    );
+    add(&db, "late.mbox", &NoHooks, t("2026-12-10T10:00:00Z"));
+    hooks.settle(&db, t("2026-12-10T10:00:00Z")).unwrap();
+    assert_eq!(count(&db, "SELECT count(*) FROM corrections"), 1);
+    assert_eq!(
+        confidence(&memory, &dan),
+        0.6,
+        "the step of −0.027 is reversed"
+    );
+}
+
 #[test]
 fn the_door_refuses_a_citation_that_names_later_evidence_or_does_not_fit_the_forecast() {
     let db = world("door");

@@ -185,14 +185,19 @@ impl<M: Model> Hooks for ScoringHooks<M> {
         rows: &[Row],
         cursor: Option<&Cursor>,
     ) -> Result<(), String> {
-        settlement::Checkpoint::settle_after(
+        let moved = settlement::Checkpoint::settle_after(
             &mut self.last.borrow_mut(),
             &self.found,
             db,
             now,
             rows,
             cursor,
-        )
+        )?;
+        // As in `settle`: a new resolution or correction steps the beliefs cited.
+        if moved {
+            remember::settle(db, now)?;
+        }
+        Ok(())
     }
 }
 
