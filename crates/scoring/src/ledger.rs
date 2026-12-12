@@ -4,11 +4,15 @@
 //! A forecast's current row is its latest resolution or correction. A correction
 //! replaces the earlier row in every score: each view reads the score of the current row
 //! only, and the earlier rows stay. The live track record leaves out the backtest ledger.
+//!
+//! Every score is read in the kernel's current Brier convention: a row stored under the
+//! first one is restated as it is read (`Score::restated`). The header pools Brier scores
+//! only. A pinball loss is in its own question's unit, so it pools with nothing.
 
 use std::collections::BTreeMap;
 
 use kernel::api::{Cut, LogId, Row, Store, StoreError};
-use kernel::ledger::{Forecast, Origin, Resolved, Score, SettledBy};
+use kernel::ledger::{Forecast, Origin, Resolved, Rule, Score, SettledBy};
 use kernel::nouns::{EntityId, EventId, ForecastId, QuestionTemplateId, Span, Time, Value};
 use kernel::questions::{AnswerShape, Distribution, VoidReason};
 
@@ -88,7 +92,7 @@ impl Ledger {
                         recorded_at: c.recorded_at,
                     }),
                 Row::Score(s) => {
-                    ledger.scores.insert(s.of.clone(), s);
+                    ledger.scores.insert(s.of.clone(), s.restated());
                 }
                 Row::Event(_) | Row::Belief(_) => {}
             }
@@ -119,7 +123,7 @@ impl Ledger {
         self.settlements(f).iter().rev().find(|s| s.recorded_at < t)
     }
 
-    /// The score of one resolution or correction row.
+    /// The score of one resolution or correction row, in the current convention.
     pub fn score_of(&self, row: &str) -> Option<&Score> {
         self.scores.get(row)
     }
@@ -222,13 +226,21 @@ pub struct TrackRecord {
 pub struct Summary {
     pub open: usize,
     pub next_due: Option<Time>,
-    /// Live forecasts scored in the period, shadow and other.
+    /// Live forecasts scored in the period, shadow and other, whatever their rule.
     pub scored: usize,
     pub shadow: usize,
     pub other: usize,
+    /// The mean Brier score of the live forecasts with named outcomes scored in the
+    /// period that carry all three baselines. Pinball losses are left out.
     pub score: Option<f64>,
+    /// How many forecasts `score` and `best_baseline` are the means of.
+    pub compared: usize,
     /// The best of the three baselines on the same forecasts.
     pub best_baseline: Option<(String, f64)>,
+    /// The forecasts with two outcomes scored in the period: the probability said for the
+    /// first outcome, and whether it happened. The calibration error is computed from
+    /// these, and the reliability diagram plots them.
+    pub said_happened: Vec<(f64, bool)>,
     pub calibration_error: Option<f64>,
 }
 
@@ -291,20 +303,26 @@ fn compare<'s>(scores: impl IntoIterator<Item = &'s Score>) -> Compared {
     }
 }
 
-/// The calibration error of two-outcome forecasts and what happened.
-fn calibration_error<'f>(
+/// The two-outcome forecasts among `settled`: the probability said for the first outcome,
+/// and whether it happened.
+fn said_happened<'f>(
     settled: impl IntoIterator<Item = (&'f Forecast, &'f Value)>,
-) -> Option<f64> {
-    let (p, y): (Vec<f64>, Vec<bool>) = settled
+) -> Vec<(f64, bool)> {
+    settled
         .into_iter()
         .filter_map(|(f, v)| {
             let (first, p) = binary(f)?;
             Some((p, v.as_text() == Some(first)))
         })
-        .unzip();
-    if p.is_empty() {
+        .collect()
+}
+
+/// The calibration error of two-outcome forecasts and what happened.
+fn calibration_error(pairs: &[(f64, bool)]) -> Option<f64> {
+    if pairs.is_empty() {
         return None;
     }
+    let (p, y): (Vec<f64>, Vec<bool>) = pairs.iter().copied().unzip();
     stats::calibrate::calibration_error(&p, &y, 10).ok()
 }
 
@@ -452,7 +470,9 @@ impl Ledger {
                     score: compared.score,
                     baselines: compared.baselines,
                     beats_baselines,
-                    calibration_error: calibration_error(valued.iter().map(|(f, v, _)| (*f, *v))),
+                    calibration_error: calibration_error(&said_happened(
+                        valued.iter().map(|(f, v, _)| (*f, *v)),
+                    )),
                     setup,
                 }
             })
@@ -480,7 +500,13 @@ impl Ledger {
             .iter()
             .filter(|(f, _, _)| f.origin == Origin::Shadow)
             .count();
-        let compared = compare(scored.iter().map(|(_, _, s)| *s));
+        let compared = compare(
+            scored
+                .iter()
+                .map(|(_, _, s)| *s)
+                .filter(|s| s.rule == Rule::Brier),
+        );
+        let said_happened = said_happened(scored.iter().map(|(f, v, _)| (*f, *v)));
         Summary {
             open: open.len(),
             next_due: open.iter().map(|f| f.question.due).min(),
@@ -488,8 +514,10 @@ impl Ledger {
             shadow,
             other: scored.len() - shadow,
             score: compared.score,
+            compared: compared.count,
             best_baseline: best(&compared.baselines),
-            calibration_error: calibration_error(scored.iter().map(|(f, v, _)| (*f, *v))),
+            calibration_error: calibration_error(&said_happened),
+            said_happened,
         }
     }
 }

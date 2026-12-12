@@ -110,11 +110,15 @@ test("done when 1 and 2: forecasts open from one archive and settle from a later
   await page.getByRole("link", { name: "Ledger" }).click();
   await expect(maya).toContainText("Yes, 2 h");
   await expect(maya).toContainText("62%");
-  await expect(maya.locator("td[data-score]")).toContainText("0.29");
-  await expect(maya.locator("td[data-score]")).toContainText("best baseline");
+  // Brier, (p − y)²: 62% that came true scores 0.1444; 27% that did not, 0.0729.
+  await expect(maya.locator("td[data-score]")).toContainText("0.14");
+  await expect(maya.locator("td[data-score]")).toContainText("best baseline 0.25");
   await expect(dan).toContainText("No reply");
-  await expect(dan.locator("td[data-score]")).toContainText("0.15");
-  await expect(panel(page, "ledger", "tiles")).toContainText("Brier score");
+  await expect(dan.locator("td[data-score]")).toContainText("0.07");
+  // The tile shows what `/view/ledger` says, which is what `rehearsal ledger` prints.
+  const brier = panel(page, "ledger", "tiles").locator(".tile").filter({ hasText: "Brier score" });
+  await expect(brier.locator("b")).toHaveText("0.109");
+  await expect(brier.locator("small")).toHaveText("2 forecasts with named outcomes · best baseline 0.250 (global base rate) · lower is better");
   await expect(panel(page, "ledger", "reliability")).toHaveAttribute("data-state", "filled");
 });
 

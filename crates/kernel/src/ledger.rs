@@ -187,11 +187,23 @@ pub struct Correction {
 
 /// The rule a shape is ranked on: Brier for named outcomes, pinball loss over the
 /// quantiles for a number. Lower is better. A pack cannot add one.
+///
+/// Each score is stored with its rule's name, and the name says which convention the
+/// score was computed under. Scores under different rules never pool: a pinball loss is
+/// in the unit of its question's number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Rule {
+    /// [`brier`]: half the squared error summed over the named outcomes, from 0 to 1.
+    #[serde(rename = "brier_v2")]
     Brier,
     Pinball,
+    /// The first convention, used until issue #58: the squared error summed over the
+    /// named outcomes without halving, from 0 to 2. It is exactly twice [`Rule::Brier`]
+    /// on every forecast. Rows stored under it keep the name `brier`, and nothing writes
+    /// it any more. [`Score::restated`] reads such a row in the current convention.
+    #[serde(rename = "brier")]
+    BrierSummed,
 }
 
 /// A forecast's score against what was found, with the same score for each baseline,
@@ -210,13 +222,38 @@ pub struct Score {
     pub recorded_at: Time,
 }
 
-/// Brier score: the squared distance between the probabilities and what happened.
+impl Score {
+    /// The score in the current convention. A row stored under [`Rule::BrierSummed`] is
+    /// halved, its value and its baselines alike, and named [`Rule::Brier`]. Halving is
+    /// exact, so the result is what [`brier`] gives on the same forecast. Any other score
+    /// is returned as stored. The stored row itself does not change.
+    pub fn restated(mut self) -> Score {
+        if self.rule == Rule::BrierSummed {
+            self.rule = Rule::Brier;
+            self.value /= 2.0;
+            for v in self.baselines.values_mut() {
+                *v /= 2.0;
+            }
+        }
+        self
+    }
+}
+
+/// The Brier score (§08 "Ranking metric"): half the squared error summed over the named
+/// outcomes, where an outcome left out counts as given nothing. It runs from 0 (all on
+/// what happened) to 1 (all on something else), however many outcomes there are.
+///
+/// With two outcomes it is (p − y)², where p is the probability given to either outcome
+/// and y is 1 if that outcome happened and 0 if not. So 80% on what happened scores
+/// 0.04, 62% scores 0.1444, and an even 50% scores 0.25 either way.
 pub fn brier(p: &BTreeMap<String, f64>, outcome: &str) -> f64 {
-    let hit = if p.contains_key(outcome) { 0.0 } else { 1.0 };
-    p.iter()
+    let missed = if p.contains_key(outcome) { 0.0 } else { 1.0 };
+    let summed = p
+        .iter()
         .map(|(k, v)| (v - f64::from(u8::from(k == outcome))).powi(2))
         .sum::<f64>()
-        + hit
+        + missed;
+    summed / 2.0
 }
 
 /// Pinball loss, averaged over the quantiles.

@@ -5,6 +5,12 @@
 //! It lists the live ledger. Forecasts opened by a record that arrived late or was
 //! backfilled are kept in the backtest ledger and never count toward the track record,
 //! so they are not listed here. The probability shown is the one committed.
+//!
+//! The "Brier score" tile pools the forecasts with named outcomes only, and says how many
+//! it pools; its best baseline is over the same forecasts. A pinball loss is in its own
+//! question's unit, so it shows on its own row and pools with nothing. The calibration
+//! error and the reliability diagram are drawn from the same rows: the forecasts with two
+//! outcomes scored in the period.
 
 use std::collections::BTreeMap;
 
@@ -14,7 +20,7 @@ use kernel::nouns::{EntityId, QuestionTemplateId, Time, Value};
 use kernel::questions::{AnswerShape, Distribution};
 use scoring::ledger::{
     ForecastRow, GLOBAL_BASE_RATE, LAST_OUTCOME, Ledger, PAST_FREQUENCY, Settlement, Status,
-    void_named,
+    Summary, void_named,
 };
 use scoring::observe::REPLY;
 use serde::Serialize;
@@ -411,11 +417,19 @@ pub fn lines(ledger: &Ledger, world: Option<&World>, db: &Db, now: Time) -> Vec<
     out
 }
 
-fn tiles(ledger: &Ledger, now: Time) -> Tiles {
+/// `1 forecast`, `3 forecasts`.
+fn forecasts(n: usize) -> String {
+    format!(
+        "{} {}",
+        format::count(n),
+        if n == 1 { "forecast" } else { "forecasts" }
+    )
+}
+
+fn tiles(ledger: &Ledger, s: &Summary, now: Time) -> Tiles {
     if !ledger.forecasts().iter().any(scoring::ledger::is_live) {
         return Tiles { tiles: Vec::new() };
     }
-    let s = ledger.summary(now, PERIOD_DAYS);
     let none = || "none yet".to_owned();
     Tiles {
         tiles: vec![
@@ -437,12 +451,21 @@ fn tiles(ledger: &Ledger, now: Time) -> Tiles {
                 value: s.score.map(|v| format::score(v, 3)).unwrap_or_else(none),
                 note: match (&s.score, &s.best_baseline) {
                     (Some(_), Some((name, value))) => format!(
-                        "best baseline {} ({}) · lower is better",
+                        "{} with named outcomes · best baseline {} ({}) · lower is better",
+                        forecasts(s.compared),
                         format::score(*value, 3),
                         baseline_named(name)
                     ),
-                    (Some(_), None) => "no baseline on these forecasts · lower is better".into(),
-                    (None, _) => format!("nothing scored in the last {PERIOD_DAYS} days"),
+                    (Some(_), None) => format!(
+                        "{} with named outcomes · no baseline on these forecasts · lower is better",
+                        forecasts(s.compared)
+                    ),
+                    (None, _) if s.scored == 0 => {
+                        format!("nothing scored in the last {PERIOD_DAYS} days")
+                    }
+                    (None, _) => format!(
+                        "no forecast with named outcomes scored in the last {PERIOD_DAYS} days"
+                    ),
                 },
             },
             Tile {
@@ -452,7 +475,14 @@ fn tiles(ledger: &Ledger, now: Time) -> Tiles {
                     .map(|v| format::score(v, 2))
                     .unwrap_or_else(none),
                 note: match s.calibration_error {
-                    Some(_) => format!("over the {} forecasts scored", s.scored),
+                    Some(_) => {
+                        let n = s.said_happened.len();
+                        format!(
+                            "over the {} scored {} with two outcomes",
+                            format::count(n),
+                            if n == 1 { "forecast" } else { "forecasts" }
+                        )
+                    }
                     None => "needs scored forecasts with two outcomes".into(),
                 },
             },
@@ -460,15 +490,10 @@ fn tiles(ledger: &Ledger, now: Time) -> Tiles {
     }
 }
 
-fn reliability(lines: &[Line]) -> Reliability {
+/// The forecasts the calibration error is computed from, in ten bins of what was said.
+fn reliability(said_happened: &[(f64, bool)]) -> Reliability {
     let mut bins: [(f64, usize, usize); 10] = [(0.0, 0, 0); 10];
-    for l in lines
-        .iter()
-        .filter(|l| l.kind == "resolved" || l.kind == "correction")
-    {
-        let (Some(p), yes) = (l.p, l.row.result == "yes") else {
-            continue;
-        };
+    for &(p, yes) in said_happened {
         let i = ((p * 10.0).floor() as usize).min(9);
         bins[i].0 += p;
         bins[i].1 += 1;
@@ -485,9 +510,9 @@ fn reliability(lines: &[Line]) -> Reliability {
         .collect();
     if bins.is_empty() {
         return Reliability {
-            note: "no scored forecasts".into(),
+            note: format!("no forecast with two outcomes scored in the last {PERIOD_DAYS} days"),
             bins,
-            caption: "Points appear once forecasts are scored.".into(),
+            caption: "Points appear once forecasts with two outcomes are scored.".into(),
         };
     }
     let n: usize = bins.iter().map(|b| b.n).sum();
@@ -519,6 +544,7 @@ pub fn view(db: &Db, now: Time, stale: &[String]) -> Result<LedgerView, String> 
     let ledger = Ledger::read(db, now).map_err(|e| e.0)?;
     let world = crate::wire::world(db).ok();
     let lines = lines(&ledger, world.as_ref(), db, now);
+    let summary = ledger.summary(now, PERIOD_DAYS);
     let settings = std::fs::read_to_string(db.root().join(crate::folder::SETTINGS_FILE))
         .map(|text| setting_lines(&text, |k| k.starts_with("working_hours.")))
         .unwrap_or_default();
@@ -540,8 +566,8 @@ pub fn view(db: &Db, now: Time, stale: &[String]) -> Result<LedgerView, String> 
         screen: "ledger",
         settings,
         panels: Panels {
-            tiles: Panel::ready(tiles(&ledger, now)),
-            reliability: Panel::ready(reliability(&lines)),
+            tiles: Panel::ready(tiles(&ledger, &summary, now)),
+            reliability: Panel::ready(reliability(&summary.said_happened)),
             forecasts: Panel::Ready {
                 caveat,
                 data: Forecasts {
