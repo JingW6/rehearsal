@@ -10,7 +10,7 @@ fn validate(name: &str, view: &Value) {
     )
     .unwrap();
     let validator = jsonschema::validator_for(&schema).unwrap();
-    for e in validator.iter_errors(view) {
+    if let Some(e) = validator.iter_errors(view).next() {
         panic!("{e} at {} in {view}", e.instance_path())
     }
 }

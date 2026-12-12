@@ -429,6 +429,12 @@ impl Drop for Running {
     }
 }
 
+/// How long a changed `settings.toml` must read the same before the server takes it in.
+/// An editor that saves in place empties the file and then writes it, so for a moment it
+/// reads empty or half written. Taken in, that would read as all defaults and become the
+/// last good settings.
+const SETTLE: Duration = Duration::from_millis(200);
+
 /// The settings in use, and what was last read.
 struct Live {
     current: Settings,
@@ -537,10 +543,17 @@ impl Shared {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    /// Read `settings.toml` again if it changed, and say so on the event stream.
+    /// Read `settings.toml` again if it changed, and say so on the event stream. A change
+    /// is taken in once two reads [`SETTLE`] apart agree; until then the next tick looks
+    /// again.
     fn check_settings(&self) {
-        let bytes = fs::read(self.root().join(folder::SETTINGS_FILE)).ok();
+        let path = self.root().join(folder::SETTINGS_FILE);
+        let bytes = fs::read(&path).ok();
         if self.live().read == bytes {
+            return;
+        }
+        thread::sleep(SETTLE);
+        if fs::read(&path).ok() != bytes {
             return;
         }
         let error = {

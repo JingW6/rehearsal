@@ -6,6 +6,7 @@
 mod support;
 
 use std::fs;
+use std::io::Write;
 
 use server::folder;
 use server::settings::{self, ClockTime, Review, SetError, Settings, Usd, Weekday};
@@ -227,12 +228,14 @@ fn the_server_reads_settings_at_start_and_again_when_the_file_changes() {
         status(&file)["settings"]["values"]["advisor"]["daily_limit"] == 2
     });
 
-    // A broken edit is reported, and the last good settings stay in use.
-    fs::write(
-        root.join(folder::SETTINGS_FILE),
-        "[advisor]\ndaily_limit = \"x\"\n",
-    )
-    .unwrap();
+    // A broken edit is reported, and the last good settings stay in use. It is saved in
+    // place, as many editors do: the file is emptied, and its text comes a few ticks later.
+    let mut saving = fs::File::create(root.join(folder::SETTINGS_FILE)).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    saving
+        .write_all(b"[advisor]\ndaily_limit = \"x\"\n")
+        .unwrap();
+    drop(saving);
     eventually("the server reports the broken file", || {
         status(&file)["settings"]["error"].is_string()
     });
