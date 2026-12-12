@@ -43,6 +43,8 @@ pub fn routes() -> Vec<RouteModule> {
         server::rehearse::routes::<server::wire::Scored, server::rehearse::Unwired>(),
         // 4.6 · check-ins and delivery: /delivery, /checkins, answer a check-in.
         server::delivery::routes(),
+        // 4.5 · decision screens and the method library.
+        server::decision::routes::<server::rehearse::Unwired>(),
     ]
 }
 

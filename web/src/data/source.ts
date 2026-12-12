@@ -24,7 +24,7 @@ export function served(view: string): boolean {
 }
 
 /** The events after which a view may read differently: records in, scope, settings, jobs. */
-const CHANGES = ["intake", "sync", "add", "ingest", "scope", "drop", "job", "settings"];
+const CHANGES = ["situations", "delivery", "fidelity", "commitments", "intake", "sync", "add", "ingest", "scope", "drop", "job", "settings"];
 /**
  * The events after which a view may have missed a change: `hello`, sent each time the
  * stream connects or reconnects, because changes made before then were never sent to

@@ -37,10 +37,18 @@ for (const colorScheme of ["light", "dark"] as const) {
         await checkEdge(region, "left");
         await page.keyboard.press("ArrowRight");
         await expect(cue).toContainText("both sides");
-        for (let i = 0; i < 10; i++) await page.keyboard.press("ArrowRight");
+        // Chromium can combine rapid key presses while the table is still scrolling.
+        // Drive each direction with the keyboard until the real scrollport reaches its edge.
+        const reach = async (key: "ArrowLeft" | "ArrowRight") => {
+          await expect.poll(async () => {
+            await page.keyboard.press(key);
+            return region.evaluate((el, left) => left ? el.scrollLeft : el.scrollWidth - el.clientWidth - el.scrollLeft, key === "ArrowLeft");
+          }, { intervals: [100] }).toBeLessThan(1);
+        };
+        await reach("ArrowRight");
         await expect(region).toHaveAccessibleDescription(/More columns to the left/);
         await checkEdge(region, "right");
-        for (let i = 0; i < 10; i++) await page.keyboard.press("ArrowLeft");
+        await reach("ArrowLeft");
         await expect(cue).toContainText("to the right");
         await checkEdge(region, "left");
 

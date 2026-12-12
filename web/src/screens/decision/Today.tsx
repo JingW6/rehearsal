@@ -1,0 +1,471 @@
+import { useState } from "react";
+import { Link } from "../../app/Link";
+import { Card } from "../../parts/Panel";
+import { CountedList } from "../../parts/CountedList";
+import { Figures, Swatch } from "../../parts/Lists";
+import {
+  type Base,
+  type Choice,
+  type Verdict,
+  date,
+  key,
+  pretty,
+  series,
+  sentence,
+  rationale,
+  fidelityReason,
+  practise,
+  Pick,
+  Screen,
+  Section,
+  useRemote,
+} from "./shared";
+
+type Situation = {
+  id: string;
+  text: string;
+  subject: string;
+  trigger: string;
+  record?: string;
+  quote?: string;
+  deadline: string;
+  verdict?: Verdict;
+  choices: Choice[];
+  note?: string;
+  asked?: string;
+};
+type Party = { kind: string; label?: string; handle?: string; entity?: string };
+type Item = {
+  id: string;
+  sentence: string;
+  what: string;
+  due?: string;
+  review_at?: string;
+  owner: Party;
+  to: Party;
+  late: boolean;
+  at_risk: boolean;
+  confidence: number;
+  unnamed_speaker: boolean;
+  source: string;
+};
+type Nudge = { eligible: boolean; of: string; kind: string; due: string };
+type ReviewLine = { subject: string; question: string; said: string; found?: string };
+type Check = {
+  id: string;
+  text: string;
+  fires_at: string;
+  situation?: string;
+  subject?: string;
+  kind: string;
+  question?: { text: string; answers: string[]; voids_at: string };
+  compared: { text: string; said: string; happened?: string }[];
+  review?: {
+    forecast: ReviewLine[];
+    happened: ReviewLine[];
+    changes?: { reason: string; change: { to: string; fields?: string[]; prompt?: string; instructions?: string }; state: string };
+  };
+};
+type TodayData = Base & {
+  cards: Situation[];
+  titles: Record<string, string>;
+  people: string[];
+  sync?: string;
+  board: {
+    daily_limit: number;
+    today: Nudge[];
+    grouped: Nudge[];
+    later: Nudge[];
+    missed: Nudge[];
+    check_ins: Check[];
+    next_batch?: string;
+    review_at?: string;
+  };
+  items: { you_owe: Item[]; owed_to_you: Item[]; maybe: Item[] };
+  triggers: { trigger: string; mode: string; note?: string; of: number; dismissed: number }[];
+  health: { name: string; replies: number; why: string }[];
+  scored: number;
+  score?: number;
+  calibration?: number;
+  baseline?: [string, number];
+  corrected: string[];
+};
+const party = (p: Party) => p.handle || p.entity || p.label || "You";
+function Items({ items, incoming = false }: { items: Item[]; incoming?: boolean }) {
+  return !items.length ? (
+    <p className="src">Nothing open.</p>
+  ) : (
+    <ul className="learn">
+      {items.map((i) => (
+        <li key={i.id}>
+          <b>
+            {party(incoming ? i.owner : i.to)} · {i.what}
+          </b>
+          <q className="ev">{i.sentence}</q>
+          <span>
+            {i.due ? "Due " + date(i.due) : i.review_at ? "Review " + date(i.review_at) : "No date"}
+            {i.late ? " · Late" : i.at_risk ? " · At risk" : ""}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+function Review({ review: r }: { review: NonNullable<Check["review"]> }) {
+  return (
+    <>
+      {(
+        [
+          ["What was forecast", r.forecast],
+          ["What happened", r.happened],
+        ] as const
+      ).map(([title, lines]) => (
+        <div key={title}>
+          <h3 className="ai-h">{title}</h3>
+          {lines.length ? (
+            lines.map((l, i) => (
+              <p key={i}>
+                {l.subject} · {pretty(l.question)} · {title === "What happened" ? l.found : l.said}
+              </p>
+            ))
+          ) : (
+            <p className="src">None this week.</p>
+          )}
+        </div>
+      ))}
+      <h3 className="ai-h">What changes</h3>
+      <p>
+        {r.changes ? (
+          <>
+            {r.changes.reason} · {r.changes.state} <br />
+            {r.changes.change.to === "card_fields"
+              ? "Show these card fields · " + r.changes.change.fields?.join(", ")
+              : r.changes.change.prompt + " · " + r.changes.change.instructions}
+          </>
+        ) : (
+          "No proposal this week."
+        )}
+      </p>
+    </>
+  );
+}
+
+export function LiveToday() {
+  const { vs, data: v, busy, post, notice } = useRemote<TodayData>("/view/today");
+  const [describe, open] = useState(false);
+  const [newId, added] = useState("");
+  const board = v?.board;
+  const grouped = board?.grouped ?? [];
+  const later = board?.later.filter((n) => n.kind === "situation" && n.eligible) ?? [];
+  const missed = board?.missed ?? [];
+  const held = v?.cards.filter((c) => c.verdict?.shown === "held_back") ?? [];
+  const cards = v?.cards.filter((c) => !held.includes(c) && ![...later, ...missed, ...grouped].some((n) => n.of === c.id)) ?? [];
+  const action = (
+    <>
+      <button
+        className="btn"
+        disabled={busy}
+        onClick={async () => {
+          if (await post("/sync")) await post("/recommend", { wait_ms: 0 });
+        }}
+      >
+        Sync now
+      </button>
+      <button className="btn btn-p" onClick={() => open(!describe)} aria-expanded={describe}>
+        Describe a situation
+      </button>
+    </>
+  );
+  const card = (s: Situation) => (
+    <Card key={s.id} className="sit" as="article">
+      <div className="sit-top">
+        <h3>{s.quote === s.text ? <q>{s.text}</q> : s.text}</h3>
+        <span className="tag">Decide by {date(s.deadline)}</span>
+      </div>
+      <p className="sit-why" data-why="">
+        {sentence(s.subject)} · {s.trigger === "advisor/described" ? "Described by you" : "Surfaced by " + pretty(s.trigger)}
+        {s.quote
+          ? s.quote !== s.text && (
+              <>
+                {" "}
+                · <q className="ev">{s.quote}</q>
+              </>
+            )
+          : s.record && <> · Record {s.record}</>}
+      </p>
+      <div className="choices">
+        {s.choices.map((c, i) => (
+          <div key={c.choice} className={s.verdict?.choice === c.choice ? "choice rec" : "choice"}>
+            <div className="choice-h">
+              <Swatch series={series(i)} />
+              {sentence(c.about)}
+            </div>
+            <p>{rationale(c)}</p>
+            {c.role !== "do_nothing" && (
+              <Link className="btn btn-s" href={practise(s.subject, s.id, c)}>
+                Rehearse
+              </Link>
+            )}
+          </div>
+        ))}
+      </div>
+      <p className="sit-why">
+        <Pick verdict={s.verdict} choices={s.choices} />
+        {s.note && " · " + s.note}
+      </p>
+      {s.asked && <p>Which choice did your message carry out? Choose it in Compare.</p>}
+      <div className="sit-foot">
+        <button disabled={busy} className="btn btn-s" onClick={() => post("/situations/" + key(s.id) + "/dismiss")}>
+          Dismiss
+        </button>
+        <Link className="btn btn-p" href={"/s/" + key(s.id)}>
+          Compare choices
+        </Link>
+      </div>
+    </Card>
+  );
+  const nudge = (n: Nudge) => (
+    <p key={n.of}>
+      {v?.titles[n.of] ? (
+        <Link href={"/s/" + key(n.of)}>{v.titles[n.of]}</Link>
+      ) : (
+        (board?.check_ins.find((c) => c.id === n.of)?.text ?? pretty(n.kind))
+      )}{" "}
+      · {date(n.due)}
+    </p>
+  );
+  return (
+    <Screen
+      vs={vs}
+      title="Today"
+      actions={action}
+      notice={notice}
+      summary={
+        v && (
+          <>
+            {cards.length} to decide · {held.length} held back · {v.items.you_owe.length + v.items.owed_to_you.length} open action items.{" "}
+            {v.sync && "Last sync " + v.sync + ". "}
+            {(!v.sync || !v.people.length) && <Link href="/sources">Add a source</Link>}
+          </>
+        )
+      }
+    >
+      {v && board && (
+        <div className="cols">
+          <div className="stack">
+            {describe &&
+              (v.people.length === 0 ? (
+                <div className="interview">
+                  <p>First, add the person this situation is about. Then come back here to describe it.</p>
+                  <div className="actions">
+                    <Link className="btn btn-p" href="/world">
+                      Add someone in World
+                    </Link>
+                    <button className="btn" onClick={() => open(false)}>
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <form
+                  className="interview"
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const fields = new FormData(e.currentTarget);
+                    const r = await post<{ described: string }>("/recommend", {
+                      wait_ms: 0,
+                      text: fields.get("text"),
+                      about: fields.get("about") || undefined,
+                    });
+                    if (r) {
+                      added(r.described);
+                      open(false);
+                    }
+                  }}
+                >
+                  <label>
+                    Situation in your words
+                    <textarea name="text" required rows={3} autoFocus />
+                  </label>
+                  <label>
+                    About whom
+                    <select name="about">
+                      <option value="">Find a name in my description</option>
+                      {v.people.map((p) => (
+                        <option key={p} value={p}>
+                          {p}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <div className="actions">
+                    <button disabled={busy} className="btn btn-p">
+                      {busy ? "Simulating…" : "Add situation"}
+                    </button>
+                    <button className="btn" type="button" onClick={() => open(false)}>
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              ))}
+            <Section id="today.situations" title="Situations" bare empty={!cards.length ? "No situation needs a decision today." : undefined}>
+              {cards.map(card)}
+            </Section>
+            <Section id="today.more" title="More situations" note={board.daily_limit + " a day"}>
+              {grouped.length > 0 && (
+                <CountedList name="Due soon" count={grouped.length} note="Grouped for today">
+                  {grouped.map(nudge)}
+                </CountedList>
+              )}
+              <CountedList
+                name="Later"
+                count={later.length}
+                note={board.next_batch ? "Next batch " + date(board.next_batch) : "Waiting for delivery"}
+              >
+                {later.map(nudge)}
+              </CountedList>
+              <CountedList
+                name="Held back"
+                count={held.length}
+                note="Kept for up to 14 days"
+                open={held.some((s) => s.id === newId) || (!cards.length && held.length === 1)}
+              >
+                {held.map(card)}
+              </CountedList>
+              <CountedList name="Missed" count={missed.length} note="Past the deadline">
+                {missed.map(nudge)}
+              </CountedList>
+            </Section>
+            <Section id="today.actions" title="Action items" note="From your records">
+              <div className="ai2">
+                <div>
+                  <h3 className="ai-h">You owe</h3>
+                  <Items items={v.items.you_owe} />
+                </div>
+                <div>
+                  <h3 className="ai-h">Owed to you</h3>
+                  <Items items={v.items.owed_to_you} incoming />
+                </div>
+              </div>
+              <CountedList name="Maybe" count={v.items.maybe.length} note="Dropped after 14 days">
+                {v.items.maybe.map((i) => (
+                  <form
+                    key={i.id}
+                    className="interview"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void post("/items/" + key(i.id) + "/confirm", { owner: new FormData(e.currentTarget).get("owner") || undefined });
+                    }}
+                  >
+                    <q className="ev">{i.sentence}</q>
+                    <span className="src">
+                      {i.source} · confidence {i.confidence.toFixed(2)}
+                    </span>
+                    {i.unnamed_speaker && (
+                      <label>
+                        Name speaker
+                        <input required name="owner" />
+                      </label>
+                    )}
+                    <div className="actions">
+                      <button className="btn btn-s" disabled={busy}>
+                        Confirm
+                      </button>
+                      <button type="button" className="btn btn-s" disabled={busy} onClick={() => post("/items/" + key(i.id) + "/dismiss")}>
+                        Dismiss
+                      </button>
+                    </div>
+                  </form>
+                ))}
+              </CountedList>
+            </Section>
+          </div>
+          <aside className="stack">
+            <Section id="today.checkins" title="Check-ins" note="Due now">
+              {board.check_ins.map((c) => (
+                <div key={c.id} className="ask">
+                  <h3 className="ai-h">
+                    {date(c.fires_at)} · {pretty(c.kind)}
+                  </h3>
+                  <p>{c.text}</p>
+                  {c.compared.map((f, i) => (
+                    <p key={i}>
+                      {f.text} · forecast {f.said} · {f.happened ?? "No result yet"}
+                    </p>
+                  ))}
+                  {c.situation && <Link href={"/s/" + key(c.situation)}>Compare choices</Link>}
+                  {c.review && <Review review={c.review} />}
+                  {c.question && (
+                    <>
+                      <p>{c.question.text}</p>
+                      <div className="actions">
+                        {c.question.answers.map((answer) => (
+                          <button
+                            className="btn btn-s"
+                            key={answer}
+                            disabled={busy}
+                            onClick={() => post(c.review ? "/decision/review/" + key(c.id) : "/checkins/" + key(c.id) + "/answer", { answer })}
+                          >
+                            {answer}
+                          </button>
+                        ))}
+                      </div>
+                      <p className="src">Answer by {date(c.question.voids_at)}.</p>
+                    </>
+                  )}
+                </div>
+              ))}
+              <p className="src">{board.review_at ? "Weekly review · " + date(board.review_at) : "No weekly review scheduled."}</p>
+            </Section>
+            <Section id="today.health" title="Model health" note="30 days">
+              <Figures
+                figures={[
+                  { label: "Forecasts scored", value: String(v.scored) },
+                  { label: "Brier score", value: v.score?.toFixed(3) ?? "—" },
+                  { label: v.baseline ? pretty(v.baseline[0]) : "Best baseline", value: v.baseline?.[1].toFixed(3) ?? "—" },
+                  { label: "Calibration error", value: v.calibration?.toFixed(3) ?? "—" },
+                ]}
+              />
+              <ul className="learn">
+                {v.health.map((p) => (
+                  <li key={p.name}>
+                    <b>
+                      <Link href={"/chat/" + key(p.name)}>{sentence(p.name)}</Link> · {p.replies} replies
+                    </b>
+                    <span>{fidelityReason(p.why)}</span>
+                  </li>
+                ))}
+              </ul>
+              <h3 className="ai-h">Triggers</h3>
+              <ul className="learn">
+                {v.triggers.map((t) => (
+                  <li key={t.trigger}>
+                    <b>
+                      {sentence(pretty(t.trigger))} · {pretty(t.mode)}
+                    </b>
+                    <span>
+                      {t.dismissed} dismissed of {t.of}. {t.note}
+                    </span>
+                    {t.mode === "off" && (
+                      <button className="btn btn-s" disabled={busy} onClick={() => post("/triggers/" + key(t.trigger) + "/on")}>
+                        Switch on
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              {!v.triggers.length && <p className="src">No triggers installed.</p>}
+            </Section>
+            <Section id="today.corrected" title="Corrected this week" empty={v.corrected.length ? undefined : "Nothing was corrected this week."}>
+              <ul className="learn">
+                {v.corrected.map((c, i) => (
+                  <li key={i}>{c}</li>
+                ))}
+              </ul>
+            </Section>
+          </aside>
+        </div>
+      )}
+    </Screen>
+  );
+}

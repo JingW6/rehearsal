@@ -1,0 +1,167 @@
+//! Driven by web/e2e/decision.live.spec.ts. Run the same stored gateway and
+//! invented holdout as #26, with the real page and a restartable server.
+#[path = "../../learn/tests/fidelity_support/mod.rs"]
+mod fidelity_support;
+#[path = "support/judged.rs"]
+mod judged;
+#[path = "../../advisor/tests/rehearse_support/mod.rs"]
+mod rehearse_support;
+mod support;
+use advisor::rehearse::{Voice, Wire};
+use fidelity_support::{ann, cal, days, dee, prompts, t0};
+use kernel::api::{Call, ModelError, ModelPort, Reply};
+use learn::fidelity::Fidelity;
+use rehearse_support::{LOCAL, Wired, fixture, served};
+use schedule::{Clock, ManualClock};
+use std::sync::{Arc, OnceLock};
+use store::Db;
+
+// Retain the shared fixture's seed, stance and call accounting. The browser
+// can detect any leaked reply by the same unique word in all five samples.
+struct LaunchReplies(rehearse_support::Stored);
+impl ModelPort for LaunchReplies {
+    fn call(&self, call: &Call) -> Result<Reply, ModelError> {
+        let mut reply = self.0.call(call)?;
+        let mut body: serde_json::Value = serde_json::from_str(&reply.text).unwrap();
+        body["says"] = match body["stance"].as_u64().unwrap() {
+            1 => "Friday is fixed. I can’t move the launch.",
+            2 => "I doubt we can move it unless the team agrees by Friday.",
+            3 => "Which Friday did you have in mind?",
+            4 => "Two weeks works for me if we keep the review on Friday.",
+            5 => "Yes, I’ll move the launch to the later Friday.",
+            _ => unreachable!(),
+        }
+        .into();
+        reply.text = body.to_string();
+        Ok(reply)
+    }
+}
+
+struct Voiced;
+static WIRED: OnceLock<Wired> = OnceLock::new();
+fn voice() -> &'static Wired {
+    WIRED.get().unwrap()
+}
+impl Wire for Voiced {
+    fn voice(_: &Db) -> Option<Box<dyn Voice + '_>> {
+        Some(Box::new(voice()))
+    }
+}
+
+#[test]
+#[ignore = "started and stopped by Playwright"]
+fn decision_server() {
+    let root = served("decision-browser", LOCAL);
+    let replies = Arc::new(rehearse_support::Replies::default());
+    let mut registry = gateway::Registry::default();
+    advisor::rehearse::register(&mut registry).unwrap();
+    let stored = gateway::Port(LaunchReplies(rehearse_support::Stored(replies.clone())));
+    let gateway = gateway::Gateway::with_endpoints(
+        Arc::new(Db::open(&root).unwrap()),
+        fidelity_support::settings(),
+        registry,
+        [(
+            "main".into(),
+            Arc::new(stored) as Arc<dyn gateway::Endpoint>,
+        )]
+        .into(),
+    )
+    .unwrap();
+    assert!(
+        WIRED
+            .set(Wired {
+                gateway,
+                fixture: Arc::new(fixture("A")),
+                replies
+            })
+            .is_ok()
+    );
+    let clock = Arc::new(ManualClock::new(t0().plus(kernel::nouns::Span(3600))));
+    judged::judged_folder(&root);
+    rehearse_support::remember_ann(&Db::open(&root).unwrap(), clock.now());
+    let start = || {
+        support::start(support::options(&root, &clock).routes(vec![
+            server::core_routes(),
+            server::screens::routes::<ingest::Unwired>(),
+            server::ingest_routes::routes::<ingest::Unwired>(),
+            server::situations::routes::<ingest::Unwired>(),
+            server::rehearse::routes::<ingest::Unwired, Voiced>(),
+            server::delivery::routes(),
+            server::commitments_routes::routes(),
+            server::judge_routes::routes(),
+            server::intake_routes::routes(server::context_items::ContextItems::Absent),
+            server::decision::routes::<Voiced>(),
+        ]))
+    };
+    let mut running = start();
+    loop {
+        println!(
+            "ready {} {} {}",
+            running.info().url,
+            running.info().token,
+            voice().replies.calls()
+        );
+        let mut command = String::new();
+        if std::io::stdin().read_line(&mut command).unwrap() == 0 {
+            break;
+        }
+        let db = Db::open(&root).unwrap();
+        match command.trim() {
+            "line" | "second speaker" => {
+                let said = |name: &str| {
+                    serde_json::json!({
+                        "entity":name, "trigger":"people/message", "at":clock.now(),
+                        "does":"nothing","event_at":null,"key":"cached-line",
+                        "prompt":"forms/voice-1@1","model":"small-model","cached":true,"cites":["ann-1"]
+                    })
+                };
+                let mut lines = vec![said("ann")];
+                if command.trim() == "second speaker" {
+                    lines.push(said("dee"));
+                }
+                db.write_sql(|tx| {
+                    tx.execute(
+                        r#"INSERT OR IGNORE INTO gateway_cache VALUES
+                         ('cached-line','forms/voice-1@1','small-model',0,
+                          '{"says":"The later date works.","does":"nothing"}','end_turn',?)"#,
+                        [clock.now().0],
+                    )?;
+                    tx.execute(
+                        "UPDATE advisor_runs SET said=? WHERE seed=0",
+                        [serde_json::to_string(&lines).unwrap()],
+                    )
+                })
+                .unwrap();
+            }
+            "restart" => {
+                running.stop();
+                running = start();
+            }
+            "pass" => {
+                voice().fixture.import(&[ann(440), cal(340), dee(299)]);
+                clock.set(t0().plus(days(31)));
+                Fidelity::open(&db)
+                    .unwrap()
+                    .tick(&*voice().fixture, clock.now())
+                    .unwrap();
+            }
+            p => {
+                if p == "before" {
+                    clock.set(t0().plus(days(30)).plus(kernel::nouns::Span(-1)));
+                } else {
+                    voice().set(prompts(p));
+                    clock.set(clock.now().plus(days(1)));
+                }
+                Fidelity::open(&db)
+                    .unwrap()
+                    .decide(
+                        &fidelity_support::e("ann"),
+                        Some(&voice().fixture.current()),
+                        clock.now(),
+                    )
+                    .unwrap();
+            }
+        }
+    }
+    running.stop();
+}

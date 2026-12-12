@@ -1,7 +1,7 @@
 // First launch (issue 54): the production binary, `target/debug/rehearsal`, on an empty
 // data folder, entered by the link `rehearsal up` prints. The screens open on one that
 // works, link only to screens the server fills, and ask the server for no view it does
-// not serve. A link to a screen this version does not fill explains once and leads
+// not serve. An unknown situation or person explains once and leads
 // back. Each test starts its own server with `up` and stops it with `down`, over its
 // own port.
 import { test as base, expect, type Page } from "@playwright/test";
@@ -79,9 +79,18 @@ async function enter(page: Page, up: Up) {
   await ready(page);
 }
 
-/** Sources on an empty folder, its first action, and a sidebar of the screens that work. */
+/** Today is live. An empty folder offers the working route to the first upload. */
 async function firstScreen(page: Page) {
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sources");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Today");
+  await expect(panel(page, "today", "situations")).toHaveAttribute("data-state", "empty");
+  await expect(page.getByRole("button", { name: "Describe a situation" })).toBeEnabled();
+  await expect(nav(page)).toHaveText(["Today", "World", "Ledger", "Sources"]);
+  await expect(nav(page).filter({ hasText: "Today" })).toHaveAttribute("aria-current", "page");
+  await expect(page.locator("main").getByRole("link", { name: "Add a source" })).toHaveAttribute("href", "/sources");
+  await expect(page.locator('a[href^="/s/"],a[href^="/chat/"],a[href^="/world/"]')).toHaveCount(0);
+}
+
+async function sourcesScreen(page: Page) {
   const sources = panel(page, "sources", "sources");
   await expect(sources).toHaveAttribute("data-state", "empty");
   await expect(sources).toContainText("Add a source");
@@ -90,23 +99,26 @@ async function firstScreen(page: Page) {
   await expect(page.getByRole("button", { name: "Add a source" })).toBeEnabled();
   // Nothing offered that does nothing yet.
   await expect(page.getByRole("button", { name: /everything/ })).toHaveCount(0);
-  await expect(nav(page)).toHaveText(["World", "Ledger", "Sources"]);
+  await expect(nav(page)).toHaveText(["Today", "World", "Ledger", "Sources"]);
   await expect(nav(page).filter({ hasText: "Sources" })).toHaveAttribute("aria-current", "page");
   // No live link names an example situation, run or entity.
   const hrefs = await page.locator("a[href]").evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""));
-  expect(hrefs.filter((h) => h !== "/world" && /^\/(today|s|chat|world)(\/|$)/.test(h))).toEqual([]);
+  expect(hrefs.filter((h) => h !== "/world" && h !== "/today" && /^\/(today|s|chat|world)(\/|$)/.test(h))).toEqual([]);
 }
 
-test("the link up prints opens Sources on an empty folder, with its first action, and survives a reload", async ({ page, up, seen }) => {
+test("the link up prints opens Today on an empty folder, with its first action, and survives a reload", async ({ page, up, seen }) => {
   await enter(page, up);
   await firstScreen(page);
-  expect(views(seen)).toEqual(["/view/sources"]);
+  await page.getByRole("button", { name: "Describe a situation" }).click();
+  await expect(page.getByRole("link", { name: "Add someone in World" })).toHaveAttribute("href", "/world");
+  await expect(page.getByRole("button", { name: "Add situation" })).toHaveCount(0);
+  expect(views(seen)).toEqual(["/view/today"]);
   expect(seen.failed, "requests the server refused").toEqual([]);
 
   await page.reload();
   await ready(page);
   await firstScreen(page);
-  expect(views(seen)).toEqual(["/view/sources"]);
+  expect(views(seen)).toEqual(["/view/today"]);
   expect(seen.failed, "requests the server refused").toEqual([]);
   expect(seen.asked.filter((p) => p.startsWith("/fixtures/"))).toEqual([]);
 });
@@ -124,7 +136,7 @@ test("the sidebar works by keyboard, holds only screens that work, and a reload 
     if (at === null) break;
     reached.push(at);
   }
-  expect(reached).toEqual(["Rehearsal", "World", "Ledger", "Sources"]);
+  expect(reached).toEqual(["Rehearsal", "Today", "World", "Ledger", "Sources"]);
 
   await nav(page).filter({ hasText: "Ledger" }).focus();
   await page.keyboard.press("Enter");
@@ -142,46 +154,32 @@ test("the sidebar works by keyboard, holds only screens that work, and a reload 
   // The name at the top leads back to the first screen.
   await page.getByRole("link", { name: "Rehearsal" }).focus();
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\/sources$/);
+  await expect(page).toHaveURL(/\/today$/);
   await firstScreen(page);
-  expect(views(seen)).toEqual(["/view/ledger", "/view/sources"]);
+  expect(views(seen)).toEqual(["/view/ledger", "/view/today"]);
   expect(seen.failed, "requests the server refused").toEqual([]);
 });
 
-test("a link to a screen this version does not fill explains once and leads back to one that works", async ({ page, up, seen }) => {
+test("Today leads to the first import and unknown decision links offer a way back", async ({ page, up, seen }) => {
   await enter(page, up);
-  const LINKS = [
-    ["/today", "Today"],
-    ["/s/q3-plan", "Compare"],
-    ["/s/q3-plan/runs/1", "Runs"],
-    ["/chat/someone", "Rehearse"],
-  ] as const;
-  for (const [path, name] of LINKS) {
+  await page.locator("main").getByRole("link", { name: "Add a source" }).click();
+  await sourcesScreen(page);
+  expect(views(seen)).toEqual(["/view/sources", "/view/today"]);
+  expect(seen.failed).toEqual([]);
+  for (const path of ["/s/q3-plan", "/s/q3-plan/runs/1", "/chat/someone"]) {
     await page.goto(path);
     await ready(page);
-    const main = page.locator("main");
-    await expect(page.getByRole("heading", { level: 1 }), path).toHaveText(name);
-    await expect(main.getByText("Not available yet"), path).toHaveCount(1);
-    await expect(main, path).toContainText("this version fills World, Entity card, Ledger and Sources from your records");
-    await expect(main, path).not.toContainText("Could not load");
-    await expect(main.locator("[data-panel]"), path).toHaveCount(0);
-    await expect(main.locator("button, .btn"), path).toHaveCount(0);
-    await expect(nav(page)).toHaveText(["World", "Ledger", "Sources"]);
+    await page.getByRole("link", { name: "Return to Today" }).click();
+    await firstScreen(page);
   }
-
-  await page.goto("/today");
-  await page.reload();
-  await ready(page);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Today");
-  await page.locator("main").getByRole("link", { name: "Open Sources" }).click();
-  await expect(page).toHaveURL(/\/sources$/);
-  await firstScreen(page);
-
-  expect(views(seen)).toEqual(["/view/sources"]);
-  expect(seen.failed, "requests the server refused").toEqual([]);
+  expect(seen.failed).toEqual(["400 /view/compare/q3-plan", "400 /view/runs/q3-plan/1", "400 /view/rehearse/someone"]);
+  expect(seen.errors.every((e) => e.includes("400"))).toBe(true);
+  seen.errors.length = 0;
 });
 
 test("a view the server fills still shows its failure in words when it cannot be read", async ({ page, up, seen }) => {
+  // Isolate the failed read. A late stream hello would correctly request a second read.
+  await page.route("**/events", (route) => route.fulfill({ status: 204 }));
   await enter(page, up);
   await page.route("**/view/ledger", (route) =>
     route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "the store could not be read" }) }),

@@ -1,0 +1,222 @@
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Frame } from "../../app/App";
+import { Head } from "../../app/common";
+import { Link } from "../../app/Link";
+import { onChange, type ViewState } from "../../data/source";
+import { Panel } from "../../parts/Panel";
+import type { SettingLine, Series } from "../../view";
+
+export type Base = { settings: SettingLine[] };
+export type Choice = {
+  choice: string;
+  about: string;
+  why: string;
+  role: string;
+  opens: { template: string; forecast: boolean; why_not?: string }[];
+  not_forecast: string[];
+};
+export type Verdict = { shown: string; choice?: string; why: string };
+export const percent = (value: number) => Math.round(value * 1000) / 10;
+export const series = (n: number) => (1 + (n % 3)) as Series;
+export const pretty = (s: string) =>
+  s
+    .split("/")
+    .pop()!
+    .replace(/-v\d+$/, "")
+    .replaceAll("_", " ");
+export const sentence = (s: string) => s.charAt(0).toLocaleUpperCase() + s.slice(1);
+export function pathSummary(text: string) {
+  // Step names contain the participants followed by the pack's event ID.
+  return text.replace(/([\w.-]+) ([\w-]+\/[\w-]+)/g, (_, who, what) => sentence(who) + " " + pretty(what));
+}
+export function fidelityReason(why: string) {
+  return sentence(
+    why
+      .replace(" under the set-up in effect", "")
+      .replace("not tested yet: needs more history: ", "Fidelity test needs more history · ")
+      .replaceAll("_", " "),
+  );
+}
+export function rationale(c: Choice) {
+  if (c.role === "do_nothing") return "This becomes your choice if you take no action by the deadline.";
+  if (c.role === "ask_first") return "Check your assumptions before you decide.";
+  if (c.why.startsWith("a move the pack lists for ")) {
+    const trigger = c.why.slice("a move the pack lists for ".length);
+    return trigger === "advisor/described" ? "Suggested for the situation you described." : "Suggested by " + pretty(trigger) + ".";
+  }
+  return sentence(c.why);
+}
+export const date = (s: string) => new Date(s).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+export const key = encodeURIComponent;
+
+async function request<T>(path: string, init: RequestInit): Promise<T> {
+  const r = await fetch(path, { ...init, cache: "no-store", headers: { accept: "application/json", "Content-Type": "application/json" } });
+  if (!r.ok) {
+    const why = await r.json().catch(() => null);
+    throw new Error(why?.error || "This request could not be completed (" + r.status + ").");
+  }
+  return r.json();
+}
+
+// Never restore a previous reply from history. Invalidation drops it immediately,
+// including during a slow read. A new read supersedes every earlier response.
+export function useRemote<T>(path: string, watch = false) {
+  const [vs, set] = useState<ViewState<T>>({ status: "loading" });
+  const [busy, mark] = useState(false);
+  const [error, report] = useState("");
+  const pending = useRef<AbortController | null>(null);
+  const refresh = useCallback(
+    (clear = false) => {
+      pending.current?.abort();
+      const controller = new AbortController();
+      pending.current = controller;
+      if (clear) set({ status: "loading" });
+      request<T>(path, { signal: controller.signal })
+        .then(
+          (view) => {
+            if (!controller.signal.aborted) set({ status: "ready", view });
+          },
+          (e) => {
+            if (!controller.signal.aborted) set({ status: "failed", error: e.message });
+          },
+        )
+        .finally(() => {
+          if (pending.current === controller) pending.current = null;
+        });
+    },
+    [path],
+  );
+  useEffect(() => {
+    refresh(true);
+    const stop = onChange(() => {
+      if (!watch || !document.hidden) refresh(watch);
+    });
+    const hide = () => {
+      pending.current?.abort();
+      pending.current = null;
+      set({ status: "loading" });
+    };
+    const show = () => refresh(true);
+    const visible = () => (document.hidden ? hide() : show());
+    const poll = watch
+      ? window.setInterval(() => {
+          if (!document.hidden && !pending.current) refresh();
+        }, 2000)
+      : undefined;
+    if (watch) {
+      window.addEventListener("pagehide", hide);
+      window.addEventListener("pageshow", show);
+      document.addEventListener("visibilitychange", visible);
+    }
+    return () => {
+      stop();
+      pending.current?.abort();
+      window.clearInterval(poll);
+      window.removeEventListener("pagehide", hide);
+      window.removeEventListener("pageshow", show);
+      document.removeEventListener("visibilitychange", visible);
+    };
+  }, [refresh, watch]);
+  async function post<R = object>(url: string, body: unknown = {}, reload = true) {
+    if (busy) return;
+    mark(true);
+    report("");
+    try {
+      const answer = await request<R>(url, { method: "POST", body: JSON.stringify(body) });
+      if (reload) refresh(watch);
+      return answer;
+    } catch (e) {
+      report(e instanceof Error ? e.message : String(e));
+      if (watch) refresh(true);
+    } finally {
+      mark(false);
+    }
+  }
+  return {
+    vs,
+    data: vs.status === "ready" ? vs.view : undefined,
+    post,
+    busy,
+    refresh,
+    notice: error ? (
+      <p role="alert" className="caveat">
+        {error}
+      </p>
+    ) : null,
+  };
+}
+
+export function Screen<T extends Base>({
+  vs,
+  title,
+  summary,
+  actions,
+  children,
+  notice,
+}: {
+  vs: ViewState<T>;
+  title: string;
+  summary?: ReactNode;
+  actions?: ReactNode;
+  children: ReactNode;
+  notice: ReactNode;
+}) {
+  return (
+    <Frame vs={vs} title={title} settings={vs.status === "ready" ? vs.view.settings : undefined}>
+      <div className="decision-screen">
+        <Head title={title} summary={vs.status === "ready" ? summary : vs.status === "loading" ? "Loading…" : vs.error} actions={actions} />
+        {notice}
+        {vs.status === "failed" ? <Link href="/today">Return to Today</Link> : children}
+      </div>
+    </Frame>
+  );
+}
+export function Section({
+  id,
+  title,
+  note,
+  empty,
+  children,
+  bare = false,
+  flush = false,
+}: {
+  id: string;
+  title: string;
+  note?: ReactNode;
+  empty?: string;
+  children: ReactNode;
+  bare?: boolean;
+  flush?: boolean;
+}) {
+  return (
+    <Panel
+      id={id}
+      title={title}
+      panel={{ status: "ready", data: true }}
+      note={note}
+      bare={bare}
+      flush={flush}
+      className={bare ? "stack" : ""}
+      isEmpty={() => !!empty}
+      empty={empty ?? ""}
+    >
+      {() => children}
+    </Panel>
+  );
+}
+export function Pick({ verdict, choices }: { verdict?: Verdict; choices: Choice[] }) {
+  if (!verdict) return <span>Waiting for simulation results.</span>;
+  const picked = choices.find((c) => c.choice === verdict.choice);
+  return (
+    <>
+      <b>{picked ? "Pick · " + sentence(picked.about) : verdict.shown === "held_back" ? "Recommendation held back" : "No recommendation"}</b> ·{" "}
+      {verdict.why}
+    </>
+  );
+}
+export function rehearsal(person: string, id: string) {
+  return "/chat/" + key(person) + "?id=" + key(id);
+}
+export function practise(person: string, id: string, c: Choice) {
+  return "/chat/" + key(person) + "?" + new URLSearchParams({ situation: id, choice: c.choice });
+}

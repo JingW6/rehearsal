@@ -1,3 +1,6 @@
+import { LiveToday } from "../screens/decision/Today";
+import { LiveCompare } from "../screens/decision/Compare";
+import { LiveRehearse, LiveRuns } from "../screens/decision/Conversation";
 import { useEffect, type ReactNode } from "react";
 import type { NavEntry, ScreenId, ShellView } from "../view";
 import { isLive, served, useView, variant, type ViewState } from "../data/source";
@@ -138,12 +141,16 @@ function Screen({ route, which }: { route: Route; which: string }) {
   if (route.screen !== "missing" && !served(route.screen)) return <Unavailable screen={route.screen} />;
   switch (route.screen) {
     case "today":
+      if (isLive()) return <LiveToday />;
       return <Today which={which} />;
     case "compare":
+      if (isLive()) return <LiveCompare id={route.key!} />;
       return <Compare situation={route.key!} which={which} />;
     case "runs":
+      if (isLive()) return <LiveRuns id={route.key!} seed={route.run!} />;
       return <Runs which={which} />;
     case "rehearse":
+      if (isLive()) return <LiveRehearse person={route.key!} />;
       return <Rehearse which={which} />;
     case "world":
       return <World which={which} />;

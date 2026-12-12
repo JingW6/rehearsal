@@ -1,6 +1,7 @@
+import { SpotCheck } from "./decision/Library";
 import { Component, useCallback, useState, type ReactNode } from "react";
 import type { ForecastGuidance, ForecastPage, Forecasts, LedgerRow, LedgerView, Panel as PanelState, Reliability, Said } from "../view";
-import { isLive, pick, useView } from "../data/source";
+import { isLive, pick, served, useView } from "../data/source";
 import { Frame } from "../app/App";
 import { Btn, Buttons, Head } from "../app/common";
 import { Card, Panel } from "../parts/Panel";
@@ -280,7 +281,7 @@ export function Ledger({ which }: { which: string }) {
             <Panel id="ledger.detection" title="How your choice was detected" panel={p((v) => v.panels.detection)} isEmpty={(d) => !d.text} empty="No choice has been detected from your messages yet.">
               {(d) => <p style={{ fontSize: "var(--t-sm)", margin: 0 }}>{d.text}</p>}
             </Panel>
-            <Panel id="ledger.judge" title="Check the judge" note="1 judged result in 20 · one tap" panel={p((v) => v.panels.judge)} isEmpty={(d) => !d.reading} empty="No judged result is waiting for a check.">
+            {isLive() && served("today") ? <SpotCheck /> : <Panel id="ledger.judge" title="Check the judge" note="1 judged result in 20 · one tap" panel={p((v) => v.panels.judge)} isEmpty={(d) => !d.reading} empty="No judged result is waiting for a check.">
               {(d) => (
                 <>
                   <p style={{ fontSize: "var(--t-sm)", margin: "0 0 6px" }}>{d.reading}</p>
@@ -298,7 +299,7 @@ export function Ledger({ which }: { which: string }) {
                   )}
                 </>
               )}
-            </Panel>
+            </Panel>}
           </div>
         </div>
       </div>

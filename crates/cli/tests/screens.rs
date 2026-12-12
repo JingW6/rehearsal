@@ -130,11 +130,11 @@ fn the_binary_alone_serves_every_screen_and_up_prints_the_link_that_opens_them()
     let cookie = header(&head, "set-cookie").unwrap();
     let cookie = cookie.split(';').next().unwrap().to_owned();
     let jar = [("Cookie", cookie)];
-    // The binary fills Entity, Ledger, Sources and World, and the page says so: Today is not filled yet.
+    // The binary now serves all eight live screens.
     let (_, _, home) = get(file.port, "/", &jar);
     assert!(
         String::from_utf8_lossy(&home)
-            .contains(r#"<meta name="rehearsal-views" content="entity ledger sources world">"#),
+            .contains(r#"<meta name="rehearsal-views" content="compare entity ledger rehearse runs sources today world">"#),
         "{}",
         String::from_utf8_lossy(&home)
     );

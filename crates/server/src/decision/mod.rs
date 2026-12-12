@@ -1,0 +1,260 @@
+//! Package 4.5. Page reads use the same advisor, delivery board and fidelity
+//! decision as the commands. Only the fields used by these screens leave here.
+pub(crate) mod feedback;
+mod methods;
+mod runs;
+
+use crate::{Route, RouteModule, Shared, views::format, wire};
+use advisor::{
+    delivery::Delivery,
+    rehearse::Wire,
+    runs::Runner,
+    situations::{self, Advisor},
+    triggers,
+};
+use anyhow::{Context, Result, anyhow, ensure};
+use axum::{
+    Json,
+    extract::{Path, State},
+    http::{StatusCode, header},
+    response::{IntoResponse, Response},
+};
+use kernel::{
+    engine::World,
+    nouns::{EntityId, Time},
+};
+use learn::fidelity::Fidelity;
+use scoring::ledger::Ledger;
+use serde_json::{Value, json};
+
+pub fn routes<V: Wire + 'static>() -> RouteModule {
+    routes_with::<V, crate::remember::NoModel>()
+}
+
+/// A connected model registers intake::methods::recall_prompt in its gateway.
+pub fn routes_with<V: Wire + 'static, D: crate::remember::Door>() -> RouteModule {
+    RouteModule {
+        name: "decision",
+        routes: vec![
+            Route::get("/view/today", today::<V>),
+            Route::get("/view/compare/{id}", compare::<V>),
+            Route::get("/view/runs/{id}/{seed}", runs::read::<V>),
+            Route::post("/runs/{id}/{seed}/fork", runs::fork::<V>),
+            Route::get("/view/rehearse/{person}", runs::begin::<V>),
+            Route::get("/view/rehearse/{person}/{id}", runs::saved::<V>),
+            Route::get("/methods", methods::list),
+            Route::post("/methods", methods::draft::<D>),
+            Route::post("/methods/{id}", methods::review),
+            Route::post("/decision/review/{id}", review),
+            Route::post("/decision/{id}/take", methods::take),
+        ],
+    }
+}
+
+async fn read(
+    shared: Shared,
+    f: impl FnOnce(&Shared) -> Result<Value> + Send + 'static,
+) -> Response {
+    let result = tokio::task::spawn_blocking(move || f(&shared)).await;
+    let mut response = match result {
+        Ok(Ok(body)) => Json(body).into_response(),
+        Ok(Err(e)) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({"error":e.to_string()})),
+        )
+            .into_response(),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    };
+    response.headers_mut().insert(
+        header::CACHE_CONTROL,
+        header::HeaderValue::from_static("no-store"),
+    );
+    response
+}
+
+fn world(s: &Shared) -> Result<World> {
+    wire::world(s.db()).map_err(|e| anyhow!(e))
+}
+fn advisor<'a>(s: &'a Shared, w: &'a World) -> Result<Advisor<'a>> {
+    let packs = wire::packs(s.root()).map_err(|e| anyhow!(e))?;
+    Ok(Advisor::new(s.db(), w, triggers::load(&packs).0)?)
+}
+
+fn settings(s: &Shared) -> Vec<crate::views::SettingLine> {
+    std::fs::read_to_string(s.root().join(crate::folder::SETTINGS_FILE))
+        .map(|text| {
+            crate::views::setting_lines(&text, |k| {
+                ["advisor.", "endpoints.", "budget.", "notifications."]
+                    .iter()
+                    .any(|prefix| k.starts_with(prefix))
+            })
+        })
+        .unwrap_or_default()
+}
+
+async fn today<V: Wire>(State(s): State<Shared>) -> Response {
+    read(s, |s| {
+        let db = s.db();
+        let now = s.now();
+        let w = world(s)?;
+        let a = advisor(s, &w)?;
+        let board = Delivery::new(db, &w, crate::delivery::config(&s.settings()))?.board(now)?;
+        let all = a.situations()?;
+        let mut cards = vec![];
+        let memory = memory::Memory::open(db)?;
+        let mut health = vec![];
+        let fidelity = Fidelity::open(db)?;
+        let voice = V::voice(db);
+        let setup = voice.as_ref().and_then(|v| v.setup());
+        if let Some(setup) = setup {
+            fidelity.observe(&setup, now)?;
+        }
+        for status in fidelity.people()? {
+            if status.replies == 0 || !w.entities.contains_key(&status.person) {
+                continue;
+            }
+            let gate = fidelity.decide(&status.person, None, now)?;
+            health.push(json!({"name":status.person,"replies":gate.status.replies,"why":gate.why()}));
+        }
+        // A situation can surface before the memory job has stored its episode.
+        // Use only visible observed text for that fallback, never a method document.
+        let mut observed = None;
+        for sit in all.iter().filter(|s| s.state.pending()) {
+            if sit.deadline < now || sit.state == situations::State::Dismissed {
+                continue;
+            }
+            let quote = if sit.trigger == triggers::DESCRIBED {
+                Some(sit.text.clone())
+            } else if let Some(id) = &sit.raised_by {
+                if let Some(line) = memory.record_text(id)? {
+                    Some(line.text)
+                } else {
+                    if observed.is_none() {
+                        observed = Some(triggers::observed(db, now)?.0);
+                    }
+                    observed
+                        .iter()
+                        .flatten()
+                        .find(|e| &e.id == id)
+                        .and_then(|e| ["body_text", "sentence", "title"].iter().find_map(|field| e.fields.get(*field)?.as_text()))
+                        .map(str::to_owned)
+                }
+            } else {
+                None
+            };
+            let mut verdict = sit.verdict.clone();
+            if let Some(job) = &sit.job {
+                let plan = Runner::new(db, &w)?.plan(job)?;
+                if let Some(why) = runs::withheld::<V>(s, &plan, job)? {
+                    verdict = Some(situations::Verdict::NoPick { why });
+                }
+            }
+            cards.push(json!({"id":sit.id,"text":sit.text,"subject":sit.subject,
+                "deadline":sit.deadline,"trigger":sit.trigger,"quote":quote,"record":sit.raised_by,
+                "choices":sit.choices,"verdict":verdict,"note":sit.note,"asked":sit.asked}));
+        }
+        let titles = all.iter().map(|s| (s.id.as_str(), s.text.as_str())).collect::<std::collections::BTreeMap<_, _>>();
+        let ledger = Ledger::read(db, now)?;
+        let summary = ledger.summary(now, 30);
+        let corrected = feedback::week(db, &ledger, now)?;
+        let items = commitments::Commitments::open(db)?.lists(&wire::yours(&s.settings()), now)?;
+        Ok(json!({"settings":settings(s),"cards":cards,"board":board,"titles":titles,
+            "people":w.entities.keys().collect::<Vec<_>>(),"triggers":a.triggers(now)?,
+            "items":items,"corrected":corrected,"scored":summary.scored,"score":summary.score,
+            "baseline":summary.best_baseline,"calibration":summary.calibration_error,"health":health,
+            "sync":crate::simulate::last_sync(db).map_err(|e|anyhow!(e))?.map(|t|format::ago(t,now))}))
+    })
+    .await
+}
+
+async fn compare<V: Wire>(State(s): State<Shared>, Path(id): Path<String>) -> Response {
+    read(s, move |s| {
+        let w = world(s)?;
+        let now = s.now();
+        let a = advisor(s, &w)?;
+        let card = a.card(&id, now)?;
+        let sit = &card.situation;
+        let mut data = json!({"id":id,"settings":settings(s),"text":sit.text,"subject":sit.subject,
+            "choices":sit.choices,"open":sit.state.pending() && now<=sit.deadline,
+            "record":card.record,"note":sit.note,"methods":methods::applicable(s,sit)?});
+        if let Some(job) = &sit.job {
+            let runner = Runner::new(s.db(), &w)?;
+            let plan = runner.plan(job)?;
+            let shown = runner.shown(job, now)?;
+            data["job"] = json!(job);
+            data["progress"] = json!({"state":shown.state,"partial":shown.partial,"runs":shown.runs,"budget":shown.needs_budget});
+            data["weakest"] = runs::weakest::<V>(s, &plan, job)?;
+            if let Some(why) = runs::withheld::<V>(s, &plan, job)?.or(card.withheld) {
+                data["withheld"] = json!(why);
+            } else {
+                data["verdict"] = json!(sit.verdict);
+                data["gaps"] = json!(card.gaps);
+                data["sensitivity"] = json!(card.sensitivity);
+                let questions = shown.choices.iter().flat_map(|c| &c.questions)
+                    .filter_map(|q| w.schema.questions.get(&q.template))
+                    .filter(|q| !q.text.is_empty())
+                    .map(|q| (q.question.as_str(), &q.text))
+                    .collect::<std::collections::BTreeMap<_, _>>();
+                data["questionText"] = json!(questions);
+                data["shown"] = json!(shown);
+            }
+        }
+        Ok(data)
+    })
+    .await
+}
+
+#[derive(serde::Deserialize)]
+struct ReviewAnswer {
+    answer: String,
+}
+
+/// Delivery validates the question, due time, permitted answers and the
+/// proposal gate. Approval also retires any pass on the old prompt set.
+async fn review(
+    State(s): State<Shared>,
+    Path(id): Path<String>,
+    Json(b): Json<ReviewAnswer>,
+) -> Response {
+    read(s, move |s| {
+        let lock = crate::situations::writing(s.root());
+        let _one = lock.lock().unwrap_or_else(|p| p.into_inner());
+        let w = world(s)?;
+        let now = s.now();
+        let mut prompts = forms::voice::prompts();
+        prompts.push(advisor::rehearse::prompt());
+        let base = learn::proposal::PromptSet {
+            prompts: prompts
+                .into_iter()
+                .map(|p| (p.name, p.instructions))
+                .collect(),
+            fields: learn::proposal::CARD_FIELDS
+                .into_iter()
+                .map(str::to_owned)
+                .collect(),
+        };
+        let delivery = Delivery::new(s.db(), &w, crate::delivery::config(&s.settings()))?
+            .with_prompts(base.clone());
+        ensure!(
+            delivery.check_in(&id)?.review.is_some(),
+            "This is not a weekly review"
+        );
+        delivery.answer(&id, &b.answer, now)?;
+        if b.answer.trim() == "approve" {
+            let f = Fidelity::open(s.db())?;
+            if let Some(current) = f.current()? {
+                let (_, set) = learn::Learn::open(s.db())?.prompt_set(&base, now)?;
+                f.observe(
+                    &learn::fidelity::Setup {
+                        prompts: set.id(),
+                        ..current.setup
+                    },
+                    now,
+                )?;
+            }
+        }
+        s.events().publish("settings", json!({"review":id}));
+        Ok(json!({"ok":true}))
+    })
+    .await
+}

@@ -1,9 +1,10 @@
+import { Methods } from "./decision/Library";
 import type { Graph, Panel as PanelState, Proposal, WorldView } from "../view";
 import { useState } from "react";
 import { AddPack } from "./AddPack";
 import { Interview, useIntake, type Start } from "./intake";
 import { Link } from "../app/Link";
-import { isLive, pick, useView } from "../data/source";
+import { isLive, pick, served, useView } from "../data/source";
 import { Frame } from "../app/App";
 import { Btn, Buttons, Head, summaryOf } from "../app/common";
 import { Panel } from "../parts/Panel";
@@ -278,6 +279,7 @@ export function World({ which }: { which: string }) {
               )}
             </Panel>
             {live && packs}
+            {live && served("today") && <Methods />}
             {!live && <Panel id="world.methods" title="Methods" note="background the advisor may draw on" panel={p((v) => v.panels.methods)} isEmpty={(d) => d.items.length === 0 && d.playbook.length === 0} empty="No method is attached and the playbook is empty.">
               {(d) => (
                 <>

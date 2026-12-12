@@ -1,0 +1,322 @@
+//! A saved rehearsal uses #26's activation-bound cache. A simulation uses
+//! #24's immutable events and the citations of each cached voice response.
+//! A fork keeps only a pointer to the selected prefix, never a copy of speech.
+use super::*;
+use advisor::{
+    rehearse::{Rehearse, Start},
+    runs::Plan,
+};
+use forms::voice::{Reply, Said};
+use serde::Deserialize;
+use std::collections::BTreeSet;
+use store::rusqlite::{OptionalExtension, params};
+
+fn speakers(s: &Shared, job: &str) -> Result<BTreeSet<EntityId>> {
+    let names: Vec<String> = s.db().read_sql(|c| {
+        let mut q = c.prepare("SELECT DISTINCT json_extract(j.value,'$.entity') FROM advisor_runs r, json_each(r.said) j WHERE r.job=?")?;
+        q.query_map([job], |r| r.get(0))?.collect()
+    })?;
+    Ok(names.into_iter().map(EntityId::new).collect())
+}
+
+/// A voice run is safe only if every speaker passed before the frame was
+/// frozen under the still-current activation. A later pass cannot unlock it.
+/// Rule-only runs (e.g. reply timing) have no personal speech to release.
+pub(super) fn withheld<V: Wire>(s: &Shared, plan: &Plan, job: &str) -> Result<Option<String>> {
+    let mut people = speakers(s, job)?;
+    if people.is_empty()
+        && !plan
+            .frame
+            .setup
+            .behaviours
+            .iter()
+            .any(|b| b.form == forms::voice::VOICE.form)
+    {
+        return Ok(None);
+    }
+    people.insert(plan.ask.subject.clone());
+    let fidelity = Fidelity::open(s.db())?;
+    let voice = V::voice(s.db());
+    let setup = voice.as_ref().and_then(|v| v.setup());
+    for p in people {
+        let gate = fidelity.decide(&p, setup.as_ref(), s.now())?;
+        if !gate.open {
+            return Ok(Some(format!("{p} · {}", gate.why())));
+        }
+        if setup.is_none()
+            || gate
+                .status
+                .result
+                .is_none_or(|r| r.at >= plan.frame.recorded_at)
+        {
+            return Ok(Some(format!(
+                "{p} · this run predates a verified current pass"
+            )));
+        }
+    }
+    Ok(None)
+}
+
+pub(super) fn weakest<V: Wire>(s: &Shared, plan: &Plan, job: &str) -> Result<Value> {
+    let mut people = speakers(s, job)?;
+    people.insert(plan.ask.subject.clone());
+    let f = Fidelity::open(s.db())?;
+    let v = V::voice(s.db());
+    let setup = v.as_ref().and_then(|v| v.setup());
+    let mut ranked = vec![];
+    for p in people {
+        let g = f.decide(&p, setup.as_ref(), s.now())?;
+        let gain = g
+            .status
+            .result
+            .as_ref()
+            .and_then(|r| r.numbers.as_ref())
+            .map(|n| n.gain.low);
+        ranked.push((
+            g.open,
+            gain.unwrap_or(f64::NEG_INFINITY),
+            g.status.replies,
+            json!({
+                "name":p,"why":g.why(),"replies":g.status.replies
+            }),
+        ));
+    }
+    ranked.sort_by(|a, b| {
+        a.0.cmp(&b.0)
+            .then_with(|| a.1.total_cmp(&b.1))
+            .then(a.2.cmp(&b.2))
+    });
+    Ok(ranked.remove(0).3)
+}
+
+pub(super) async fn begin<V: Wire>(
+    State(s): State<Shared>,
+    Path(person): Path<String>,
+) -> Response {
+    super::read(s, move |s| {
+        let w = world(s)?;
+        let person = EntityId::new(person);
+        ensure!(w.entities.contains_key(&person), "This person is not in your world");
+        let v = V::voice(s.db());
+        let r = Rehearse::open(s.db(), &w, v.as_deref())?;
+        let gate = r.gate(&person, s.now())?;
+        let why = if gate.open && v.is_none() { "No model is connected for personal replies".into() } else { gate.why() };
+        Ok(json!({"settings":settings(s),"person":person,"why":why,"turns":[],"variations":[],"mode":if gate.open&&v.is_some(){"simulated"}else{"practice"}}))
+    })
+    .await
+}
+
+fn rehearsal<V: Wire>(
+    s: &Shared,
+    id: &str,
+    person: Option<&str>,
+    through: Option<u32>,
+) -> Result<Value> {
+    let w = world(s)?;
+    let v = V::voice(s.db());
+    let r = Rehearse::open(s.db(), &w, v.as_deref())?;
+    let parent = r.rehearsal(id)?;
+    ensure!(
+        person.is_none_or(|p| p == parent.person.as_str()),
+        "This rehearsal belongs to a different person"
+    );
+    let prefix: Option<(String, String, u32, u32)> = s.db().read_sql(|c| {
+        if !c.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='decision_prefix')", [], |r| r.get::<_, bool>(0))? {
+            return Ok(None);
+        }
+        c.query_row(
+            "WITH RECURSIVE ancestors(id) AS (SELECT ? UNION SELECT r.forked_from FROM rehearse_rehearsals r JOIN ancestors a ON r.id=a.id)
+          SELECT situation,job,seed,step FROM decision_prefix WHERE rehearsal IN ancestors",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        )
+        .optional()
+    })?;
+    let history = match prefix {
+        Some((sit, job, seed, n)) if n > 0 => {
+            Some((simulation::<V>(s, &sit, seed, Some(&job))?, n))
+        }
+        _ => None,
+    };
+    let mut data = json!(r.show(id, s.now())?);
+    if let Some(n) = through {
+        let turns = data["turns"].as_array_mut().unwrap();
+        ensure!(turns.iter().any(|t| t["n"] == n), "No such turn");
+        turns.retain(|t| t["n"].as_u64().unwrap() <= u64::from(n));
+        data.as_object_mut().unwrap().retain(|k, _| {
+            matches!(
+                k.as_str(),
+                "mode" | "why" | "rehearsal" | "turns" | "person"
+            )
+        });
+    }
+    if data["mode"] == "practice" {
+        data.as_object_mut().unwrap().remove("resample");
+    }
+    data["settings"] = json!(settings(s));
+    if let Some(ref sit) = parent.situation {
+        let a = advisor(s, &w)?;
+        data["planned"] = json!(a.plans()?.iter().any(|p| &p.situation == sit));
+    }
+    if let Some((run, n)) = history {
+        data["prefix"] = json!(
+            run["steps"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .take(n as usize)
+                .collect::<Vec<_>>()
+        );
+        data["prefixWhy"] = run["withheld"].clone();
+    }
+    Ok(data)
+}
+
+pub(super) async fn saved<V: Wire>(
+    State(s): State<Shared>,
+    Path((person, id)): Path<(String, String)>,
+) -> Response {
+    super::read(s, move |s| rehearsal::<V>(s, &id, Some(&person), None)).await
+}
+
+fn simulation<V: Wire>(s: &Shared, id: &str, seed: u32, requested: Option<&str>) -> Result<Value> {
+    let w = world(s)?;
+    let a = advisor(s, &w)?;
+    let sit = a.situation(id)?;
+    let job = requested
+        .or(sit.job.as_deref())
+        .context("No simulation for this situation")?;
+    ensure!(
+        sit.job.as_deref() == Some(job) || sit.jobs_before.iter().any(|j| j == job),
+        "No such run for this situation"
+    );
+    let runner = Runner::new(s.db(), &w)?;
+    let plan = runner.plan(job)?;
+    let shown = runner.shown(job, s.now())?;
+    let choice = shown
+        .choices
+        .iter()
+        .find(|c| c.seeds_done.contains(&seed))
+        .context("This run has not completed")?;
+    let mut data = json!({"settings":settings(s),"id":id,"seed":seed,"job":job,"person":sit.subject,"choice":choice.choice,
+        "about":sit.choices.iter().find(|c| c.choice == choice.choice).map(|c| &c.about),
+        "text":sit.text,"partial":shown.partial,"failed":choice.failed,"asked":choice.asked});
+    if let Some(why) = withheld::<V>(s, &plan, job)? {
+        data["withheld"] = json!(why);
+        return Ok(data);
+    }
+    let (events, said): (String, String) = s.db().read_sql(|c| {
+        c.query_row(
+            "SELECT events,said FROM advisor_runs WHERE job=? AND seed=?",
+            params![job, seed],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+    })?;
+    let mut steps = vec![];
+    for e in serde_json::from_str::<Vec<kernel::nouns::Event>>(&events)? {
+        steps.push((
+            e.at,
+            json!({"engine":e.kind,"who":e.entities,"at":e.at,"fields":e.fields}),
+        ));
+    }
+    let voice = V::voice(s.db());
+    for line in serde_json::from_str::<Vec<Said>>(&said)? {
+        let v = voice
+            .as_ref()
+            .context("No voice is connected for this run")?;
+        let Some(text) = v.gateway().cached(&line.key)? else {
+            data["withheld"] = json!("The cached speech for this run is no longer available.");
+            return Ok(data);
+        };
+        let reply: Reply = serde_json::from_str(&text)?;
+        if !reply.says.is_empty() {
+            steps.push((
+                line.at,
+                json!({"speaker":line.entity,"speech":reply.says,"at":line.at,
+                "trigger":line.trigger,"cites":line.cites}),
+            ));
+        }
+    }
+    steps.sort_by_key(|(at, _)| *at);
+    if let Some(why) = withheld::<V>(s, &plan, job)? {
+        data["withheld"] = json!(why);
+        return Ok(data);
+    }
+    data["steps"] = json!(steps.into_iter().map(|(_, line)| line).collect::<Vec<_>>());
+    data["paths"] = json!(choice.paths);
+    data["seeds"] = json!(choice.seeds_done);
+    Ok(data)
+}
+
+pub(super) async fn read<V: Wire>(
+    State(s): State<Shared>,
+    Path((id, seed)): Path<(String, u32)>,
+    uri: axum::http::Uri,
+) -> Response {
+    let job = uri
+        .query()
+        .unwrap_or_default()
+        .split('&')
+        .find_map(|v| v.strip_prefix("job="))
+        .map(str::to_owned);
+    super::read(s, move |s| {
+        if id.starts_with("reh-") {
+            rehearsal::<V>(s, &id, None, Some(seed))
+        } else {
+            simulation::<V>(s, &id, seed, job.as_deref())
+        }
+    })
+    .await
+}
+
+#[derive(Deserialize)]
+pub(super) struct Fork {
+    step: u32,
+    job: Option<String>,
+}
+pub(super) async fn fork<V: Wire>(
+    State(s): State<Shared>,
+    Path((id, seed)): Path<(String, u32)>,
+    Json(b): Json<Fork>,
+) -> Response {
+    super::read(s, move |s| {
+        let w = world(s)?;
+        let v = V::voice(s.db());
+        let r = Rehearse::open(s.db(), &w, v.as_deref())?;
+        if id.starts_with("reh-") {
+            ensure!(b.step <= seed, "Step is after the saved turn");
+            let fork = r.fork(&id, b.step, None, s.now())?;
+            return Ok(json!({"rehearsal":fork.rehearsal,"person":fork.person}));
+        }
+        let run = simulation::<V>(s, &id, seed, b.job.as_deref())?;
+        ensure!(
+            b.step as usize <= run["steps"].as_array().map_or(0, Vec::len),
+            "No such step"
+        );
+        let start = Start {
+            person: serde_json::from_value(run["person"].clone())?,
+            choice: Some(serde_json::from_value(run["choice"].clone())?),
+            situation: Some(id.clone()),
+            channel: Default::default(),
+            draft: None,
+        };
+        let fork = r.start(&start, s.now())?;
+        s.db().write_sql(|tx| {
+            tx.execute_batch(
+                "CREATE TABLE IF NOT EXISTS decision_prefix (
+                rehearsal TEXT PRIMARY KEY,
+                situation TEXT NOT NULL,
+                job TEXT NOT NULL,
+                seed INTEGER NOT NULL,
+                step INTEGER NOT NULL
+            ) STRICT;",
+            )?;
+            tx.execute(
+                "INSERT INTO decision_prefix VALUES(?,?,?,?,?)",
+                params![fork.rehearsal, id, run["job"].as_str(), seed, b.step],
+            )
+        })?;
+        Ok(json!({"rehearsal":fork.rehearsal,"person":fork.person}))
+    })
+    .await
+}
