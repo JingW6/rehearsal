@@ -278,31 +278,7 @@ fn erase_rows(
             )
             .sql()?;
         }
-        for table in ["resolutions", "corrections"] {
-            done.ledger += tx
-                .execute(
-                    &format!(
-                        "UPDATE {table} SET erased = 1, found = CASE
-                           WHEN json_type(found, '$.value') = 'text' THEN '{{\"value\":\"\"}}'
-                           ELSE found END
-                         WHERE erased = 0 AND {of_forecasts}"
-                    ),
-                    [&forecast_list],
-                )
-                .sql()?;
-        }
-        done.ledger += tx
-            .execute(
-                &format!("UPDATE scores SET erased = 1 WHERE erased = 0 AND {of_forecasts}"),
-                [&forecast_list],
-            )
-            .sql()?;
-        done.ledger += tx
-            .execute(
-                &format!("UPDATE forecasts SET subject = NULL, erased = 1 WHERE seq {IN}"),
-                [&forecast_list],
-            )
-            .sql()?;
+        done.ledger = erase_ledger(tx, &forecast_list)?;
         done.beliefs = tx
             .execute(
                 "UPDATE beliefs SET about = NULL, erased = 1, estimate = CASE
@@ -368,6 +344,38 @@ fn erase_rows(
     refresh_entities(tx, &others)?;
     let blobs = if w.copies_remain { Vec::new() } else { blobs };
     Ok((done, blobs))
+}
+
+/// Redact ledger text and mark scores while retaining numeric history.
+pub(crate) fn erase_ledger(tx: &Transaction, forecast_list: &str) -> Result<usize, StoreError> {
+    let of_forecasts = format!("forecast IN (SELECT id FROM forecasts WHERE seq {IN})");
+    let mut count = 0;
+    for table in ["resolutions", "corrections"] {
+        count += tx
+            .execute(
+                &format!(
+                    "UPDATE {table} SET erased = 1, found = CASE
+                           WHEN json_type(found, '$.value') = 'text' THEN '{{\"value\":\"\"}}'
+                           ELSE found END
+                         WHERE erased = 0 AND {of_forecasts}"
+                ),
+                [forecast_list],
+            )
+            .sql()?;
+    }
+    count += tx
+        .execute(
+            &format!("UPDATE scores SET erased = 1 WHERE erased = 0 AND {of_forecasts}"),
+            [forecast_list],
+        )
+        .sql()?;
+    count += tx
+        .execute(
+            &format!("UPDATE forecasts SET subject = NULL, erased = 1 WHERE seq {IN}"),
+            [forecast_list],
+        )
+        .sql()?;
+    Ok(count)
 }
 
 fn list_text(items: &[String]) -> String {

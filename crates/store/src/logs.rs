@@ -5,10 +5,10 @@ use std::collections::BTreeMap;
 
 use kernel::api::{Appended, Cursor, Cut, LogId, Row, Rows, Store, StoreError};
 use kernel::engine::Frame;
-use kernel::ledger::{Correction, Forecast, Resolution, Score};
+use kernel::ledger::{Correction, Forecast, Loss, Resolution, Score};
 use kernel::nouns::{Belief, EntityId, Event, EventId, EventType, SourceId, Time};
 use kernel::questions::Question;
-use rusqlite::{OptionalExtension, Transaction, params};
+use rusqlite::{OptionalExtension, Transaction, params, types::Value as SqlValue};
 
 use crate::{Db, Sql, project, refuse};
 
@@ -205,9 +205,16 @@ fn insert_correction(tx: &Transaction, seq: i64, c: &Correction) -> Result<(), S
 }
 
 fn insert_score(tx: &Transaction, seq: i64, s: &Score) -> Result<(), StoreError> {
-    if !s.value.is_finite() || s.baselines.values().any(|v| !v.is_finite()) {
-        return refuse(format!("score {} is not a finite number", s.id));
+    if std::iter::once(&s.value)
+        .chain(s.baselines.values())
+        .any(|v| v.as_number().is_some_and(|n| !n.is_finite()) || s.value.partial_cmp(v).is_none())
+    {
+        return refuse(format!("score {} is not finite or its units differ", s.id));
     }
+    let value = match &s.value {
+        Loss::Number(n) => SqlValue::Real(*n),
+        Loss::Decimal(d) => SqlValue::Text(json(d)?),
+    };
     let rule = serde_json::to_value(s.rule).sql()?;
     tx.execute(
         "INSERT INTO scores (seq, id, forecast, of_row, rule, value, baselines, setup,
@@ -219,7 +226,7 @@ fn insert_score(tx: &Transaction, seq: i64, s: &Score) -> Result<(), StoreError>
             s.forecast.as_str(),
             s.of,
             rule.as_str(),
-            s.value,
+            value,
             json(&s.baselines)?,
             s.setup,
             s.recorded_at.0,
@@ -374,11 +381,24 @@ pub(crate) fn read_events<P: rusqlite::Params>(
     condition: &str,
     params: P,
 ) -> Result<Vec<(i64, Event)>, StoreError> {
+    // Retention can replace a shared archive with one blob per record.
+    // Keep the original append-only row intact, including its provenance.
+    let evidence = if table == "observed" && conn.table_exists(None, "record_evidence").sql()? {
+        "LEFT JOIN record_evidence ON record_evidence.record = observed.seq"
+    } else {
+        ""
+    };
+    let fields = if evidence.is_empty() {
+        "fields"
+    } else {
+        "CASE WHEN hash IS NULL OR erased THEN fields
+          ELSE json_set(fields, '$.raw_ref', 'blob://' || hash) END"
+    };
     let mut q = conn
         .prepare(&format!(
-            "SELECT seq, id, type, at, recorded_at, entities, fields, content_key, supersedes,
+            "SELECT seq, id, type, at, recorded_at, entities, {fields}, content_key, supersedes,
                     deleted, erased
-             FROM {table} WHERE {condition} ORDER BY seq"
+             FROM {table} {evidence} WHERE {condition} ORDER BY seq"
         ))
         .sql()?;
     let rows = q
@@ -540,7 +560,7 @@ fn read_ledger(conn: &rusqlite::Connection, cut: i64) -> Result<Vec<Row>, StoreE
                 r.get::<_, String>(2)?,
                 r.get::<_, String>(3)?,
                 r.get::<_, String>(4)?,
-                r.get::<_, f64>(5)?,
+                r.get::<_, SqlValue>(5)?,
                 r.get::<_, String>(6)?,
                 r.get::<_, String>(7)?,
                 r.get::<_, i64>(8)?,
@@ -556,7 +576,11 @@ fn read_ledger(conn: &rusqlite::Connection, cut: i64) -> Result<Vec<Row>, StoreE
                 forecast: kernel::nouns::ForecastId::new(forecast),
                 of,
                 rule: serde_json::from_value(rule.into()).sql()?,
-                value,
+                value: match value {
+                    SqlValue::Real(n) => Loss::Number(n),
+                    SqlValue::Text(s) => Loss::Decimal(serde_json::from_str(&s).sql()?),
+                    _ => return refuse("invalid stored score"),
+                },
                 baselines: serde_json::from_str(&baselines).sql()?,
                 setup,
                 recorded_at: Time(recorded_at),

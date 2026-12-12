@@ -12,7 +12,7 @@
 //! - The database itself refuses an update or a delete on a log row, except the one
 //!   update erasure makes (`src/sql/0001.sql`).
 //! - Relations ([`Db::put_relation`]): typed, dated links between stored entities, kept
-//!   beside them and checked against the kinds stored (`src/sql/0002.sql`).
+//!   beside them and checked against the kinds stored (`src/sql/0004.sql`).
 //! - Projections are rebuilt from the logs: the full-text index over current records,
 //!   and one typed table per kind holding each entity's state ([`Projections`]).
 //! - Snapshots: local copies of the database, seven kept.
@@ -40,6 +40,7 @@ mod logs;
 mod migrate;
 mod project;
 mod relations;
+mod retention;
 mod runs;
 mod snapshot;
 
@@ -166,14 +167,24 @@ impl Db {
     /// the migrations the database lacks and makes any missing folder.
     pub fn open(root: &Path) -> Result<Db, OpenError> {
         let path = root.join(folder::DB_FILE);
+        let db = Self::checked(root, &path, false)?;
+        folder::make(root).map_err(|e| OpenError::Io(e.to_string()))?;
+        // Blob files an interrupted erasure left behind.
+        db.sweep_blobs().map_err(|e| OpenError::Io(e.0))?;
+        Ok(db)
+    }
+
+    fn checked(root: &Path, path: &Path, read_only: bool) -> Result<Db, OpenError> {
         if !path.is_file() {
             return Err(OpenError::Missing(root.to_path_buf()));
         }
-        let mut conn = Connection::open_with_flags(
-            &path,
-            OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-        )
-        .map_err(sqlite_open)?;
+        let access = if read_only {
+            OpenFlags::SQLITE_OPEN_READ_ONLY
+        } else {
+            OpenFlags::SQLITE_OPEN_READ_WRITE
+        };
+        let mut conn = Connection::open_with_flags(path, access | OpenFlags::SQLITE_OPEN_NO_MUTEX)
+            .map_err(sqlite_open)?;
         // Reads only, until both checks pass.
         let found = migrate::version(&conn).map_err(|e| OpenError::Corrupt(vec![e.to_string()]))?;
         if found > SCHEMA_VERSION {
@@ -186,16 +197,14 @@ impl Db {
         if !problems.is_empty() {
             return Err(OpenError::Corrupt(problems));
         }
-        configure(&conn).map_err(sqlite_open)?;
-        migrate::up(&mut conn).map_err(sqlite_open)?;
-        folder::make(root).map_err(|e| OpenError::Io(e.to_string()))?;
-        let db = Db {
+        if !read_only {
+            configure(&conn).map_err(sqlite_open)?;
+            migrate::up(&mut conn).map_err(sqlite_open)?;
+        }
+        Ok(Db {
             root: root.to_path_buf(),
             conn: Mutex::new(conn),
-        };
-        // Blob files an interrupted erasure left behind.
-        db.sweep_blobs().map_err(|e| OpenError::Io(e.0))?;
-        Ok(db)
+        })
     }
 
     /// The data folder.

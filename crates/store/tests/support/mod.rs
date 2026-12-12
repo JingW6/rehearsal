@@ -78,6 +78,7 @@ pub fn append_event(db: &Db, log: LogId, e: &Event) {
 pub fn setup(template: &str) -> SetupKey {
     SetupKey {
         template: QuestionTemplateId::new(template),
+        observer: None,
         behaviours: Vec::new(),
         model: None,
         prompts: None,
@@ -158,13 +159,13 @@ pub fn correction(f: &Forecast, replaces: &str, found: &str, at: Time) -> Correc
 
 pub fn score(f: &Forecast, of: &str, value: f64, at: Time) -> Score {
     let mut baselines = BTreeMap::new();
-    baselines.insert("base_rate".to_owned(), 0.25);
+    baselines.insert("base_rate".to_owned(), kernel::ledger::Loss::Number(0.25));
     let mut s = Score {
         id: String::new(),
         forecast: f.id.clone(),
         of: of.to_owned(),
         rule: Rule::Brier,
-        value,
+        value: kernel::ledger::Loss::Number(value),
         baselines,
         setup: f.frame.setup.digest(),
         recorded_at: at,

@@ -1,11 +1,11 @@
 // The Ledger and Sources screens on real data (package 2.4), served by the app's own
-// server from inside its binary. Each test starts the example server `live_screens` on
+// server from inside its binary. Most tests start the example server `live_screens` on
 // a fresh data folder: an invented pack and two invented people, a fixed model (62% that
 // Maya replies, 27% that Dan does), one mailbox the app reads by itself, and a clock the
 // test moves. The browser gets in by the link `rehearsal up` prints.
 import { test as base, expect, type Page } from "@playwright/test";
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer, request, type IncomingHttpHeaders } from "node:http";
 import type { AddressInfo, Socket } from "node:net";
 import { tmpdir } from "node:os";
@@ -83,6 +83,92 @@ async function stillMarked(page: Page) {
   expect(await page.evaluate(() => (window as unknown as { kept?: boolean }).kept), "the page was reloaded").toBe(true);
 }
 
+// #71. Follow the actual link from a clean production start, without the
+// example's pack, people, mailbox or clock.
+const production = test.extend({
+  live: async ({}, use) => {
+    const data = mkdtempSync(join(tmpdir(), "rehearsal-first-mail-"));
+    const cli = (command: string) => execFileSync(join(ROOT, "target", "debug", "rehearsal"),
+      ["--data", data, command], { encoding: "utf8" });
+    try {
+      const url = cli("up").match(/Open the screens: (\S+)/)![1];
+      await use({ url, data, token: new URL(url).searchParams.get("token")! });
+    } finally {
+      cli("down");
+      rmSync(data, { recursive: true, force: true });
+    }
+  },
+});
+
+async function chooseMail(page: Page, archive: string) {
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Add a source" }).press("Enter");
+  await (await chooser).setFiles(join(FIXTURES, "mail", archive));
+  await expect(page.locator("[data-note]")).toContainText("2 new records");
+  await page.getByRole("link", { name: "Ledger", exact: true }).press("Enter");
+}
+
+production("first mail on the production entry link explains missing sender and setup after reload", async ({ page, live }) => {
+  await page.goto(live.url);
+  await expect(page).not.toHaveURL(/token=/);
+  await page.getByRole("link", { name: "Ledger", exact: true }).press("Enter");
+  const forecasts = panel(page, "ledger", "forecasts");
+  const sources = forecasts.getByRole("link", { name: "Open Sources" });
+  await expect(forecasts).toContainText("No messages");
+  await sources.press("Enter");
+  await chooseMail(page, "first.mbox");
+  await expect(forecasts).toContainText("none were recognized as sent by you");
+  await page.reload();
+  await expect(forecasts).toContainText("none were recognized as sent by you");
+  await expect(forecasts).toContainText("next");
+  await expect(forecasts).toContainText("Pack setup is unavailable");
+  await sources.press("Enter");
+  await page.getByLabel("Your email addresses").fill("pat@example.net");
+  await chooseMail(page, "mailbox.mbox");
+  await expect(forecasts).toContainText("Sent messages recognized");
+  await expect(forecasts).toContainText("No pack");
+  await expect(forecasts).not.toContainText("none were recognized");
+
+  // The same records survive a setup change. This pack can forecast replies
+  // but the production folder still has no modeled people.
+  cpSync(join(FIXTURES, "packs", "fx"), join(live.data, "packs", "fx"), { recursive: true });
+  await page.reload();
+  await expect(forecasts).toContainText("No recipient");
+  await expect(forecasts).toContainText("Recipient setup is unavailable");
+  await expect(forecasts).not.toContainText(/@|boat|river survey|first\.mbox/i);
+});
+
+test("first mail with a reply pack changes from sender guidance to a working forecast", async ({ page, live }) => {
+  await enter(page, live, "/sources");
+  await chooseMail(page, "mailbox.mbox");
+  const forecasts = panel(page, "ledger", "forecasts");
+  await expect(forecasts).toContainText("none were recognized as sent by you");
+  await expect(forecasts).not.toContainText("Pack setup");
+  await forecasts.getByRole("link", { name: "Open Sources" }).press("Enter");
+  await page.getByLabel("Your email addresses").fill("other@example.com, sam@example.com");
+  await chooseMail(page, "first.mbox");
+  await expect(row(page, /^Maya:/)).toContainText("62%");
+  await expect(forecasts).toContainText("Waiting for a reply");
+  await expect(forecasts).not.toContainText("none were recognized");
+  await page.reload();
+  await expect(row(page, /^Dan:/)).toContainText("Open");
+  await expect(forecasts).toContainText("Waiting for a reply");
+  expect((await (await page.request.get("/test/committed")).json()).map((f: { live: boolean }) => f.live)).toEqual([true, true]);
+});
+
+test("first mail with only historical forecasts explains why the live Ledger is empty", async ({ page, live }) => {
+  await enter(page, live, "/sources");
+  expect((await page.request.post("/test/clock?at=2026-12-11T12:00:00Z")).ok()).toBe(true);
+  await page.getByLabel("Your email addresses").fill("sam@example.com");
+  await chooseMail(page, "first.mbox");
+  const forecasts = panel(page, "ledger", "forecasts");
+  await expect(forecasts).toHaveAttribute("data-state", "empty");
+  await expect(forecasts).toContainText("historical");
+  await expect(forecasts).toContainText("backtest");
+  await expect(forecasts).not.toContainText(/Maya|Dan|@|river survey|first\.mbox/);
+  expect((await (await page.request.get("/test/committed")).json()).map((f: { live: boolean }) => f.live)).toEqual([false, false]);
+});
+
 test("done when 1 and 2: forecasts open from one archive and settle from a later one, at the probability committed", async ({ page, live }) => {
   await enter(page, live, "/ledger");
   await expect(panel(page, "ledger", "forecasts")).toHaveAttribute("data-state", "empty");
@@ -111,7 +197,7 @@ test("done when 1 and 2: forecasts open from one archive and settle from a later
 
   // Three days on, the later archive is dropped on Sources: Maya replied, Dan did not.
   expect((await page.request.post("/test/clock?at=2026-12-10T12:00:00Z")).ok()).toBe(true);
-  await page.getByRole("link", { name: "Sources" }).click();
+  await panel(page, "ledger", "forecasts").getByRole("link", { name: "Open Sources" }).press("Enter");
   await expect(page.getByRole("heading", { level: 1, name: "Sources" })).toBeVisible();
   await page.getByLabel("An export file to add").setInputFiles(join(FIXTURES, "mail", "later.mbox"));
   await expect(page.getByRole("status").filter({ hasText: "Read later.mbox into mail" })).toContainText("2 new records");
@@ -120,11 +206,16 @@ test("done when 1 and 2: forecasts open from one archive and settle from a later
   await page.getByRole("link", { name: "Ledger" }).click();
   await expect(maya).toContainText("Yes, 2 h");
   await expect(maya).toContainText("62%");
-  await expect(maya.locator("td[data-score]")).toContainText("0.29");
-  await expect(maya.locator("td[data-score]")).toContainText("best baseline");
+  // Brier, (p − y)²: 62% that came true scores 0.1444; 27% that did not, 0.0729.
+  await expect(maya.locator("td[data-score]")).toContainText("0.14");
+  await expect(maya.locator("td[data-score]")).toContainText("best baseline 0.25");
   await expect(dan).toContainText("No reply");
-  await expect(dan.locator("td[data-score]")).toContainText("0.15");
-  await expect(panel(page, "ledger", "tiles")).toContainText("Brier score");
+  await expect(panel(page, "ledger", "forecasts")).not.toContainText("Waiting for a reply");
+  await expect(dan.locator("td[data-score]")).toContainText("0.07");
+  // The tile shows what `/view/ledger` says, which is what `rehearsal ledger` prints.
+  const brier = panel(page, "ledger", "tiles").locator(".tile").filter({ hasText: "Brier score" });
+  await expect(brier.locator("b")).toHaveText("0.109");
+  await expect(brier.locator("small")).toHaveText("2 forecasts with named outcomes · best baseline 0.250 (global base rate) · lower is better");
   await expect(panel(page, "ledger", "reliability")).toHaveAttribute("data-state", "filled");
 });
 
@@ -153,9 +244,10 @@ test("an earlier reply updates the same forecast in the browser, CSV and CLI", a
   expect(await drop()).toBe(1);
   await expect(maya.first()).toContainText("Yes, 15 m");
   await expect(maya.first()).toContainText("score unchanged");
-  await expect(maya.first().locator("[data-score]")).toContainText("0.29");
+  // 62% that came true, (p − y)²: 0.1444, the same before and after the correction.
+  await expect(maya.first().locator("[data-score]")).toContainText("0.14");
   await expect(maya.nth(1)).toContainText("Yes, 2 h");
-  await expect(maya.nth(1).locator("s")).toHaveText("0.29");
+  await expect(maya.nth(1).locator("s")).toHaveText("0.14");
   expect(await tiles.innerText()).toBe(before);
   await expect(panel(page, "ledger", "reliability")).toContainText("2 forecasts");
 
@@ -166,8 +258,8 @@ test("an earlier reply updates the same forecast in the browser, CSV and CLI", a
   const cli = execFileSync(join(ROOT, "target", "debug", "rehearsal"), ["--data", live.data, "ledger"], { encoding: "utf8" });
   const lines = cli.split("\n").filter((line) => line.startsWith("Maya:"));
   expect(lines).toHaveLength(2);
-  expect(lines[0]).toMatch(/Yes, 15 m.*0\.29.*correction/);
-  expect(lines[1]).toMatch(/Yes, 2 h.*0\.29.*superseded/);
+  expect(lines[0]).toMatch(/Yes, 15 m.*0\.14.*correction/);
+  expect(lines[1]).toMatch(/Yes, 2 h.*0\.14.*superseded/);
 
   expect(await drop()).toBe(0);
   expect(await csv()).toBe(exported);
@@ -205,14 +297,19 @@ test("the ledger exports its rows as CSV, and its settings link to the server's 
 test("served live, no screen shows the example data the screens were built with", async ({ page, live }) => {
   const asked: string[] = [];
   page.on("request", (r) => asked.push(new URL(r.url()).pathname));
-  await enter(page, live, "/today");
-  // Every view is asked of the server, none of the built-in examples.
-  expect(asked).toContain("/view/today");
-  expect(asked).toContain("/view/shell");
+  await enter(page, live, "/ledger");
+  // Every view is asked of the server, none of the built-in examples, and only the
+  // views it fills (issue 54): it serves no sidebar view and no Today yet.
+  expect(asked).toContain("/view/ledger");
   expect(asked.filter((p) => p.startsWith("/fixtures/"))).toEqual([]);
-  // Today is not filled from the store yet (package 3.4): it says so, and shows no
-  // invented situation.
-  await expect(page.locator("main")).toContainText("Could not load this screen. No such route.");
+  expect(asked).not.toContain("/view/shell");
+  // Today is not filled from the store yet (package 4.5): it says so once, and shows
+  // no invented situation.
+  await page.goto("/today");
+  await expect(page.locator("main[data-ready='true']")).toBeVisible();
+  await expect(page.locator("main")).toContainText("Not available yet");
+  await expect(page.locator("main")).not.toContainText("Atlas");
+  expect(asked).not.toContain("/view/today");
   await expect(page.locator(".side")).not.toContainText(/\d/);
   const fixture = await page.request.get("/fixtures/ledger/filled.json");
   expect(fixture.status()).toBe(404);
@@ -429,7 +526,7 @@ test("a burst of changes reads a view one at a time and ends on the latest; a vi
   held = new Promise<void>((done) => (release = done));
   expect((await page.request.post("/test/events?kind=job&n=2")).ok()).toBe(true);
   await expect.poll(() => asked).toBe(3);
-  await page.getByRole("link", { name: "Sources" }).click();
+  await page.getByRole("link", { name: "Sources", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Sources" })).toBeVisible();
   release();
   await expect.poll(() => open).toBe(0);

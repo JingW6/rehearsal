@@ -3,8 +3,8 @@
 //!
 //! - [`split`]: the date split. The oldest 60% of settled forecasts tune, the next 20%
 //!   accept, and the newest 20% are checked at most once a month. A training side holds
-//!   only what was known before its cut, and a record dated at or after the cut makes
-//!   the harness refuse to run.
+//!   only what was known before its cut, including the versions of the cards and
+//!   the records used to build them.
 //! - [`fidelity`]: the per-person fidelity test. For each person with 300 replies or
 //!   more, fit the [`timing`] layer on the first 80% of their history, predict the last
 //!   20% (silence, delay bucket, and stance out of five through the [`persona`]), score
@@ -35,6 +35,12 @@ pub enum Refused {
     CheckedRecently { last: Time, next: Time },
     /// A record on the training side is dated at or after the cut.
     Leak { record: String, at: Time, cut: Time },
+    /// A source record or derived card version was first available at or after the cut.
+    Unavailable {
+        item: String,
+        recorded_at: Time,
+        cut: Time,
+    },
     /// An input the harness cannot read: a stance outside 1 to 5, a delay bucket the
     /// question does not name, two cards for one person.
     Invalid(String),
@@ -57,6 +63,14 @@ impl fmt::Display for Refused {
             Refused::Leak { record, at, cut } => write!(
                 f,
                 "record {record}, dated {at}, is on the training side of a split cut at {cut}"
+            ),
+            Refused::Unavailable {
+                item,
+                recorded_at,
+                cut,
+            } => write!(
+                f,
+                "{item} was first available at {recorded_at}, too late for the split at {cut}"
             ),
             Refused::Invalid(why) => f.write_str(why),
             Refused::Persona(why) => write!(f, "the persona could not be asked: {why}"),

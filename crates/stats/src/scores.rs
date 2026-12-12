@@ -3,11 +3,15 @@
 //! a number. Those two are the kernel's, so the ledger and this crate cannot disagree.
 //! The log score and the interval score are computed and reported beside them, and
 //! nothing here ranks on them. Every score is lower-is-better.
+//!
+//! The Brier score is half the squared error summed over the named outcomes, 0 to 1. For
+//! a yes or no question it is (p − y)²: 80% on what happened scores 0.04.
 
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
-use kernel::ledger::{self, Rule};
+use kernel::decimal::Decimal;
+use kernel::ledger::{self, Loss, Rule};
 use kernel::nouns::Value;
 use kernel::questions::{Distribution, Quantile};
 
@@ -58,6 +62,8 @@ pub fn interval_scores(points: &[Quantile], y: f64) -> Vec<IntervalScore> {
 pub enum Reported {
     Log(f64),
     Intervals(Vec<IntervalScore>),
+    /// In the ranked loss's unit, at 80% and 50% coverage.
+    DecimalIntervals([Decimal; 2]),
 }
 
 /// One forecast scored against what happened.
@@ -65,7 +71,7 @@ pub enum Reported {
 pub struct Scored {
     pub rule: Rule,
     /// The only score anything is ranked on.
-    pub ranked: f64,
+    pub ranked: Loss,
     /// Computed and reported; never ranked on.
     pub reported: Reported,
 }
@@ -78,6 +84,9 @@ pub fn score(distribution: &Distribution, value: &Value) -> Option<Scored> {
         (Distribution::Quantiles { points, .. }, Value::Number(y)) => {
             Reported::Intervals(interval_scores(points, *y))
         }
+        (Distribution::Decimal { points, .. }, Value::Decimal(d)) => {
+            Reported::DecimalIntervals(d.amount.intervals(points))
+        }
         _ => return None,
     };
     Some(Scored {
@@ -88,7 +97,10 @@ pub fn score(distribution: &Distribution, value: &Value) -> Option<Scored> {
 }
 
 /// Which of two scores is better, the lower first, on the ranked score alone. Scores on
-/// different rules do not compare.
+/// different rules or with unlike decimal units do not compare.
 pub fn rank(a: &Scored, b: &Scored) -> Option<Ordering> {
-    (a.rule == b.rule).then(|| a.ranked.total_cmp(&b.ranked))
+    if a.rule != b.rule {
+        return None;
+    }
+    a.ranked.partial_cmp(&b.ranked)
 }

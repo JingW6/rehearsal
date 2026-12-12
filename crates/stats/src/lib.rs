@@ -3,8 +3,9 @@
 //! an established package and stored in `tests/fixtures/`, with the script that made
 //! them.
 //!
-//! - [`scores`]: the Brier score and pinball loss, which rank; the log score and the
-//!   interval score, which are reported beside them and never ranked on.
+//! - [`scores`]: the Brier score, (p − y)² for yes or no, and pinball loss, which rank;
+//!   the log score and the interval score, which are reported beside them and never
+//!   ranked on.
 //! - [`logistic`]: logistic regression.
 //! - [`survival`]: Kaplan–Meier curves, and the timing fit for reply delay.
 //! - [`calibrate`]: Platt and isotonic maps, and the calibration error.

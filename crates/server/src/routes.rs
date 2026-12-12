@@ -122,6 +122,15 @@ impl Routes {
         Ok(Routes { list })
     }
 
+    /// The path of every GET route, as registered.
+    pub(crate) fn gets(&self) -> Vec<&'static str> {
+        self.list
+            .iter()
+            .filter(|route| route.method == Method::GET)
+            .map(|route| route.path)
+            .collect()
+    }
+
     /// The router: one entry per path, its methods merged.
     pub(crate) fn router(self) -> Router<Shared> {
         let mut paths: Vec<(&'static str, MethodRouter<Shared>)> = Vec::new();

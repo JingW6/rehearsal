@@ -609,3 +609,42 @@ fn copy(from: &std::path::Path, to: &std::path::Path) {
         }
     }
 }
+
+#[test]
+fn statement_decimal_comma_is_normalised_only_once() {
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("decimal-comma");
+    fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("statement.csv");
+    fs::write(
+        &file,
+        "Date;Amount;Name;Empty\n2026-01-01;-1.234,0500;Pond;\n",
+    )
+    .unwrap();
+    for mapping in [
+        "column: Amount, type: decimal",
+        "credit: Amount, debit: Empty",
+    ] {
+        let yaml = dir.join("layout.yaml");
+        fs::write(
+            &yaml,
+            format!(
+                r#"source: fx/comma
+record: transaction
+decimal_comma: true
+delimiter: ";"
+at: {{column: Date, format: "%Y-%m-%d", zone: UTC}}
+fields:
+  amount: {{{mapping}}}
+  account: {{value: pond}}
+  counterparty: {{column: Name}}
+  currency: {{value: EUR}}
+"#
+            ),
+        )
+        .unwrap();
+        let format = Format::Table(Box::new(sources::files::Mapping::load(&yaml).unwrap()));
+        let source = FileSource::new("bank".into(), &file, format, fetched());
+        let rows = source.import().unwrap().events;
+        assert_eq!(text(&rows[0], "amount"), "-1234.0500");
+    }
+}

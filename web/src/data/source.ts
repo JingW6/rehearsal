@@ -2,8 +2,9 @@
 // is a fixture file under /fixtures. Served by the app's own server (package 2.4), the
 // page carries <meta name="rehearsal-data" content="live">: each view model is read from
 // /view/<name>, and is read again when the server's event stream says something changed,
-// or that something may have been missed. A screen whose view the server does not serve
-// yet shows its failed state.
+// or that something may have been missed. The page also names the views the server
+// fills, <meta name="rehearsal-views" content="ledger sources">: a screen whose view is
+// not among them is not asked for.
 import { useEffect, useState } from "react";
 import type { Panel } from "../view";
 
@@ -12,6 +13,14 @@ export type ViewState<V> = { status: "loading" } | { status: "failed"; error: st
 /** Whether the page was served by the app's server, which fills the views from the store. */
 export function isLive(): boolean {
   return typeof document !== "undefined" && document.querySelector('meta[name="rehearsal-data"]')?.getAttribute("content") === "live";
+}
+
+/** Whether there is a view model to read for `view`. Built alone, every view has its
+ * fixture. Served by the app's server, only the views the page names. */
+export function served(view: string): boolean {
+  if (!isLive()) return true;
+  const names = document.querySelector('meta[name="rehearsal-views"]')?.getAttribute("content") ?? "";
+  return names.split(/\s+/).includes(view);
 }
 
 /** The events after which a view may read differently: records in, scope, settings, jobs. */
@@ -66,10 +75,14 @@ export async function loadView<V>(view: string, key?: string, which = variant())
   return (await res.json()) as V;
 }
 
-/** A paged view can anchor its next live read to the last response. */
-export function useView<V>(view: string, key?: string, which = variant(), query?: (last?: V) => string): ViewState<V> {
+/**
+ * The view model `view`, read when `wanted`; unwanted, nothing is asked and it stays
+ * loading. A paged view can anchor its next live read to the last response.
+ */
+export function useView<V>(view: string, key?: string, which = variant(), query?: (last?: V) => string, wanted = true): ViewState<V> {
   const [state, setState] = useState<ViewState<V>>({ status: "loading" });
   useEffect(() => {
+    if (!wanted) return;
     let current = true;
     // One read at a time. A change while one is out asks for one more after it, however
     // many changes came, so a burst costs at most two reads and ends on the latest. A
@@ -110,7 +123,7 @@ export function useView<V>(view: string, key?: string, which = variant(), query?
       current = false;
       stop();
     };
-  }, [view, key, which, query]);
+  }, [view, key, which, query, wanted]);
   return state;
 }
 

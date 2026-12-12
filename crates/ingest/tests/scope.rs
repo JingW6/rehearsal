@@ -132,3 +132,160 @@ fn a_block_rule_wins_over_the_allow_list_and_a_source_with_no_allow_list_stores_
     assert!(!everything(&db).contains("Hello from Bob"));
     assert_eq!(report.sources[0].counts.blocked, 1, "{report:?}");
 }
+
+// Sentences 7, 9, 10. Whole-file retention would also keep the refused
+// messages. Test both sides of an allow-list, and an explicit block.
+#[test]
+fn restricted_file_imports_keep_only_the_permitted_records() {
+    use ingest::{AddFile, add_file};
+    use sources::files::{Format, Options};
+
+    let path = importer_fixture("mail/plain.mbox");
+    let archive_hash = sha256(&std::fs::read(&path).unwrap());
+    for allow_all in [true, false] {
+        let db = folder("mixed-file");
+        let mail = SourceId::new("mail");
+        let book = Book::open(&db).unwrap();
+        let now = t("2026-12-10T12:00:00Z");
+        book.add(&mail, Default::default(), now).unwrap();
+        if allow_all {
+            book.allow(&mail, &Rule::new(On::All, "")).unwrap();
+            book.block(&mail, &Rule::new(On::Person, "ben@example.net"))
+                .unwrap();
+        } else {
+            book.allow(&mail, &Rule::new(On::Person, "ada@example.org"))
+                .unwrap();
+        }
+        let add = AddFile {
+            path: path.clone(),
+            format: Format::Mbox,
+            options: Options {
+                me: vec!["sam@example.com".into()],
+                ..Default::default()
+            },
+            source: mail,
+        };
+        let counts = add_file(&db, &add, &NoHooks, now).unwrap().counts;
+        assert!(counts.added > 0);
+        assert!(counts.out_of_scope + counts.blocked > 0);
+        assert!(!everything(&db).contains("Invoice for the shed roof"));
+        assert!(db.blob(&archive_hash).unwrap().is_none());
+        for event in observed(&db) {
+            let hash = text(&event, "raw_ref").strip_prefix("blob://").unwrap();
+            let bytes = db
+                .blob(hash)
+                .unwrap()
+                .expect("a permitted record has evidence");
+            assert_eq!(sha256(&bytes), hash);
+            let kept: kernel::nouns::Event = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(kept.id, event.id);
+            assert_eq!(text(&kept, "body_text"), text(&event, "body_text"));
+        }
+        let before = blobs(&db);
+        assert_eq!(add_file(&db, &add, &NoHooks, now).unwrap().counts.added, 0);
+        assert_eq!(blobs(&db), before);
+    }
+}
+
+// #64. The old importer committed one allowed record and attached the
+// entire archive before reaching the final cursor. No blocked row exists.
+#[test]
+fn legacy_shared_original_without_a_final_cursor_is_reviewed_before_removal() {
+    use ingest::retention::Inventory;
+    use kernel::api::{LogId, Row, Store};
+    use sources::files::{FileSource, Format};
+    use std::fs;
+
+    let db = folder("legacy-archive");
+    let mail = open_source(&db, "mail");
+    Book::open(&db)
+        .unwrap()
+        .block(&mail, &Rule::new(On::Person, "dan@example.org"))
+        .unwrap();
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../server/tests/fixtures/mail/first.mbox");
+    let original = fs::read(&path).unwrap();
+    let inbox = db.root().join("inbox/first.mbox");
+    fs::write(&inbox, &original).unwrap();
+    let now = t("2026-12-10T12:00:00Z");
+    let mut event = FileSource::new(mail, &path, Format::Mbox, now)
+        .import()
+        .unwrap()
+        .events
+        .remove(0);
+    event.recorded_at = now;
+    db.append(LogId::Observed, now, &[Row::Event(event.clone())], None)
+        .unwrap();
+    let hash = db.attach(&event.id, &original).unwrap();
+    let snapshot = db.snapshot(now).unwrap();
+    // A pre-repair copy must be inspectable without upgrading it.
+    let old = store::rusqlite::Connection::open(&snapshot).unwrap();
+    old.execute_batch("DROP TABLE IF EXISTS record_evidence; PRAGMA user_version=1;")
+        .unwrap();
+    drop(old);
+    let saved = fs::read(&snapshot).unwrap();
+
+    let eligible = |name: &str| name.ends_with(".mbox");
+    let inspect = || Inventory::inspect(db.root(), eligible).unwrap();
+    let plan = inspect();
+    assert!(plan.report().contains(&hash));
+    assert!(plan.report().contains(event.id.as_str()));
+    assert_eq!(fs::read(&snapshot).unwrap(), saved);
+    fs::write(&inbox, b"replacement").unwrap();
+    assert!(plan.apply(db.root(), eligible).is_err());
+    assert_eq!(fs::read(&inbox).unwrap(), b"replacement");
+    assert_eq!(db.blob(&hash).unwrap().unwrap(), original);
+
+    fs::write(&inbox, &original).unwrap();
+    inspect().apply(db.root(), eligible).unwrap();
+    assert!(!everything(&db).contains("Could you both"));
+    assert_eq!(fs::read(path).unwrap(), original);
+    assert!(inspect().is_empty());
+    let kept = observed(&db).remove(0);
+    assert_eq!(kept.id, event.id);
+    let new_hash = text(&kept, "raw_ref").strip_prefix("blob://").unwrap();
+    let evidence = db.blob(new_hash).unwrap().unwrap();
+    assert_eq!(sha256(&evidence), new_hash);
+    assert!(
+        String::from_utf8(evidence.clone())
+            .unwrap()
+            .contains("shared folder")
+    );
+    let restored = store::Db::for_retention(db.root(), &snapshot, true).unwrap();
+    assert_eq!(restored.schema_version().unwrap(), store::SCHEMA_VERSION);
+    assert_eq!(observed(&restored), vec![kept.clone()]);
+    // Recreate the state between the final database commit and unlinking
+    // the files. The repair must still find the archive without a cursor.
+    fs::write(&inbox, &original).unwrap();
+    let retry = inspect();
+    assert!(retry.report().contains(&hash), "lost archive after commit");
+    retry.apply(db.root(), eligible).unwrap();
+    assert!(!inbox.exists());
+    assert_eq!(db.blob(new_hash).unwrap().unwrap(), evidence);
+}
+
+#[test]
+#[cfg(unix)]
+fn preserving_evidence_does_not_follow_a_link_to_an_external_file() {
+    use kernel::api::{LogId, Row, Store};
+    use std::fs;
+
+    let db = folder("evidence-destination");
+    let outside = scratch("outside");
+    fs::write(&outside, "external original").unwrap();
+    let now = t("2026-12-10T12:00:00Z");
+    let mut event = message("mail", "m", now, MAYA, &[ME], "t", "allowed");
+    event.recorded_at = now;
+    db.append(LogId::Observed, now, &[Row::Event(event.clone())], None)
+        .unwrap();
+    let bytes = b"one record";
+    let partial = db
+        .root()
+        .join("blobs")
+        .join(format!(".{}.partial", sha256(bytes)));
+    std::os::unix::fs::symlink(&outside, &partial).unwrap();
+    assert!(db.attach(&event.id, bytes).is_err());
+    assert_eq!(fs::read(&outside).unwrap(), b"external original");
+    assert!(partial.is_symlink());
+    fs::remove_file(outside).unwrap();
+}
