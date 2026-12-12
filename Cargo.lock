@@ -2615,6 +2615,7 @@ name = "server"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "evals",
  "forms",
  "futures-util",
  "gateway",
@@ -2624,6 +2625,7 @@ dependencies = [
  "jsonschema",
  "judge",
  "kernel",
+ "learn",
  "memory",
  "privacy",
  "schedule",

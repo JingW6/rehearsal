@@ -23,6 +23,8 @@
 //! - [`wire`], [`views`] and [`screens`] (package 2.4): scoring wired into a sync and a
 //!   scheduled settle, the Ledger and Sources view models, and the screens built into
 //!   the binary with the routes they read.
+//! - [`fidelity_routes`] (package 3.5): the fidelity gate on each person, as learn's one
+//!   function decides it.
 
 #![forbid(unsafe_code)]
 
@@ -30,6 +32,7 @@ pub mod client;
 pub mod commands;
 mod down;
 pub mod events;
+pub mod fidelity_routes;
 pub mod folder;
 mod guard;
 pub mod ingest_routes;
