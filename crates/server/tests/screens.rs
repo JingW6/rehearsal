@@ -606,3 +606,6 @@ fn a_dropped_file_is_kept_in_the_inbox_read_and_announced() {
     assert_eq!(code, 415);
     assert!(!root.join("inbox/notes.txt").exists());
 }
+
+#[path = "screens/settlement.rs"]
+mod settlement;

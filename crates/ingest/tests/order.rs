@@ -177,3 +177,30 @@ fn a_sync_started_earlier_still_stores_after_another_source_was_written_later() 
     );
     assert_eq!(stored_cursor(&db, "a").unwrap().0, "1");
 }
+
+// The append-time check runs twice per record, once in ingest and once in the
+// store. Neither should walk all earlier cursor commits to get the latest time.
+#[test]
+fn finding_the_last_append_does_not_scan_cursor_history() {
+    use kernel::api::{Cursor, LogId, Store};
+    use store::rusqlite::StatementStatus;
+    let db = folder("cursor-history");
+    let source = open_source(&db, "mail");
+    for n in 1..=24 {
+        let cursor = Cursor {
+            source: source.clone(),
+            position: n.to_string(),
+            watermark: at(n),
+        };
+        db.append(LogId::Observed, at(n), &[], Some(&cursor))
+            .unwrap();
+    }
+    ingest::Ingest::open(&db).unwrap();
+    db.read_sql(|c| {
+        let mut q = c.prepare("SELECT max(recorded_at) FROM cursors")?;
+        assert_eq!(q.query_row([], |row| row.get::<_, i64>(0))?, at(24).0);
+        assert_eq!(q.get_status(StatementStatus::FullscanStep), 0);
+        Ok(())
+    })
+    .unwrap();
+}
