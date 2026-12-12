@@ -25,6 +25,8 @@ pub fn routes() -> Vec<RouteModule> {
         server::screens::routes::<server::wire::Scored>(),
         // 3.3 · people pack: the judge's spot checks, /judge/checks.
         server::judge_routes::routes(),
+        // 3.4 · World, Entity card and the shared context reply.
+        server::intake_routes::routes(CONTEXT_ITEMS),
         // 3.5 · fidelity gate: /fidelity, /fidelity/{person}.
         server::fidelity_routes::routes::<learn::fidelity::job::Unwired>(),
         // 4.1 · game master: /simulate, /simulate/{job}, /simulate/{job}/resume.
@@ -47,6 +49,8 @@ pub fn commands() -> Vec<CommandModule> {
         crate::retention::module(),
         // 2.4 · screens: ledger.
         crate::ledger::module(),
+        // 3.4 · intake and context.
+        crate::intake::module(),
         // 4.1 · game master: simulate.
         crate::simulate::module(),
         // 4.4 · commitments: items.

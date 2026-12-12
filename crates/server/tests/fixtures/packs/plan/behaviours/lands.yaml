@@ -1,0 +1,13 @@
+# The project hears of its owner's commitment only through `plan/owned_by`, and lands
+# three days later.
+behaviour: plan/lands-v1
+kind: plan/project
+about: when its owner commits, the project lands with a fixed chance, three days later
+governs: {event: plan/landed}
+form: base_rate
+form_version: "1"
+grounding: fitted
+backtest: none; the figures are invented for the tests and fixed
+on: [plan/committed]
+emits: [plan/landed]
+params: {rate: 0.7, after: 3, unit: days}

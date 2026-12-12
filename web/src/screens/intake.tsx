@@ -1,0 +1,228 @@
+import { useState, type FormEvent } from "react";
+import type { GraphNode, Intake, InterviewMode, PendingDraft } from "../view";
+import { GroundingBadge } from "../parts/Badge";
+
+export function useIntake() {
+  const [status, setStatus] = useState("");
+  const [failed, setFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  async function act(action: string, data: Record<string, unknown> = {}) {
+    if (busy) return false;
+    setBusy(true);
+    setFailed(false);
+    setStatus("");
+    try {
+      const response = await fetch("/intake", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action, ...data }),
+      });
+      const reply = await response.json();
+      if (!response.ok) throw new Error(reply.error || "This change could not be saved.");
+      setStatus(
+        reply.message ||
+          (
+            {
+              confirm: "Confirmed.",
+              draft: "Draft saved for review.",
+              ignore: "Dismissed.",
+              edit: "Statement saved.",
+              delete: "Row closed.",
+              merge: "Merged.",
+              undo: "Merge undone.",
+            } as Record<string, string>
+          )[action],
+      );
+      return true;
+    } catch (e) {
+      setFailed(true);
+      setStatus(e instanceof Error ? e.message : "The server did not answer.");
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+  return {
+    act,
+    busy,
+    notice: status && (
+      <p className="intake-note" role={failed ? "alert" : "status"}>
+        {status}
+      </p>
+    ),
+  };
+}
+
+type Act = ReturnType<typeof useIntake>["act"];
+export type Start = { draft?: PendingDraft; name?: string; id?: string };
+
+export function Interview({
+  intake,
+  nodes,
+  start,
+  open,
+  act,
+  busy,
+}: {
+  intake: Intake;
+  nodes: GraphNode[];
+  start?: Start;
+  open: (s?: Start) => void;
+  act: Act;
+  busy: boolean;
+}) {
+  const input = start?.draft?.input;
+  const [mode, setMode] = useState<InterviewMode>(input?.mode ?? "thing");
+  const [account, setAccount] = useState(input?.mode === "person" ? input.answers[0] : "");
+  const prompts = intake.prompts!;
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const field = (key: string) => String(form.get(key) ?? "").trim();
+    const name = field("name");
+    const kind = mode === "person" ? "person" : mode === "kind" ? name : field("kind");
+    const entry = {
+      sentence: field("sentence"),
+      mode,
+      name,
+      kind,
+      from: field("from"),
+      to: field("to"),
+      answers: prompts[mode].map((_, i) => field("answer" + i)),
+    };
+    if (await act("draft", { input: entry, replace: start?.draft?.id ?? start?.id })) open();
+  }
+  if (start)
+    return (
+      <form className="interview" onSubmit={submit}>
+        <label>
+          Describe it in one sentence
+          <input autoFocus required name="sentence" defaultValue={input?.sentence} />
+        </label>
+        <div className="interview-fields">
+          <label>
+            What are you adding?
+            <select value={mode} onChange={(e) => setMode(e.target.value as InterviewMode)}>
+              <option value="thing">An entity</option>
+              <option value="kind">A kind</option>
+              <option value="person">A person</option>
+              <option value="number">An entity with a number</option>
+              <option value="link">A link between entities</option>
+            </select>
+          </label>
+          <label>
+            Name
+            <input required name="name" defaultValue={input?.name ?? start.name} />
+          </label>
+          {(mode === "thing" || mode === "number") && (
+            <label>
+              What kind is it?
+              <input required name="kind" defaultValue={input?.kind} placeholder="e.g. vendor" />
+            </label>
+          )}
+          {mode === "link" &&
+            ["from", "to"].map((key) => (
+              <label key={key}>
+                {key === "from" ? "From" : "To"}
+                <select name={key} required defaultValue={key === "from" ? input?.from : input?.to}>
+                  <option value="">Choose an entity</option>
+                  {nodes.map((n) => (
+                    <option key={n.id} value={n.id}>
+                      {n.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))}
+        </div>
+        <div className="src">Interview · {prompts[mode].length} questions</div>
+        {prompts[mode].map((q, i) =>
+          mode === "person" && i > 0 && !account.trim() ? null : (
+            <label key={q}>
+              {q}
+              {mode === "link" ? (
+                <select name={"answer" + i} required defaultValue={input?.answers[i]}>
+                  {(i === 0 ? ["up", "down"] : ["weak", "medium", "strong"]).map((v) => (
+                    <option key={v}>{v}</option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  name={"answer" + i}
+                  required
+                  defaultValue={input?.mode === mode ? input.answers[i] : ""}
+                  type={mode === "number" && i > 0 ? "number" : "text"}
+                  step="any"
+                  onChange={mode === "person" && !i ? (e) => setAccount(e.target.value) : undefined}
+                />
+              )}
+            </label>
+          ),
+        )}
+        <div className="actions">
+          <button type="submit" className="btn btn-p" disabled={busy}>
+            Save draft
+          </button>
+          <button type="button" className="btn" onClick={() => open()}>
+            Cancel
+          </button>
+        </div>
+      </form>
+    );
+  return (
+    <div className="stack">
+      {!intake.pending?.length && (
+        <>
+          <b>Describe something you want to model.</b>
+          <span className="src">
+            Start with a person, a project or any other kind of thing. You can review the answers before confirming.
+          </span>
+          <div className="actions">
+            <button type="button" className="btn" onClick={() => open({})}>
+              Start interview
+            </button>
+          </div>
+        </>
+      )}
+      {intake.pending?.map(({ input: d, id }, n) => (
+        <div key={id} className="stack">
+          {n > 0 && <div className="hr" />}
+          <div>
+            <b>{d.name}</b> · {d.kind || "link"} <GroundingBadge grounding="assumed" />
+          </div>
+          <span>{d.sentence}</span>
+          <dl className="review">
+            {d.mode === "link" && (
+              <>
+                <dt>Relation</dt>
+                <dd>
+                  {d.from} → {d.to}
+                </dd>
+              </>
+            )}
+            {prompts[d.mode].map((q, k) => (
+              <div key={q}>
+                <dt>{q}</dt>
+                <dd>{d.answers[k]}</dd>
+              </div>
+            ))}
+          </dl>
+          {d.mode === "number" && <span className="src">Each end of the range will widen by 10% of its width.</span>}
+          <div className="actions">
+            <button type="button" disabled={busy} className="btn btn-p" onClick={() => act("confirm", { id })}>
+              Confirm
+            </button>
+            <button type="button" disabled={busy} className="btn" onClick={() => open({ draft: intake.pending![n] })}>
+              Edit
+            </button>
+            <button type="button" disabled={busy} className="btn" onClick={() => act("ignore", { id })}>
+              Discard
+            </button>
+          </div>
+        </div>
+      ))}
+      <small className="src">{intake.footnote}</small>
+    </div>
+  );
+}

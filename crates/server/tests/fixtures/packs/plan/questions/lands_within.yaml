@@ -1,0 +1,7 @@
+question: plan/lands_within-v1
+about: plan/project
+text: does it land within two weeks of its milestone?
+answer: {outcomes: ["yes", "no"]}
+horizon: 14d
+settle: {event_by: {event: plan/landed}}
+controlled_by: others

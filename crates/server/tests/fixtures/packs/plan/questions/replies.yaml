@@ -1,0 +1,8 @@
+# A reply to a message you send; who the message reaches is read from its handles.
+question: plan/replies-v1
+about: plan/person
+text: replies within a working day
+answer: {outcomes: ["yes", "no"]}
+horizon: 1d
+observer: scoring/reply
+controlled_by: others

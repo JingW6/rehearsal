@@ -12,6 +12,8 @@ publish.workspace = true
 first-wording = []
 
 [dependencies]
+intake = { path = "../intake" }
+anyhow = "1"
 kernel = { path = "../kernel" }
 store = { path = "../store" }
 schedule = { path = "../schedule" }

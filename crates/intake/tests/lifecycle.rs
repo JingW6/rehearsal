@@ -1,0 +1,323 @@
+//! #23, builds 1 and 3–7. Real logs and a real engine, no model endpoint.
+use intake::{Intake, Interview};
+use kernel::api::{Cut, LogId, Row, Store};
+use kernel::engine::{Forms, Frame, simulate_run};
+use kernel::ledger::SetupKey;
+use kernel::nouns::{Change, Choice, Event, Time, Value};
+use kernel::schema::Schema;
+use serde_json::json;
+use std::fs;
+use store::Db;
+
+fn open(db: &Db) -> Intake<'_> {
+    Intake::open(db, Schema::default(), Time(100)).unwrap()
+}
+
+fn number() -> Interview {
+    serde_json::from_value(json!({
+        "mode":"number","name":"Aurora","kind":"vendor","sentence":"A vendor that quotes a renewal.",
+        "answers":["annual increase","3","15","8","80"]
+    })).unwrap()
+}
+
+#[test]
+fn only_confirmation_publishes_a_wider_assumption() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::create(dir.path()).unwrap();
+    let i = open(&db);
+    let mut wrong = number();
+    wrong.answers[3] = "21".into();
+    assert!(i.propose(wrong).is_err());
+    let draft = i.propose(number()).unwrap();
+    assert_eq!(
+        db.read(
+            LogId::Proposed,
+            &Cut {
+                recorded_at: Time(100)
+            }
+        )
+        .unwrap()
+        .rows
+        .len(),
+        1
+    );
+    assert!(i.world().entities.is_empty());
+    assert!(
+        db.projections()
+            .unwrap()
+            .tables
+            .keys()
+            .all(|k| !k.contains("vendor"))
+    );
+    assert_eq!(fs::read_dir(dir.path().join("kinds")).unwrap().count(), 0);
+    let mut i = open(&db);
+    i.confirm(&draft.id).unwrap();
+    assert!(i.confirm(&draft.id).is_err());
+    let p = &i.profiles["aurora"];
+    let r = p.range.as_ref().unwrap();
+    assert!(r.low < 3. && r.high > 15.);
+    assert_eq!((r.best, r.sure), (8., 0.8));
+    assert_eq!(p.entity.stated["estimate"], Value::Number(8.));
+    assert!(open(&db).drafts().unwrap().is_empty());
+}
+
+#[test]
+fn new_file_versions_preserve_the_world_of_a_recorded_run_even_in_one_second() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::create(dir.path()).unwrap();
+    let mut i = open(&db);
+    let d = i.propose(number()).unwrap();
+    i.confirm(&d.id).unwrap();
+    let frame = Frame {
+        as_of: Time(100),
+        recorded_at: Time(100),
+        horizon: Time(110),
+        seed: 42,
+        setup: SetupKey {
+            template: "yours/change".into(),
+            observer: None,
+            behaviours: vec![],
+            model: None,
+            prompts: None,
+        },
+    };
+    let choice = Choice {
+        template: "yours/wait".into(),
+        subject: "aurora".into(),
+        change: Change::Nothing,
+    };
+    let before = i.world();
+    let run = simulate_run(&before, &Forms::new(), &[], &frame, &choice, 0).unwrap();
+    let seq = db.record_run(&frame, &choice, 0, Time(100)).unwrap();
+    let kind = dir.path().join("kinds/vendor.yaml");
+    let entity = dir.path().join("kinds/entity-aurora.yaml");
+    let old = fs::read_to_string(&kind).unwrap();
+    fs::write(&kind, old.replace("quotes a renewal", "has a deadline")).unwrap();
+    fs::write(
+        &entity,
+        fs::read_to_string(&entity)
+            .unwrap()
+            .replace("Aurora", "Borealis"),
+    )
+    .unwrap();
+    for _ in 0..2 {
+        let next = open(&db);
+        assert_eq!(next.world().schema.kinds[&"yours/vendor".into()].version, 2);
+        assert_eq!(next.profiles["aurora"].name, "Borealis");
+        let past = next.world_for_run(seq).unwrap();
+        assert_eq!(before.entities, past.entities);
+        assert_eq!(before.schema, past.schema);
+        assert_eq!(
+            simulate_run(&past, &Forms::new(), &[], &frame, &choice, 0).unwrap(),
+            run
+        );
+    }
+    fs::write(kind, "kind: vendor\nattributes: {oops: {type: number}}").unwrap();
+    assert!(Intake::open(&db, Schema::default(), Time(101)).is_err());
+}
+
+fn record(db: &Db, id: &str, fields: &[(&str, &str)]) {
+    let mut e = Event::draft(
+        "message",
+        Time(10),
+        vec![],
+        fields
+            .iter()
+            .map(|(k, v)| (k.to_string(), Value::Text(v.to_string())))
+            .collect(),
+    );
+    e.id = id.into();
+    e.recorded_at = Time(10);
+    e.content_key = Some(id.into());
+    db.append(LogId::Observed, Time(10), &[Row::Event(e)], None)
+        .unwrap();
+}
+
+#[test]
+fn recurrence_counts_once_per_record_and_ignore_survives_reopen() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::create(dir.path()).unwrap();
+    let fields = [
+        ("sender_id", "opal@example.test"),
+        ("name", "Unmapped"),
+        ("counterparty", "Cloud Bakery"),
+    ];
+    record(&db, "a", &fields);
+    assert!(open(&db).discover().unwrap().is_empty());
+    record(&db, "b", &fields);
+    let i = open(&db);
+    let proposals = i.discover().unwrap();
+    assert_eq!(proposals.len(), 3);
+    assert!(proposals.iter().all(|p| p.count == 2));
+    assert!(
+        proposals
+            .iter()
+            .any(|p| p.unclassified && p.input.name == "Unmapped")
+    );
+    let p = proposals
+        .iter()
+        .find(|p| p.input.name == "opal@example.test")
+        .unwrap();
+    i.ignore(&p.id).unwrap();
+    record(&db, "c", &fields);
+    let again = open(&db).discover().unwrap();
+    assert_eq!(again.len(), 2);
+    assert!(again.iter().all(|p| p.count == 3));
+    assert!(!again.iter().any(|x| x.id == p.id));
+}
+
+#[test]
+fn one_signal_and_a_shared_name_are_insufficient_then_confirm_and_undo() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::create(dir.path()).unwrap();
+    let folder = dir.path().join("kinds");
+    fs::write(folder.join("person.yaml"),"kind: yours/person\nversion: 1\nabout: A colleague, such as a reviewer\nkeys: [email, handle]\n").unwrap();
+    for id in ["one", "two"] {
+        fs::write(folder.join(format!("{id}.yaml")),format!("name: Iris\nentity:\n  id: {id}\n  kind: yours/person\n  keys: {{email: shared@example.test, handle: {id}}}\n")).unwrap();
+    }
+    let mut i = open(&db);
+    assert!(i.merges().unwrap().is_empty());
+    for id in ["one", "two"] {
+        record(
+            &db,
+            id,
+            &[
+                ("sender_id", id),
+                ("thread_id", id),
+                ("recipients", r#"{"to":["third@example.test"],"cc":[]}"#),
+            ],
+        );
+    }
+    let proposals = i.merges().unwrap();
+    assert_eq!(proposals.len(), 1);
+    let links = ingest::Identities::open(&db).unwrap();
+    assert_eq!(links.entity_of("two").unwrap().unwrap().as_str(), "two");
+    let m = i.merge(&proposals[0].id).unwrap();
+    assert_eq!(links.entity_of("two").unwrap().unwrap().as_str(), "one");
+    assert_eq!(open(&db).world().entities.len(), 1);
+    i.undo(&m).unwrap();
+    assert_eq!(links.entity_of("two").unwrap().unwrap().as_str(), "two");
+    assert_eq!(links.versions("two").unwrap().len(), 3);
+    assert_eq!(open(&db).world().entities.len(), 2);
+}
+
+#[test]
+fn links_are_qualitative_and_only_connect_confirmed_entities() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::create(dir.path()).unwrap();
+    let mut i = open(&db);
+    let link: Interview = serde_json::from_value(
+        json!({"mode":"link","name":"Supplies","sentence":"A renewal affects the budget.",
+        "from":"aurora","to":"budget","answers":["up","strong"]}),
+    )
+    .unwrap();
+    assert!(i.propose(link.clone()).is_err());
+    for name in ["Aurora", "Budget"] {
+        let mut input = number();
+        input.name = name.into();
+        let d = i.propose(input).unwrap();
+        i.confirm(&d.id).unwrap();
+    }
+    let d = i.propose(link).unwrap();
+    assert!(i.world().relations.is_empty());
+    i.confirm(&d.id).unwrap();
+    let i = open(&db);
+    assert_eq!(i.world().relations.len(), 1);
+    assert_eq!(i.profiles["aurora"].links[0].strength, "strong");
+}
+
+#[test]
+fn the_model_can_only_name_and_group_observed_counts() {
+    use gateway::{Content, Kind, Outcome};
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::create(dir.path()).unwrap();
+    for id in ["a", "b"] {
+        record(&db, id, &[("name", "Kite"), ("source", "work")]);
+    }
+    let i = open(&db);
+    i.propose(number()).unwrap();
+    assert_eq!(intake::naming_prompt().kind, Kind::Extraction);
+    let results = i
+        .discover_with(|request| {
+            assert!(request.tools.is_empty());
+            assert_eq!(
+                request.content,
+                vec![Content::record("work".into(), "a", "Kite")]
+            );
+            // A stored response. The model cannot override a count or a kind.
+            let reply =
+                serde_json::from_str(r#"{"name":"Kite Studio","group":"Studios"}"#).unwrap();
+            Ok(Outcome::Value(reply))
+        })
+        .unwrap();
+    assert_eq!(results.len(), 1);
+    assert!(results[0].unclassified && results[0].count == 2);
+    assert_eq!(results[0].input.name, "Kite Studio");
+    assert!(results[0].input.sentence.contains("Studios"));
+}
+
+#[test]
+fn forecasts_are_tagged_only_while_merged_and_survive_undo() {
+    use kernel::ledger::{Forecast, Origin};
+    use kernel::questions::{Distribution, QuestionTemplate};
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::create(dir.path()).unwrap();
+    let folder = dir.path().join("kinds");
+    fs::write(folder.join("person.yaml"),"kind: yours/person\nabout: A colleague, such as a reviewer\nkeys: [email, phone, handle]\n").unwrap();
+    for id in ["one", "two"] {
+        fs::write(folder.join(format!("{id}.yaml")),format!("name: {id}\nentity:\n  id: {id}\n  kind: yours/person\n  keys: {{email: match@example.test, phone: shared, handle: {id}}}\n")).unwrap();
+    }
+    let mut i = open(&db);
+    let forecast = |seed| {
+        let at = Time(100);
+        let template:QuestionTemplate=serde_json::from_value(json!({"question":"yours/reply-v1","about":"yours/person","answer":{"outcomes":["yes","no"]},"horizon":"1d","observer":"scoring/reply","controlled_by":"others"})).unwrap();
+        let frame = Frame {
+            as_of: at,
+            recorded_at: at,
+            horizon: Time(101),
+            seed,
+            setup: SetupKey {
+                template: template.question.clone(),
+                observer: None,
+                behaviours: vec![],
+                model: None,
+                prompts: None,
+            },
+        };
+        let f = Forecast::new(
+            template.fill("one".into(), at, vec![]),
+            frame,
+            Distribution::Outcomes([("yes".into(), 0.5), ("no".into(), 0.5)].into()),
+            Origin::Shadow,
+            at,
+        );
+        db.append(LogId::Ledger, at, &[Row::Forecast(f.clone())], None)
+            .unwrap();
+        f.id.to_string()
+    };
+    forecast(1);
+    let m = i.merge(&i.merges().unwrap()[0].id).unwrap();
+    let during = forecast(2);
+    i.undo(&m).unwrap();
+    forecast(3);
+    let tags: Vec<String> = db
+        .read_sql(|c| {
+            c.prepare("SELECT forecast FROM intake_tags")?
+                .query_map([], |r| r.get(0))?
+                .collect()
+        })
+        .unwrap();
+    assert_eq!(tags, [during]);
+    assert_eq!(
+        db.read(
+            LogId::Ledger,
+            &Cut {
+                recorded_at: Time(100)
+            }
+        )
+        .unwrap()
+        .rows
+        .len(),
+        3
+    );
+}

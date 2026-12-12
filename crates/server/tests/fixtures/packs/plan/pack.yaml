@@ -1,0 +1,20 @@
+# Invented for the production loop's tests (issue 63): two projects, one that depends on
+# the other, and the person who owns the first. A milestone set on a project is a dated
+# event the pack declares: its choice `plan/set_milestone` injects one and opens
+# `plan/lands_within-v1`, so an observed milestone opens that question. Nothing here is
+# a real project, person or date.
+pack: plan
+version: 0.1.0
+kernel: ">=0.1 <0.2"
+purpose: test that a pack's dated event opens its question in the production loop, over stored relations
+not_modelled: [scope, budget, how a slip spreads past one project, anything a person writes]
+uses: []
+adds:
+  kinds: [plan/project, plan/person]
+  behaviours: [plan/commits-v1, plan/lands-v1]
+  questions: [plan/lands_within-v1, plan/replies-v1]
+  choices: [plan/set_milestone, plan/wait]
+  sources: [plan/milestones, plan/slips, plan/notes, plan/landings]
+permissions: {network: none, model: none}
+code: none
+settles_per_month: about 4

@@ -1,0 +1,8 @@
+# An invented tracker's export: one row a date set on a project.
+source: plan/milestones
+about: one row a date set on a project, as the invented tracker writes it
+event: plan/milestone
+at: {column: at, format: "%Y-%m-%d %H:%M", zone: UTC}
+entities:
+  - {column: project}
+key: [at, project]

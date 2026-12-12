@@ -1,0 +1,17 @@
+# An invented world: Atlas, owned by Maya, and Beacon, which depends on Atlas.
+entities:
+  - {id: atlas, kind: plan/project, keys: {tracker: ATL-1}}
+  - {id: beacon, kind: plan/project, keys: {tracker: BCN-1}}
+  - {id: maya, kind: plan/person, keys: {email: maya@example.invalid}}
+relations:
+  - {type: plan/owns, from: maya, to: atlas, since: 2026-02-01T00:00:00Z}
+  - {type: plan/owned_by, from: atlas, to: maya, since: 2026-02-01T00:00:00Z}
+  - {type: plan/depends_on, from: beacon, to: atlas, since: 2026-02-01T00:00:00Z}
+# The observed log. `recorded_at` is when the app learned of each event.
+events:
+  - {id: ev-01, type: plan/milestone, at: 2026-03-02T09:00:00Z, recorded_at: 2026-03-02T09:00:00Z, entities: [atlas]}
+  - {id: ev-02, type: plan/committed, at: 2026-03-03T09:00:00Z, recorded_at: 2026-03-03T09:05:00Z, entities: [maya]}
+  - {id: ev-03, type: plan/note, at: 2026-03-04T10:00:00Z, recorded_at: 2026-03-04T10:00:00Z, entities: [atlas]}
+  - {id: ev-04, type: plan/landed, at: 2026-03-06T09:00:00Z, recorded_at: 2026-03-06T09:10:00Z, entities: [atlas]}
+  - {id: ev-05, type: plan/milestone, at: 2026-03-09T09:00:00Z, recorded_at: 2026-03-09T09:00:00Z, entities: [beacon]}
+  - {id: ev-06, type: plan/slipped, at: 2026-03-12T09:00:00Z, recorded_at: 2026-03-12T09:00:00Z, entities: [atlas]}

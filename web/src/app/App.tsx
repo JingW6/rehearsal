@@ -148,7 +148,7 @@ function Screen({ route, which }: { route: Route; which: string }) {
     case "world":
       return <World which={which} />;
     case "entity":
-      return <Entity which={which} />;
+      return <Entity which={which} entity={route.key!} />;
     case "ledger":
       return <Ledger which={which} />;
     case "sources":

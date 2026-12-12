@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 
 pub mod items;
+pub mod intake;
 pub mod ledger;
 pub mod modules;
 pub mod recommend;

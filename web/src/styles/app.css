@@ -396,3 +396,31 @@ button.chip[aria-pressed="true"] { border-color: var(--accent); background: var(
 .inbox-import input::placeholder, .inbox-import span { color: var(--ink-2); }
 .drop.over > .panel { outline: 2px dashed var(--accent); outline-offset: 2px; }
 .note { margin: var(--sp-5) 0 0; font-size: var(--t-sm); color: var(--ink-2); }
+
+/* World and card controls share form and focus styles. */
+.interview, .interview label { display: grid; gap: var(--sp-5); min-width: 0; }
+.interview label { gap: var(--sp-2); font: 500 var(--t-sm)/1.4 var(--f-body); }
+.interview-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(155px, 100%), 1fr)); gap: var(--sp-5); }
+.interview input, .interview select {
+  width: 100%; min-width: 0; font: 400 var(--t-md)/1.4 var(--f-body);
+  padding: var(--sp-4); color: var(--ink); background: var(--surface);
+  border: 1px solid var(--rule-2); border-radius: var(--r);
+}
+.interview .actions { margin-top: var(--sp-3); }
+.intake-note { margin: 0; color: var(--accent); font-size: var(--t-md); }
+.review { margin: 0; font-size: var(--t-sm); }
+.review dt { color: var(--ink-2); margin-top: var(--sp-4); }
+.review dd { margin: 0; font-weight: 500; }
+.wg a[href] { cursor: pointer; }
+.wg a[href]:is(:hover,:focus) rect { stroke: var(--accent); fill: var(--accent-wash); }
+.klist .hygiene { color: var(--accent); }
+.kind-attributes { grid-column: 1 / -1; font-size: var(--t-sm); }
+.kind-attributes summary, .beliefs summary { cursor: pointer; color: var(--accent); }
+[data-panel^="world."] .panel-b, [data-panel^="entity."] .panel-b { overflow-wrap: anywhere; }
+.live-beliefs { min-width: 960px; }
+.live-beliefs th:nth-child(5) { width: 98px; }
+.live-beliefs th:nth-child(6) { width: 190px; }
+.live-beliefs th:nth-child(7) { width: 137px; }
+.live-beliefs td[colspan] { position: static; }
+.live-beliefs :is(td, .pill) { overflow-wrap: anywhere; white-space: normal; }
+.relation-list { display: flex; flex-wrap: wrap; gap: var(--sp-5) var(--sp-8); justify-content: center; }
