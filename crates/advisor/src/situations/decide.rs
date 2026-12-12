@@ -365,9 +365,26 @@ impl Advisor<'_> {
             problems.push("its choices were not simulated".to_owned());
             return (ids, problems);
         };
-        let shown = Runner::new(self.db, self.world).and_then(|r| {
-            let plan = r.plan(job)?;
-            let shown = r.shown(job, now)?;
+        let runner = match Runner::new(self.db, self.world) {
+            Ok(r) => r,
+            Err(e) => {
+                problems.push(e.to_string());
+                return (ids, problems);
+            }
+        };
+        match super::played(&runner, job) {
+            Ok(true) => {}
+            Ok(false) => {
+                problems.push("its runs had not finished".to_owned());
+                return (ids, problems);
+            }
+            Err(e) => {
+                problems.push(e.to_string());
+                return (ids, problems);
+            }
+        }
+        let shown = runner.plan(job).and_then(|plan| {
+            let shown = runner.shown(job, now)?;
             Ok((plan, shown))
         });
         let (plan, shown) = match shown {
@@ -625,6 +642,9 @@ impl Advisor<'_> {
             return Ok(card);
         };
         let runner = Runner::new(self.db, self.world)?;
+        if !super::played(&runner, job)? {
+            return Ok(card);
+        }
         let shown: Shown = runner.shown(job, now)?;
         if shown.state != "done" {
             return Ok(card);
