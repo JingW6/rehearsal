@@ -353,6 +353,32 @@ fn a_read_is_claimed_before_answers_load_and_a_failure_refunds_nothing() {
     assert!(!gate.open);
 }
 
+/// Package 2.3 checks every card at the batch's earliest cut, the card's own version
+/// included. A card recorded too late is found before the claim: it spends no read, and
+/// is not lent to the swap check either.
+#[test]
+fn a_card_that_came_after_the_cut_spends_no_read() {
+    let people = [ann(340), cal(340)];
+    let fx = Fixture::new(&people, &people, prompts("A"));
+    *fx.late_card.lock().unwrap() = Some("cal");
+    let (_root, db) = folder("late-card");
+    let f = Fidelity::open(&db).unwrap();
+    let ticked = f.tick(&fx, t0()).unwrap();
+
+    assert_eq!(reads_of(&f, "cal"), 0, "{ticked:#?}");
+    let cal = f.status(&e("cal")).unwrap();
+    assert_eq!(
+        cal.waiting,
+        Some(Waiting::NoCard { activation: 1 }),
+        "{cal:#?}"
+    );
+    // Ann is checked, with no other card to swap in: her check completes and fails.
+    assert_eq!(reads_of(&f, "ann"), 1);
+    let results = f.results(&e("ann")).unwrap();
+    assert_eq!(results[0].verdict, Verdict::Failed, "{results:#?}");
+    assert_eq!(results[0].shortfalls, ["no_card_to_swap"], "{results:#?}");
+}
+
 // ---------------------------------------------------------------------------
 // The job is registered on the scheduler through package 1.4's registry, and runs there.
 

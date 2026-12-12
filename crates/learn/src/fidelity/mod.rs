@@ -38,7 +38,8 @@
 //!
 //! What the job reads comes through [`Inputs`]: the dates of the settled messages you
 //! sent each person, then, once a read is claimed, the cases with what came of them; each
-//! person's card as of their cut; the persona; and the set-up in effect. Diagnostics on
+//! card as it stood before the batch's earliest cut; the persona; and the set-up in
+//! effect. Diagnostics on
 //! the earlier slices can never open the gate: only a result of a claimed read of the
 //! newest fifth can, and no prompt is chosen here.
 
@@ -117,7 +118,8 @@ pub trait Inputs {
     /// The same messages as cases, with what came of each. Asked only after a read is
     /// claimed.
     fn cases(&self, now: Time) -> Result<Vec<Case>, String>;
-    /// A person's card, built from records dated before `frame`; `None` if none can be.
+    /// A person's card as it stood before `frame`: a version recorded before it, drawn
+    /// from records that happened and were known before it. `None` if none can be had.
     fn card(&self, person: &EntityId, frame: Time) -> Result<Option<Card>, String>;
     /// The persona the set-up in effect asks.
     fn persona(&self) -> &dyn Persona;

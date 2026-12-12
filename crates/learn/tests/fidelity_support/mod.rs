@@ -17,14 +17,14 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use evals::fidelity::{Case, Outcome};
-use evals::persona::{Ask, ByGateway, Card, Persona};
+use evals::persona::{Ask, ByGateway, Card, Evidence, Persona};
 use gateway::{
     Dialect, Endpoint, EndpointSettings, Gateway, Kind, Label, Port, Price, Prompt, Registry,
     Settings, SourceSettings, Tier,
 };
 use kernel::api::{Call, ModelError, ModelPort, Reply};
 use kernel::engine::Rng;
-use kernel::nouns::{EntityId, SourceId, Span, Time};
+use kernel::nouns::{EntityId, EventId, SourceId, Span, Time};
 use learn::fidelity::{Dates, Inputs, Setup};
 use store::Db;
 
@@ -283,17 +283,14 @@ pub struct Book {
 }
 
 impl Book {
-    /// Store the replies of the persona each person's card describes, for every reply
-    /// case in the world and every seed of a run: the card's stance on the case's topic
+    /// Store the replies of the persona each person's card describes, for every message
+    /// in the world and every seed of a run: the card's stance on the message's topic
     /// 80% of the time, otherwise any of the five.
     pub fn for_people(world: &World, people: &[Who]) -> Book {
         let mut replies = HashMap::new();
         for (k, who) in people.iter().enumerate() {
             let text = card_text(who.name, who.card);
             for case in &world.cases {
-                if !case.replied() {
-                    continue;
-                }
                 let topic = world.topics[&case.id];
                 for seed in SEED..SEED + SAMPLES as u64 {
                     let mut rng = Rng::new(seed, (k as u64) << 32 | case_number(&case.id));
@@ -483,6 +480,8 @@ pub struct Fixture {
     /// Run at the next card built: by then every check the job will claim was found
     /// eligible.
     pub at_card: Mutex<Option<Hook>>,
+    /// The person whose card version is recorded only at the cut asked for: too late.
+    pub late_card: Mutex<Option<&'static str>>,
 }
 
 impl Fixture {
@@ -501,6 +500,7 @@ impl Fixture {
             at_persona: Mutex::new(None),
             at_load: Mutex::new(None),
             at_card: Mutex::new(None),
+            late_card: Mutex::new(None),
         }
     }
 
@@ -585,12 +585,21 @@ impl Inputs for Fixture {
             .into_iter()
             .filter(|c| c.at < frame)
             .take(5)
-            .map(|c| (c.id.clone(), c.at))
+            .map(|c| Evidence {
+                record: EventId::new(&c.id),
+                at: c.at,
+                recorded_at: c.at.plus(Span(60)),
+            })
             .collect();
         Ok(Some(Card {
             person: person.clone(),
             text: card_text(who.name, who.card),
             label: Label::default(),
+            recorded_at: if *self.late_card.lock().unwrap() == Some(who.name) {
+                frame
+            } else {
+                start().plus(days(7))
+            },
             drawn_from,
         }))
     }

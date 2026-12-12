@@ -91,6 +91,12 @@ impl Ready<'_> {
     }
 }
 
+/// A card may be used at this cut: its version and every record it draws on were
+/// available before it, as package 2.3 checks.
+fn usable(split: &Split<&Dates>, card: &Card) -> bool {
+    card.recorded_at < split.check_from() && split.admit(&card.drawn_from).is_ok()
+}
+
 fn input(what: &str, e: String) -> LearnError {
     LearnError::Invalid(format!("{what}: {e}"))
 }
@@ -115,44 +121,47 @@ impl Fidelity<'_> {
         self.queue(act.n, &counts, now)?;
 
         // On the dates alone: whose newest fifth may be read.
-        let mut ready = Vec::new();
-        for r in self.eligible(act.n, &counts, &dates, now)? {
-            // The card, from records before the cut, before anything is claimed: a person
-            // whose card cannot be had, or holds a record past the cut, spends no read.
+        let eligible = self.eligible(act.n, &counts, &dates, now)?;
+        let Some(first) = eligible.iter().min_by_key(|r| r.split.check_from()) else {
+            return Ok(ticked);
+        };
+        // Package 2.3 checks every card in a run, its own or lent to the swap check, at the
+        // earliest cut of the batch. So each is built as of that cut, and checked there
+        // before anything is claimed: a person whose card cannot be had, or whose card
+        // version or records came too late, spends no read.
+        let frame = first.split.check_from();
+        let mut own = Vec::new();
+        for r in &eligible {
             let card = inputs
-                .card(&r.person, r.split.check_from())
+                .card(&r.person, frame)
                 .map_err(|e| input("a card", e))?;
+            own.push(card.filter(|c| usable(&first.split, c)));
+        }
+        // The other people tested first lend their cards to the swap check. None of their
+        // answers is loaded.
+        let mut swaps: Vec<Card> = Vec::new();
+        for (person, c) in &counts {
+            if c.rank.is_none() || eligible.iter().any(|r| r.person == *person) {
+                continue;
+            }
+            if let Some(card) = inputs.card(person, frame).map_err(|e| input("a card", e))?
+                && usable(&first.split, &card)
+            {
+                swaps.push(card);
+            }
+        }
+        let mut ready = Vec::new();
+        for (r, card) in eligible.into_iter().zip(own) {
             match card {
-                Some(card)
-                    if r.split
-                        .admit(card.drawn_from.iter().map(|(id, at)| (id.as_str(), *at)))
-                        .is_ok() =>
-                {
-                    ready.push(Ready {
-                        card: Some(card),
-                        ..r
-                    });
-                }
-                _ => self.wait(r.job, &Waiting::NoCard { activation: act.n })?,
+                Some(card) => ready.push(Ready {
+                    card: Some(card),
+                    ..r
+                }),
+                None => self.wait(r.job, &Waiting::NoCard { activation: act.n })?,
             }
         }
         if ready.is_empty() {
             return Ok(ticked);
-        }
-
-        // The other people tested first lend their cards to the swap check, as of the
-        // earliest cut in the batch. None of their answers is loaded.
-        let frame = ready.iter().map(|r| r.split.check_from()).min();
-        let mut swaps: Vec<Card> = Vec::new();
-        for (person, c) in &counts {
-            if c.rank.is_none() || ready.iter().any(|r| r.person == *person) {
-                continue;
-            }
-            if let Some(frame) = frame
-                && let Some(card) = inputs.card(person, frame).map_err(|e| input("a card", e))?
-            {
-                swaps.push(card);
-            }
         }
 
         // The run set first, its seeds running, so a claim is never without one; then the
