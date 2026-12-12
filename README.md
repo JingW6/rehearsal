@@ -32,11 +32,11 @@ demo=$(mktemp -d)
 ./target/debug/rehearsal --data "$demo" status
 ```
 
-Follow the **Open the screens** link printed by `up`. It signs your browser in, so keep it private. A fresh folder opens on **Sources**. Use **Add a source** to choose a file, or try the CLI example below. Select **Ledger** in the sidebar to see forecasts.
+Follow the **Open the screens** link printed by `up`. It signs your browser in, so keep it private. A fresh folder opens on **Sources**. Use **Add a source** to choose a file, or try the CLI example below. Select **Ledger** to see forecasts.
 
 If a saved link says “Not available yet”, choose **Open Sources**. On older builds that start on Today, select **Sources** in the sidebar ([#54](https://github.com/windoliver/rehearsal/issues/54)).
 
-Use a window at least **720 px** wide. Wide tables scroll within their panels. [See the screens in light and dark themes](web/README.md#screenshots).
+Use a window at least **390 CSS pixels** wide. Below 720 px, navigation moves above the content. Wide tables scroll within their panels and keep the first column visible. [See the screens in light and dark themes](web/README.md#screenshots).
 
 ### Import invented mail
 

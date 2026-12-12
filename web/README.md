@@ -9,7 +9,7 @@ The same React and TypeScript screens run in two modes. Use the [app quickstart]
 
 Vite bundles scripts, styles and fonts in `dist/` so the screens can load entirely from `127.0.0.1`. The [server build](../crates/server/build.rs) embeds those files, excluding the fixtures. After a screen change, rebuild the web files first, then the binary. Node.js is only needed at build time.
 
-Follow the private **Open the screens** link from `up`. It opens **Sources** at `/` on a fresh folder. Choose **Add a source** to import a file. The live sidebar lists only **Sources** (`/sources`) and **Ledger** (`/ledger`). A link to Today or another unavailable screen offers **Open Sources** ([#54](https://github.com/windoliver/rehearsal/issues/54)).
+Follow the private **Open the screens** link from `up`. It opens **Sources** at `/` on a fresh folder. Choose **Add a source** to import a file. The live navigation lists only **Sources** (`/sources`) and **Ledger** (`/ledger`). A link to Today or another unavailable screen offers **Open Sources** ([#54](https://github.com/windoliver/rehearsal/issues/54)).
 
 Ledger's **Export CSV** downloads all Ledger rows, including corrections. The Sources preview shows **Export everything** and **Delete everything**. Those actions are planned in [#34](https://github.com/windoliver/rehearsal/issues/34) and hidden on the live screen.
 
@@ -41,7 +41,16 @@ The [test](e2e/live.spec.ts) imports `first.mbox` with an invented pack and two 
 
 ## Screenshots
 
-The supported minimum width is **720 px**. The page should fit without horizontal scrolling. If columns are hidden, focus the table and use the left and right arrow keys to scroll inside its panel ([#66](https://github.com/windoliver/rehearsal/issues/66)).
+### Screen width
+
+The screens support viewports from **390 CSS pixels** wide, including a 780 px window at 200% browser zoom. Below 720 px the navigation moves above the content. Wider windows keep the sidebar.
+
+When columns are out of view, a note above the table tells you which way to scroll. Swipe across the table, use the arrow buttons, or Tab to the table and press the left or right arrow key. The first column stays in view so you can match a score or state to its row.
+
+| Fixture preview | Light | Dark |
+|---|---|---|
+| Both ends of each table at 720 px | [Light](shots/width/tables-light.png) | [Dark](shots/width/tables-dark.png) |
+| All screens at 390 px | [Light](shots/width/phone-light.png) | [Dark](shots/width/phone-dark.png) |
 
 ### Live Sources and Ledger
 
@@ -84,7 +93,7 @@ Run scripts with `npm run <script>` from `web/`. For the whole repository, run [
 | `build` | Type-checks with `tsc --noEmit` and builds `dist/` with Vite. |
 | `schema` | Generates `schema/*.schema.json` from the view models in `src/view/`. |
 | `test` | Checks schema freshness, fixtures, colours, contrast and shared components with Vitest. |
-| `e2e` | Runs Chromium against `dist/` with off-machine requests blocked. Covers panel states, keyboard use, layout and settings links. |
+| `e2e` | Runs Chromium against `dist/` with off-machine requests blocked. Covers panel states, settings links, keyboard, touch, contrast and layouts from 390 to 1,440 px. |
 | `check` | Runs `build`, `test` and `e2e`. Install Playwright's Chromium first. |
 | `e2e:live` | Tests first launch with the production CLI and the forecast loop with `live_screens`. Build both the example and the CLI (`cargo build --locked -p cli`) after `npm run build`. |
 | `shots` | Regenerates the fixture comparisons from `dist/` in both themes under `shots/`. |
