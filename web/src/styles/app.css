@@ -321,10 +321,21 @@ button.chip[aria-pressed="true"] { border-color: var(--accent); background: var(
 .tile span { display: block; font-size: var(--t-sm); color: var(--ink-2); }
 .tile b { display: block; font: 700 var(--t-2xl)/1.15 var(--f-display); font-stretch: 90%; margin: var(--sp-2) 0 var(--sp-1); }
 .tile small { font-size: var(--t-s); color: var(--ink-2); }
+.forecast-pages { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--sp-4); padding: var(--sp-4) var(--sp-7); color: var(--ink-2); font: 400 var(--t-s)/1.4 var(--f-mono); border-bottom: 1px solid var(--rule); }
+.forecast-pages:last-child { border-top: 1px solid var(--rule); border-bottom: 0; }
+.forecast-pages .actions { gap: var(--sp-3); }
+.forecast-pages [aria-disabled="true"] { color: var(--ink-3); border-color: var(--rule); cursor: default; }
 .led { width: 100%; min-width: 760px; border-collapse: collapse; font-size: var(--t-sm); }
 .led th, .led td { padding: var(--sp-4) var(--sp-5); vertical-align: middle; text-align: left; border-bottom: 1px solid var(--rule); }
 .led tbody tr:last-child td { border-bottom: 0; }
 .led th:nth-child(1) { width: 38%; }
+/* Keep a newly arrived correction from rewrapping every other forecast. */
+.led.paged { table-layout: fixed; overflow-wrap: anywhere; }
+.led.paged th:nth-child(1) { width: 32%; }
+.led.paged th:nth-child(2) { width: 8%; }
+.led.paged th:nth-child(3) { width: 14%; }
+.led.paged th:nth-child(4) { width: 13%; }
+.led.paged th:nth-child(5) { width: 19%; }
 .led th.num, .led td.p { text-align: right; font-variant-numeric: tabular-nums; }
 .led tr.was td { color: var(--ink-2); }
 .led td small { display: block; font-weight: 400; color: var(--ink-2); font-size: var(--t-s); margin-top: 3px; }
