@@ -1,6 +1,6 @@
 //! Issue #53: two requests to the same person in the same second are two questions. A
-//! question is told apart by the record that opened it, named by its first version, both
-//! among the questions one record opens and in the ledger it is committed to. The same
+//! question is told apart by the record that opened it, or any version of that record,
+//! both among the questions one record opens and in the ledger it is committed to. The same
 //! request presented again (after a crash and a restart, through another route, or as an
 //! edit at its source) opens nothing new. A forecast committed before questions named
 //! their stimulus keeps the rule it was committed under: template, subject and opening.
@@ -152,7 +152,7 @@ fn a_forecast_committed_before_questions_named_their_stimulus_holds_its_opening_
     let at = mon("10:00");
     let s1 = sent("s1", at, "mail", MAYA);
 
-    // The row as the forecaster wrote it before this change: no stimulus.
+    // The row as the forecaster wrote it before questions named their stimulus (#52).
     let made = Folder::new("legacy-made");
     let o = s.open(&made.db, &s1, at, &stub).unwrap().remove(0);
     let mut question = o.forecast.question.clone();

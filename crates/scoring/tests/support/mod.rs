@@ -201,7 +201,10 @@ pub fn scoring(world: &World) -> Scoring<'_> {
 // ---------------------------------------------------------------------------
 // Records, shaped as the envelope of §10.
 
-fn seen_via(source: &str, id: &str) -> Value {
+/// The one conversation every message here is in, unless a test puts it in another.
+pub const THREAD: &str = "th-1";
+
+pub fn seen_via(source: &str, id: &str) -> Value {
     Value::Text(
         serde_json::json!([{"source": source, "account_id": "acct-1", "native_id": id}])
             .to_string(),
@@ -218,7 +221,7 @@ fn message(id: &str, at: Time, source: &str, from: &str, to: &[&str], from_self:
             Value::Text(serde_json::json!({"to": to, "cc": []}).to_string()),
         ),
         ("seen_via".to_owned(), seen_via(source, id)),
-        ("thread_id".to_owned(), Value::Text(format!("th-{id}"))),
+        ("thread_id".to_owned(), Value::Text(THREAD.into())),
         (
             "body_text".to_owned(),
             Value::Text(format!("an invented note, {id}")),

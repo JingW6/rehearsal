@@ -22,6 +22,7 @@ sources = { path = "../sources" }
 # Package 2.4: the scoring hooks of a sync, the engine's forms, and the Ledger and
 # Sources screens' times in your time zone.
 scoring = { path = "../scoring" }
+stats = { path = "../stats" }
 forms = { path = "../forms" }
 jiff = { version = "0.2", default-features = false, features = ["std", "tz-system", "tzdb-bundle-always"] }
 # The `uses` of a pack's manifest, read as the kernel reads it.

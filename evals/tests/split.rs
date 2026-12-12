@@ -169,6 +169,7 @@ fn forecast(n: i64) -> Forecast {
         grace: days(7),
         carriers: vec![],
         stimulus: None,
+        conversation: vec![],
     };
     let frame = Frame {
         as_of: opened,

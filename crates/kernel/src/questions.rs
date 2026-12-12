@@ -124,6 +124,7 @@ impl QuestionTemplate {
             grace: self.grace,
             carriers,
             stimulus: None,
+            conversation: Vec::new(),
         }
     }
 }
@@ -144,12 +145,15 @@ pub struct Question {
     pub controlled_by: Controller,
     pub grace: Span,
     pub carriers: Vec<SourceId>,
-    /// The record that opened it, named by its first version's id: two requests to one
-    /// person in the same second are two questions. None for a question no record
-    /// opened, and for one committed before questions named their stimulus; such a
-    /// question is written as it was before, so its forecast keeps its id.
+    /// The record that opened it, when one did.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stimulus: Option<EventId>,
+    /// The conversation an answer must come in, for an observer that reads one: digests
+    /// of the ids that name the stimulus's thread, never the ids themselves, so a
+    /// forecast keeps nothing readable of them after erasure. Empty when the stimulus
+    /// names no thread, and for a question asked before conversations were kept.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub conversation: Vec<String>,
 }
 
 impl Question {

@@ -1,6 +1,6 @@
-//! Issue #53: a question names the record that opened it. A forecast whose question names
-//! none, as every forecast stored before that change, is stored in the shape it always
-//! had and reads back unchanged; one that names its stimulus keeps it.
+//! Issue #53 tells forecasts apart by the record their question names (#52). A forecast
+//! whose question names none, as every forecast stored before #52, is stored in the shape
+//! it always had and reads back unchanged; one that names its stimulus keeps it.
 
 mod support;
 
