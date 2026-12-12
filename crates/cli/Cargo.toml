@@ -18,8 +18,12 @@ server = { path = "../server" }
 ingest = { path = "../ingest" }
 memory = { path = "../memory" }
 learn = { path = "../learn" }
+# Package 4.4: its daily job over action items.
+commitments = { path = "../commitments" }
 serde_json = "1.0.149"
 
 [dev-dependencies]
 # The screens' tests write mail dated a minute ago.
 jiff = { version = "0.2", default-features = false, features = ["std"] }
+# The remember test imports the server's invented mbox, as `add` does.
+sources = { path = "../sources" }

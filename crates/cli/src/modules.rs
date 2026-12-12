@@ -10,7 +10,8 @@ use server::context_items::ContextItems;
 
 /// #67: 3.4 passes this to its Entity and context routes. 4.4 registers its own
 /// reader here with `ContextItems::Registered`, whichever package lands first.
-pub const CONTEXT_ITEMS: ContextItems = ContextItems::Absent;
+/// 4.4 · commitments: what you owe an entity and what it owes you.
+pub const CONTEXT_ITEMS: ContextItems = ContextItems::Registered(crate::items::context_items);
 
 /// Every HTTP route module.
 pub fn routes() -> Vec<RouteModule> {
@@ -26,6 +27,8 @@ pub fn routes() -> Vec<RouteModule> {
         server::judge_routes::routes(),
         // 4.1 · game master: /simulate, /simulate/{job}, /simulate/{job}/resume.
         server::simulate::routes::<server::wire::Scored>(),
+        // 4.4 · commitments: /items, and confirm, dismiss and correct an item.
+        server::commitments_routes::routes(),
     ]
 }
 
@@ -41,6 +44,8 @@ pub fn commands() -> Vec<CommandModule> {
         crate::ledger::module(),
         // 4.1 · game master: simulate.
         crate::simulate::module(),
+        // 4.4 · commitments: items.
+        crate::items::module(),
     ]
 }
 
@@ -53,11 +58,16 @@ pub fn jobs() -> Vec<JobModule> {
         ingest::job::module::<server::wire::Scored>(),
         // 2.4 · scoring: settle every 30 minutes.
         server::wire::jobs::<server::wire::Scored>(),
+        // #56 · memory wired in: committed episodes reach memory once; cited beliefs are
+        // stepped after scoring's settle. No gateway is set up yet, so extraction waits.
+        server::remember::jobs::<server::remember::NoModel>(),
         // 3.1 · memory: consolidate when due, rebuild and compare cards monthly.
         memory::job::module(),
         // 3.2 · learn: refit, calibrate and propose weekly; revise every 30 minutes.
         learn::job::module::<learn::job::Packs>(),
         // 4.1 · game master: run sets left waiting, every 30 minutes.
         server::simulate::jobs(),
+        // 4.4 · commitments: the daily review of action items.
+        commitments::job::module(),
     ]
 }

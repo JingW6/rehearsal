@@ -15,6 +15,9 @@
 //!   the packs' behaviours forward with the shipped forms.
 //! - [`jobs`]: the scheduled job `settle`, every 30 minutes, in the settle stage. A sync
 //!   settles too, after each record.
+//! - Memory (issue #56, through [`remember`](crate::remember)): the beliefs a model says a
+//!   forecast used go through [`remember::cite`](crate::remember::cite) as it opens, and a
+//!   settle that adds a resolution or a correction steps the beliefs cited.
 
 mod settlement;
 
@@ -37,6 +40,7 @@ use scoring::{OpenRule, Scoring};
 use store::Db;
 
 use crate::folder::SETTINGS_FILE;
+use crate::remember::{self, Cite};
 use crate::settings::{self, Settings, Weekday};
 
 /// The folder of the data folder that holds your packs.
@@ -45,17 +49,25 @@ pub const PACKS: &str = "packs";
 /// Runs the engine plays for one forecast (design §06: 40 runs a choice by default).
 pub const RUNS: u64 = 40;
 
-/// What makes a forecast: given the loop over the world, commit what `record` opens.
+/// What makes a forecast: given the loop over the world, commit what `record` opens, and
+/// say which beliefs each forecast used.
 pub trait Model: 'static {
-    fn open(scoring: &Scoring<'_>, db: &Db, record: &Event, now: Time) -> Result<(), String>;
+    fn open(scoring: &Scoring<'_>, db: &Db, record: &Event, now: Time)
+    -> Result<Vec<Cite>, String>;
 }
 
 /// The app's model: the kernel's engine plays the packs' behaviours forward with the
-/// stimulus injected, [`RUNS`] times, and the question is asked of each run.
+/// stimulus injected, [`RUNS`] times, and the question is asked of each run. It reads no
+/// memory belief, so it cites none.
 pub struct Played;
 
 impl Model for Played {
-    fn open(scoring: &Scoring<'_>, db: &Db, record: &Event, now: Time) -> Result<(), String> {
+    fn open(
+        scoring: &Scoring<'_>,
+        db: &Db,
+        record: &Event,
+        now: Time,
+    ) -> Result<Vec<Cite>, String> {
         let forms = forms::all();
         let observers = scoring.observers();
         let engine = scoring::Engine {
@@ -67,7 +79,7 @@ impl Model for Played {
         };
         scoring
             .open(db, record, now, &engine)
-            .map(|_| ())
+            .map(|_| Vec::new())
             .map_err(|e| e.to_string())
     }
 }
@@ -143,7 +155,9 @@ impl<M: Model> Hooks for ScoringHooks<M> {
         if !self.found.could_open(record) {
             return Ok(());
         }
-        M::open(&self.found.scoring(), db, record, now)
+        let cites = M::open(&self.found.scoring(), db, record, now)?;
+        // A citation the door refuses is not recorded; the forecast stands without it.
+        remember::cite(db, record, &cites, now).map(|_| ())
     }
 
     fn settle(&self, db: &Db, now: Time) -> Result<(), String> {
@@ -151,11 +165,17 @@ impl<M: Model> Hooks for ScoringHooks<M> {
         if !has_forecasts(db)? {
             return Ok(());
         }
-        self.found
+        let settled = self
+            .found
             .scoring()
             .settle(db, now)
-            .map(|_| ())
-            .map_err(|e| e.to_string())
+            .map_err(|e| e.to_string())?;
+        // Only a new resolution or correction can move a cited belief. The scheduled
+        // `settle-beliefs` catches up after a crash between the two.
+        if settled.resolved + settled.corrected > 0 {
+            remember::settle(db, now)?;
+        }
+        Ok(())
     }
 
     fn settle_after(
@@ -165,14 +185,19 @@ impl<M: Model> Hooks for ScoringHooks<M> {
         rows: &[Row],
         cursor: Option<&Cursor>,
     ) -> Result<(), String> {
-        settlement::Checkpoint::settle_after(
+        let moved = settlement::Checkpoint::settle_after(
             &mut self.last.borrow_mut(),
             &self.found,
             db,
             now,
             rows,
             cursor,
-        )
+        )?;
+        // As in `settle`: a new resolution or correction steps the beliefs cited.
+        if moved {
+            remember::settle(db, now)?;
+        }
+        Ok(())
     }
 }
 

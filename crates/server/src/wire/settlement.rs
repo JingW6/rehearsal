@@ -165,6 +165,9 @@ impl Checkpoint {
         true
     }
 
+    /// Settle, reusing the last settlement if nothing it depends on changed. Returns
+    /// whether a new resolution or correction was written: only those move a cited
+    /// belief (issue #56).
     pub(super) fn settle_after(
         last: &mut Option<Self>,
         found: &Loop,
@@ -172,15 +175,15 @@ impl Checkpoint {
         now: Time,
         rows: &[Row],
         cursor: Option<&Cursor>,
-    ) -> Result<(), String> {
+    ) -> Result<bool, String> {
         if last.is_none() && !has_forecasts(db)? {
-            return Ok(());
+            return Ok(false);
         }
         let mut heads = Heads::read(db, last.is_none())?;
         if let Some(previous) = last
             && previous.advance(now, heads, rows, cursor)
         {
-            return Ok(());
+            return Ok(false);
         }
         *last = None;
         let replay = Replay {
@@ -198,6 +201,6 @@ impl Checkpoint {
             watch: replay.watch.into_inner(),
             handles: scoring.handles().clone(),
         });
-        Ok(())
+        Ok(done.resolved + done.corrected > 0)
     }
 }

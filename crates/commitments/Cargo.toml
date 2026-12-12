@@ -1,0 +1,37 @@
+[package]
+name = "commitments"
+description = "Action items in both directions: promises found in messages and transcripts, one item per promise, the \"maybe\" list, item states, the kept-by-date forecast for each person, and extraction scored per source."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[features]
+# The rules of [ActionItem] as first worded, one switch per flaw, for its property tests.
+# Never on in the app.
+first-wording = []
+
+[dependencies]
+kernel = { path = "../kernel" }
+store = { path = "../store" }
+schedule = { path = "../schedule" }
+# The extraction call goes through the one door to a model.
+gateway = { path = "../gateway" }
+# Whether a promise was kept, where no record settles it by rule: the judge of 3.3.
+judge = { path = "../judge" }
+# The kept-by-date forecast: its baselines, the ledger's rows, and working days.
+scoring = { path = "../scoring" }
+stats = { path = "../stats" }
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = "1.0.149"
+# The extraction reply is typed: its schema comes from the output type.
+schemars = "1.2.3"
+# The rubric this package writes, read as the judge reads a pack's.
+serde-saphyr = "3.0.0"
+
+[dev-dependencies]
+# The tests turn the first-wording switches on; the app never does.
+commitments = { path = ".", features = ["first-wording"] }
+spec = { path = "../../spec" }
+proptest = "1.12.0"
+jiff = { version = "0.2", default-features = false, features = ["std", "tz-system", "tzdb-bundle-always"] }
