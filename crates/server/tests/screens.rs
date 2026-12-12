@@ -90,10 +90,15 @@ impl Predictor for Says {
 }
 
 impl Model for Fixed {
-    fn open(scoring: &Scoring<'_>, db: &Db, record: &Event, now: Time) -> Result<(), String> {
+    fn open(
+        scoring: &Scoring<'_>,
+        db: &Db,
+        record: &Event,
+        now: Time,
+    ) -> Result<Vec<server::remember::Cite>, String> {
         scoring
             .open(db, record, now, &Says)
-            .map(|_| ())
+            .map(|_| Vec::new())
             .map_err(|e| e.to_string())
     }
 }

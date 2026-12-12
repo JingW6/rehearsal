@@ -23,6 +23,9 @@
 //! - [`wire`], [`views`] and [`screens`] (package 2.4): scoring wired into a sync and a
 //!   scheduled settle, the Ledger and Sources view models, and the screens built into
 //!   the binary with the routes they read.
+//! - [`remember`] (issue #56): memory wired into the loop. Committed episodes reach
+//!   memory's write path once, forecasts record the beliefs a model says it used, and
+//!   settled rows and corrections step those beliefs.
 
 #![forbid(unsafe_code)]
 
@@ -33,6 +36,7 @@ pub mod events;
 pub mod folder;
 mod guard;
 pub mod ingest_routes;
+pub mod remember;
 mod routes;
 mod run;
 pub mod screens;

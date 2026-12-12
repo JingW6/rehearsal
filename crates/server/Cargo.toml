@@ -23,6 +23,10 @@ sources = { path = "../sources" }
 # Sources screens' times in your time zone.
 scoring = { path = "../scoring" }
 forms = { path = "../forms" }
+# Issue #56: committed episodes reach memory's write path through the gateway, and cited
+# beliefs are stepped when the ledger settles.
+memory = { path = "../memory" }
+gateway = { path = "../gateway" }
 jiff = { version = "0.2", default-features = false, features = ["std", "tz-system", "tzdb-bundle-always"] }
 # The `uses` of a pack's manifest, read as the kernel reads it.
 serde-saphyr = "3.0.0"

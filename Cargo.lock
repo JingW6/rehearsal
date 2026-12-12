@@ -447,6 +447,7 @@ dependencies = [
  "schedule",
  "serde_json",
  "server",
+ "sources",
  "store",
 ]
 
@@ -2579,11 +2580,13 @@ dependencies = [
  "axum",
  "forms",
  "futures-util",
+ "gateway",
  "getrandom 0.4.4",
  "ingest",
  "jiff",
  "jsonschema",
  "kernel",
+ "memory",
  "privacy",
  "schedule",
  "scoring",
