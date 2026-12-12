@@ -6,6 +6,8 @@
 import { test as base, expect, type Page } from "@playwright/test";
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createServer, request, type IncomingHttpHeaders } from "node:http";
+import type { AddressInfo, Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -15,8 +17,9 @@ const EXAMPLE = join(ROOT, "target", "debug", "examples", "live_screens");
 const FIXTURES = join(ROOT, "crates", "server", "tests", "fixtures");
 
 type Live = { url: string; token: string; data: string };
+type Way = Awaited<ReturnType<typeof cuttable>>;
 
-const test = base.extend<{ live: Live; guard: void }>({
+const test = base.extend<{ live: Live; guard: void; way: Way }>({
   live: async ({}, use) => {
     if (!existsSync(EXAMPLE)) throw new Error("build the live server first: cargo build -p server --example live_screens");
     const dir = mkdtempSync(join(tmpdir(), "rehearsal-live-"));
@@ -35,6 +38,12 @@ const test = base.extend<{ live: Live; guard: void }>({
     rmSync(dir, { recursive: true, force: true });
   },
   baseURL: async ({ live }, use) => use(live.url),
+  // A second way in to the server that the test can cut, for the tests that ask for it.
+  way: async ({ live }, use) => {
+    const way = await cuttable(live.url);
+    await use(way);
+    await way.close();
+  },
   // Nothing leaves 127.0.0.1, and nothing errs in the page.
   guard: [
     async ({ page }, use) => {
@@ -59,8 +68,8 @@ const panel = (page: Page, screen: string, id: string) => page.locator(`[data-pa
 const row = (page: Page, text: RegExp) => panel(page, "ledger", "forecasts").getByRole("row", { name: text });
 
 /** In by the link `up` prints: the token becomes a cookie, and the address loses it. */
-async function enter(page: Page, live: Live, path: string) {
-  await page.goto(`${path}?token=${live.token}`);
+async function enter(page: Page, live: Live, path: string, origin = "") {
+  await page.goto(`${origin}${path}?token=${live.token}`);
   await expect(page).toHaveURL(new RegExp(`${path}$`));
   await expect(page.locator("main[data-ready='true']")).toBeVisible();
 }
@@ -212,6 +221,231 @@ test("served live, no screen shows the example data the screens were built with"
   await expect(page.locator(".side")).not.toContainText(/\d/);
   const fixture = await page.request.get("/fixtures/ledger/filled.json");
   expect(fixture.status()).toBe(404);
+});
+
+// Issue #55: a view must not miss a change made before its event stream opened, while
+// the stream was down, or that the stream fell behind on, and a burst of changes must
+// not set off a read for each one.
+
+/** Record what the page's event stream hears, in order, on `window.heard`. */
+async function listen(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as { heard: string[] };
+    w.heard = [];
+    const Real = window.EventSource;
+    window.EventSource = class extends Real {
+      constructor(url: string | URL, init?: EventSourceInit) {
+        super(url, init);
+        for (const kind of ["hello", "lagged", "add", "drop", "job", "test", "error"]) this.addEventListener(kind, () => w.heard.push(kind));
+      }
+    };
+  });
+}
+
+/** How many events of `kind` the page's stream has heard. */
+const heard = (page: Page, kind: string) => page.evaluate((k) => (window as unknown as { heard: string[] }).heard.filter((h) => h === k).length, kind);
+
+/** The page's reads of one view, as they are asked. */
+function reads(page: Page, view: string): string[] {
+  const asked: string[] = [];
+  page.on("request", (r) => {
+    if (new URL(r.url()).pathname === `/view/${view}`) asked.push(r.url());
+  });
+  return asked;
+}
+
+const first = { path: join(FIXTURES, "mail", "first.mbox"), format: "mbox", source: "mail", me: ["sam@example.com"] };
+
+test("an import between a view's first read and its stream opening shows once the stream greets", async ({ page, live }) => {
+  await listen(page);
+  // The page's event stream is held before it reaches the server.
+  let release!: () => void;
+  const held = new Promise<void>((done) => (release = done));
+  await page.route("**/events", async (route) => {
+    await held;
+    await route.fallback();
+  });
+  const ledger = reads(page, "ledger");
+  await enter(page, live, "/ledger");
+  await expect(panel(page, "ledger", "forecasts")).toHaveAttribute("data-state", "empty");
+  expect(ledger).toHaveLength(1);
+  await mark(page);
+
+  // The import lands before the server has a stream to tell.
+  const added = await page.request.post("/add", { data: first });
+  expect(added.ok(), await added.text()).toBe(true);
+  expect(await (await page.request.get("/test/committed")).json()).toHaveLength(2);
+  release();
+  await expect.poll(() => heard(page, "hello")).toBe(1);
+
+  await expect(row(page, /Maya: replies within a working day/)).toContainText("62%");
+  await expect(row(page, /Dan: replies within a working day/)).toContainText("27%");
+  await stillMarked(page);
+});
+
+/**
+ * A second way in to the server, on its own port, that the test can cut: `cut` drops
+ * every connection through it at once and refuses new ones until `mend`. Host and
+ * Origin are set to the server's own, as its guard asks; cookies are kept per host, so
+ * the server's cookie reaches it through either port.
+ */
+async function cuttable(to: string) {
+  const target = new URL(to);
+  const sockets = new Set<Socket>();
+  let cut = false;
+  const proxy = createServer((asked, answer) => {
+    const headers: IncomingHttpHeaders = { ...asked.headers, host: target.host };
+    if (headers.origin) headers.origin = target.origin;
+    const out = request({ host: target.hostname, port: target.port, method: asked.method, path: asked.url, headers }, (back) => {
+      answer.writeHead(back.statusCode ?? 502, back.headers);
+      back.pipe(answer);
+    });
+    out.on("error", () => answer.destroy());
+    asked.pipe(out);
+  });
+  proxy.on("connection", (socket: Socket) => {
+    if (cut) return socket.destroy();
+    sockets.add(socket);
+    socket.on("close", () => sockets.delete(socket));
+  });
+  await new Promise<void>((done) => proxy.listen(0, "127.0.0.1", done));
+  return {
+    url: `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`,
+    cut() {
+      cut = true;
+      for (const socket of sockets) socket.destroy();
+    },
+    mend() {
+      cut = false;
+    },
+    close: () => {
+      for (const socket of sockets) socket.destroy();
+      return new Promise<void>((done) => proxy.close(() => done()));
+    },
+  };
+}
+
+test("a Sources tab that lost its stream shows an import from a second client once it reconnects", async ({ page, live, way, browser }) => {
+  await listen(page);
+  // This tab reaches the server through a way in the test can cut.
+  await enter(page, live, "/sources", way.url);
+  await expect.poll(() => heard(page, "hello")).toBe(1);
+  const mail = panel(page, "sources", "sources").getByRole("row", { name: /^mail Export/ });
+  await expect(panel(page, "sources", "sources")).toHaveAttribute("data-state", "filled");
+  await expect(mail).toHaveCount(0);
+  await mark(page);
+
+  // The tab's connection drops, its stream with it.
+  way.cut();
+  await expect.poll(() => heard(page, "error")).toBeGreaterThan(0);
+
+  // A second client, signed in by the same link, drops a file on its own Sources tab.
+  const other = await browser.newContext({ baseURL: live.url });
+  const offsite: string[] = [];
+  await other.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (url.hostname === "127.0.0.1") return route.continue();
+    offsite.push(url.href);
+    return route.abort("internetdisconnected");
+  });
+  const second = await other.newPage();
+  await enter(second, live, "/sources");
+  await second.getByLabel("An export file to add").setInputFiles(join(FIXTURES, "mail", "first.mbox"));
+  await expect(second.getByRole("status").filter({ hasText: "Read first.mbox into mail" })).toContainText("2 new records");
+  await expect(panel(second, "sources", "sources").getByRole("row", { name: /^mail Export/ }).locator("td.num")).toHaveText("2");
+  await other.close();
+  expect(offsite, "requests that left 127.0.0.1").toEqual([]);
+  // The first tab missed it.
+  expect(await heard(page, "drop")).toBe(0);
+  await expect(mail).toHaveCount(0);
+
+  // The way in mends; the tab's stream reconnects by itself, is greeted, and the tab
+  // reads again.
+  way.mend();
+  await expect.poll(() => heard(page, "hello"), { timeout: 15_000 }).toBe(2);
+  await expect(mail.locator("td.num")).toHaveText("2");
+  await stillMarked(page);
+});
+
+test("a stream that falls behind says so, and the view reads again", async ({ page, live }) => {
+  await listen(page);
+  await enter(page, live, "/ledger");
+  await expect.poll(() => heard(page, "hello")).toBe(1);
+  await expect(panel(page, "ledger", "forecasts")).toHaveAttribute("data-state", "empty");
+  await mark(page);
+
+  // The import and its `add`, then more events than the stream holds, all before the
+  // stream sends one: it loses the `add`.
+  const added = await page.request.post("/test/add?then=300", { data: first });
+  expect(added.ok(), await added.text()).toBe(true);
+  await expect.poll(() => heard(page, "test")).toBe(256);
+  expect(await heard(page, "add")).toBe(0);
+  expect(await heard(page, "lagged")).toBe(1);
+
+  await expect(row(page, /Maya: replies within a working day/)).toContainText("62%");
+  await expect(row(page, /Dan: replies within a working day/)).toContainText("27%");
+  await stillMarked(page);
+});
+
+test("a burst of changes reads a view one at a time and ends on the latest; a view that is gone reads no more", async ({ page, live }) => {
+  await listen(page);
+  await enter(page, live, "/ledger");
+  await expect.poll(() => heard(page, "hello")).toBe(1);
+  await expect(panel(page, "ledger", "forecasts")).toHaveAttribute("data-state", "empty");
+  await mark(page);
+
+  // From here each read of Ledger answers with what the store held when it was asked,
+  // but only once the test lets it.
+  let open = 0;
+  let most = 0;
+  let asked = 0;
+  let release!: () => void;
+  let held = new Promise<void>((done) => (release = done));
+  await page.route((url) => url.pathname === "/view/ledger", async (route) => {
+    asked += 1;
+    open += 1;
+    most = Math.max(most, open);
+    const answer = await route.fetch();
+    await held;
+    await route.fulfill({ response: answer });
+    open -= 1;
+  });
+
+  // Fifty changes: the first sets off a read, held open.
+  expect((await page.request.post("/test/events?kind=job&n=50")).ok()).toBe(true);
+  await expect.poll(() => heard(page, "job")).toBe(50);
+  await expect.poll(() => asked).toBe(1);
+  // While it is held, an import lands and is announced.
+  const added = await page.request.post("/add", { data: first });
+  expect(added.ok(), await added.text()).toBe(true);
+  await expect.poll(() => heard(page, "add")).toBe(1);
+  expect(asked, "reads asked while one was open").toBe(1);
+
+  // Let reads through: the one held answers from before the import, so one more read
+  // follows, and the screen ends on the import.
+  release();
+  await expect(row(page, /Maya: replies within a working day/)).toContainText("62%");
+  await expect(row(page, /Dan: replies within a working day/)).toContainText("27%");
+  expect(asked).toBe(2);
+  expect(most, "Ledger reads open at once").toBe(1);
+  await stillMarked(page);
+
+  // Hold reads again, set one off, and leave Ledger while it is open, with another due.
+  held = new Promise<void>((done) => (release = done));
+  expect((await page.request.post("/test/events?kind=job&n=2")).ok()).toBe(true);
+  await expect.poll(() => asked).toBe(3);
+  await page.getByRole("link", { name: "Sources" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Sources" })).toBeVisible();
+  release();
+  await expect.poll(() => open).toBe(0);
+  // Changes after leaving: Sources reads them, Ledger does not.
+  const sources = reads(page, "sources");
+  expect((await page.request.post("/test/events?kind=job&n=3")).ok()).toBe(true);
+  await expect.poll(() => heard(page, "job")).toBe(55);
+  await expect.poll(() => sources.length).toBeGreaterThan(0);
+  await page.waitForTimeout(300);
+  expect(asked, "Ledger reads after it was left").toBe(3);
+  await stillMarked(page);
 });
 
 test("Ledger pages by forecast, keeps the reader in place on sync and reaches both ends by keyboard", async ({ page, live }) => {

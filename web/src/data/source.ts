@@ -1,9 +1,10 @@
 // The one place the screens get their data. Built alone (package 1.5), every view model
 // is a fixture file under /fixtures. Served by the app's own server (package 2.4), the
 // page carries <meta name="rehearsal-data" content="live">: each view model is read from
-// /view/<name>, and is read again when the server's event stream says something changed.
-// The page also names the views the server fills, <meta name="rehearsal-views"
-// content="ledger sources">: a screen whose view is not among them is not asked for.
+// /view/<name>, and is read again when the server's event stream says something changed,
+// or that something may have been missed. The page also names the views the server
+// fills, <meta name="rehearsal-views" content="ledger sources">: a screen whose view is
+// not among them is not asked for.
 import { useEffect, useState } from "react";
 import type { Panel } from "../view";
 
@@ -24,15 +25,21 @@ export function served(view: string): boolean {
 
 /** The events after which a view may read differently: records in, scope, settings, jobs. */
 const CHANGES = ["sync", "add", "ingest", "scope", "drop", "job", "settings"];
+/**
+ * The events after which a view may have missed a change: `hello`, sent each time the
+ * stream connects or reconnects, because changes made before then were never sent to
+ * it; and `lagged`, sent when the stream fell behind and skipped events.
+ */
+const MISSED = ["hello", "lagged"];
 
 const changed = new Set<() => void>();
 let stream: EventSource | null = null;
 
-/** Call `f` whenever the server says something changed. Returns how to stop. */
+/** Call `f` whenever the server says something changed or may have been missed. Returns how to stop. */
 export function onChange(f: () => void): () => void {
   if (!stream && typeof EventSource !== "undefined") {
     stream = new EventSource("/events");
-    for (const kind of CHANGES) stream.addEventListener(kind, () => changed.forEach((g) => g()));
+    for (const kind of [...CHANGES, ...MISSED]) stream.addEventListener(kind, () => changed.forEach((g) => g()));
   }
   changed.add(f);
   return () => {
@@ -77,27 +84,40 @@ export function useView<V>(view: string, key?: string, which = variant(), query?
   useEffect(() => {
     if (!wanted) return;
     let current = true;
-    // Only the latest read lands: an earlier one that answers late is dropped.
-    let latest = 0;
+    // One read at a time. A change while one is out asks for one more after it, however
+    // many changes came, so a burst costs at most two reads and ends on the latest. A
+    // failure is shown only if no read follows it.
+    let reading = false;
+    let again = false;
     let last: V | undefined;
     const read = () => {
-      const n = ++latest;
-      const mine = () => current && n === latest;
+      if (reading) {
+        again = true;
+        return;
+      }
+      reading = true;
+      again = false;
       const suffix = isLive() && query ? query(last) : "";
-      loadView<V>(view + suffix, key, which).then(
-        (v) => {
-          if (!mine()) return;
-          last = v;
-          setState({ status: "ready", view: v });
-        },
-        (e: unknown) => mine() && setState({ status: "failed", error: e instanceof Error ? e.message : String(e) }),
-      );
+      loadView<V>(view + suffix, key, which)
+        .then(
+          (v) => {
+            if (!current) return;
+            last = v;
+            setState({ status: "ready", view: v });
+          },
+          (e: unknown) => current && !again && setState({ status: "failed", error: e instanceof Error ? e.message : String(e) }),
+        )
+        .finally(() => {
+          reading = false;
+          if (current && again) read();
+        });
     };
     // Keep the table and focused paging control mounted during page changes.
     if (!query) setState({ status: "loading" });
     read();
-    // Read again when the server says something changed, keeping what is shown until
-    // the new view arrives.
+    // Read again when the server says something changed or may have been missed,
+    // keeping what is shown until the new view arrives. Once the view is gone, it reads
+    // no more.
     const stop = isLive() ? onChange(read) : () => {};
     return () => {
       current = false;
