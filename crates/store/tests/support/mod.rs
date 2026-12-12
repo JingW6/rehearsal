@@ -100,6 +100,8 @@ pub fn question(subject: &str, opened: Time) -> Question {
         controlled_by: Controller::Others,
         grace: Span(7 * 86_400),
         carriers: vec![SourceId::new("mail")],
+        stimulus: None,
+        conversation: Vec::new(),
     }
 }
 

@@ -136,19 +136,20 @@ fn seen(db: &Db, source: &SourceId) -> Result<Seen, String> {
 /// The sources that are on and whose watermark lags the clock by more than
 /// [`STALE_AFTER`], by name.
 pub fn stale(db: &Db, now: Time) -> Result<Vec<String>, String> {
-    ingest::Ingest::open(db).map_err(|e| e.to_string())?;
-    let book = Book::open(db).map_err(|e| e.0)?;
-    let mut out = Vec::new();
-    for scope in book.list().map_err(|e| e.0)? {
-        if !scope.enabled {
-            continue;
-        }
-        let s = seen(db, &scope.source)?;
-        if s.watermark.is_some_and(|w| now.since(w) > STALE_AFTER) {
-            out.push(scope.source.to_string());
-        }
-    }
-    Ok(out)
+    // The Ledger needs only enabled sources and their watermarks. Avoid
+    // scanning the records, parsing their fields or reading sync jobs here.
+    Book::open(db).map_err(|e| e.0)?;
+    db.read_sql(|c| {
+        let mut q = c.prepare(
+            "SELECT w.source FROM watermarks w
+             JOIN privacy_sources p ON p.source = w.source
+             WHERE p.enabled AND w.watermark <> ?1 AND w.watermark < ?2
+             ORDER BY w.source",
+        )?;
+        q.query_map([Time::EARLIEST.0, now.0 - STALE_AFTER.0], |r| r.get(0))?
+            .collect()
+    })
+    .map_err(|e| e.0)
 }
 
 fn scope_text(scope: &SourceScope) -> String {

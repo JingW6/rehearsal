@@ -9,13 +9,22 @@
 //! A record is from an entity when it is not from you and its sender's handle is one of
 //! the entity's keys. When the world knows no owner for the sender, or the record has no
 //! sender, it is from every entity it names.
+//!
+//! A reply comes in the conversation of the message it answers (§07 step 2, "first msg
+//! from maya in thread th_2291"). A message names its thread in `thread_id`; a mail
+//! importer that finds no References header names the message it answers, so a
+//! message's conversation is its thread and every thread above it, followed through the
+//! records whose `seen_via` ids they are. A question keeps its stimulus's conversation
+//! as digests of those ids ([`conversation`]); one that keeps none, because the stimulus
+//! named no thread or the question was asked before conversations were kept, is
+//! answered by any message from the subject, as before.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use kernel::api::Observer;
 use kernel::engine::World;
-use kernel::ledger::ObserverKey;
-use kernel::nouns::{EntityId, Event, EventType, Span, Time, Value};
+use kernel::ledger::{ObserverKey, digest};
+use kernel::nouns::{EntityId, Event, EventId, EventType, Span, Time, Value};
 use kernel::questions::{Log, Question, Reading, VoidReason};
 
 /// The observer a question template names to be settled by a reply: "a message from the
@@ -122,8 +131,8 @@ pub fn recipients(e: &Event) -> Vec<String> {
         .collect()
 }
 
-/// The sources a record was seen via.
-pub fn sources_of(e: &Event) -> Vec<String> {
+/// One key of each route a record was seen via: `source` or `native_id`.
+fn seen_via(e: &Event, key: &str) -> Vec<String> {
     let Some(text) = e.fields.get("seen_via").and_then(Value::as_text) else {
         return Vec::new();
     };
@@ -133,8 +142,82 @@ pub fn sources_of(e: &Event) -> Vec<String> {
     json.as_array()
         .into_iter()
         .flatten()
-        .filter_map(|v| v.get("source")?.as_str().map(str::to_owned))
+        .filter_map(|v| v.get(key)?.as_str().map(str::to_owned))
         .collect()
+}
+
+/// The sources a record was seen via.
+pub fn sources_of(e: &Event) -> Vec<String> {
+    seen_via(e, "source")
+}
+
+/// The thread a record names, if it names one.
+pub fn thread_of(e: &Event) -> Option<&str> {
+    e.fields
+        .get("thread_id")
+        .and_then(Value::as_text)
+        .filter(|t| !t.trim().is_empty())
+}
+
+/// How a question keeps an id of a conversation: its digest. The id itself is never
+/// stored with the question.
+fn kept(id: &str) -> String {
+    digest(&id)
+}
+
+/// Each known record's line back: from the ids its sources know it by to the thread it
+/// names.
+#[derive(Clone, Debug, Default)]
+pub struct Lines {
+    up: BTreeMap<String, BTreeSet<String>>,
+}
+
+impl Lines {
+    pub fn of<'e>(events: impl IntoIterator<Item = &'e Event>) -> Lines {
+        let mut up: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        for e in events {
+            let Some(thread) = thread_of(e) else {
+                continue;
+            };
+            for id in seen_via(e, "native_id") {
+                up.entry(id).or_default().insert(thread.to_owned());
+            }
+        }
+        Lines { up }
+    }
+
+    /// A record's own ids, its thread and every thread above them: the line a question it
+    /// opens keeps. Empty when it names no thread.
+    fn line_of(&self, e: &Event) -> BTreeSet<String> {
+        let Some(thread) = thread_of(e) else {
+            return BTreeSet::new();
+        };
+        let mut from = seen_via(e, "native_id");
+        from.push(thread.to_owned());
+        self.above(from)
+    }
+
+    /// These ids and every thread above them.
+    fn above(&self, from: impl IntoIterator<Item = String>) -> BTreeSet<String> {
+        let mut found = BTreeSet::new();
+        let mut next: Vec<String> = from.into_iter().collect();
+        while let Some(d) = next.pop() {
+            let up = self.up.get(&d);
+            if found.insert(d)
+                && let Some(up) = up
+            {
+                next.extend(up.iter().cloned());
+            }
+        }
+        found
+    }
+}
+
+/// The conversation `stimulus` opens a question in, as the question keeps it: digests of
+/// the ids its sources know it by, its thread and every thread above it in `known`.
+/// Empty when it names no thread.
+pub fn conversation(stimulus: &Event, known: &Lines) -> Vec<String> {
+    known.line_of(stimulus).iter().map(|id| kept(id)).collect()
 }
 
 /// The sources that carried a record from `subject`, other than yours, in the 90 days
@@ -153,10 +236,14 @@ pub fn carriers<'e>(
         .collect()
 }
 
-/// "A message from the subject arrives in the window": `yes` at the first one, `no` once
-/// every source that could carry it is read past the due time, void after the grace
-/// when none is. A void condition of the question in the window before the answer voids
-/// it, as the kernel's predicates do.
+/// "A message from the subject arrives in the window, in the conversation": `yes` at the
+/// first one, `no` once every source that could carry it is read past the due time, void
+/// after the grace when none is. A void condition of the question in the window before
+/// the answer voids it, as the kernel's predicates do.
+///
+/// A message is in the conversation when its thread, or a thread above it, is one the
+/// question keeps, or one on its stimulus's line as stored now. A message that names no
+/// thread is in none. With no conversation, any message from the subject answers.
 pub struct ReplyObserver<'h> {
     pub subject: EntityId,
     pub opened: Time,
@@ -164,6 +251,10 @@ pub struct ReplyObserver<'h> {
     pub grace: Span,
     pub void_if: Vec<EventType>,
     pub handles: &'h Handles,
+    /// The record that opened the question, if the question names it.
+    pub stimulus: Option<EventId>,
+    /// The question's conversation, as it keeps it; empty for any.
+    pub conversation: BTreeSet<String>,
 }
 
 impl<'h> ReplyObserver<'h> {
@@ -175,6 +266,8 @@ impl<'h> ReplyObserver<'h> {
             grace: q.grace,
             void_if: q.void_if.iter().map(|v| v.event.clone()).collect(),
             handles,
+            stimulus: q.stimulus.clone(),
+            conversation: q.conversation.iter().cloned().collect(),
         }
     }
 }
@@ -189,7 +282,35 @@ impl Observer for ReplyObserver<'_> {
         window.sort_by(|a, b| (a.at, &a.id).cmp(&(b.at, &b.id)));
         let from =
             |e: &&Event| e.kind.as_str() == MESSAGE && is_from(e, &self.subject, self.handles);
-        let reply = window.iter().find(|e| from(e) && !e.erased).copied();
+        let mut replies = window.iter().filter(|e| from(e) && !e.erased).copied();
+        let reply = if self.conversation.is_empty() {
+            replies.next()
+        } else {
+            // The lines back are read from the whole log only when someone wrote.
+            let mut known = None;
+            replies.find(|e| {
+                let Some(thread) = thread_of(e) else {
+                    return false;
+                };
+                let (lines, ours) = known.get_or_insert_with(|| {
+                    let lines = Lines::of(&log.events);
+                    let mut ours = self.conversation.clone();
+                    // The stimulus as stored now, with what is known above it since.
+                    if let Some(s) = log
+                        .events
+                        .iter()
+                        .find(|stored| Some(&stored.id) == self.stimulus.as_ref())
+                    {
+                        ours.extend(lines.line_of(s).iter().map(|id| kept(id)));
+                    }
+                    (lines, ours)
+                });
+                lines
+                    .above([thread.to_owned()])
+                    .iter()
+                    .any(|id| ours.contains(&kept(id)))
+            })
+        };
         // The question's own void condition, if it came before the answer.
         if let Some(void) = window
             .iter()
