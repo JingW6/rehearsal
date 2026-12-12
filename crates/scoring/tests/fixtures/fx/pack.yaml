@@ -1,0 +1,14 @@
+# Invented, for issue #49: people you write to, and one behaviour that answers a
+# message with a message. No real names, addresses or text.
+pack: fx
+version: 0.1.0
+kernel: ">=0.1 <0.2"
+purpose: test that the engine forecasts a reply a pack behaviour emits
+not_modelled: [what the reply says]
+uses: []
+adds:
+  kinds: [fx/person]
+  behaviours: [fx/reply-v1]
+  questions: [fx/replies-v1]
+permissions: {network: none, model: none}
+code: none

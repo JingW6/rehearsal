@@ -15,6 +15,7 @@ use crate::questions::{Predicate, QuestionTemplate};
 pub mod checks;
 pub mod fixtures;
 mod load;
+pub mod records;
 
 pub use load::{LoadError, load_kind_file, load_pack};
 
@@ -215,7 +216,18 @@ pub struct Schema {
 }
 
 impl Schema {
-    /// Add another schema's definitions. A name defined twice is a problem.
+    /// The base every pack's full schema starts from: the record types the kernel
+    /// declares, and nothing else.
+    pub fn base() -> Schema {
+        Schema {
+            event_types: records::record_types().clone(),
+            ..Schema::default()
+        }
+    }
+
+    /// Add another schema's definitions. A name defined twice is a problem. A record type
+    /// is the kernel's, so a second copy of one is not a second definition; the loader
+    /// refuses a pack that declares one.
     pub fn merge(&mut self, other: &Schema) -> Vec<String> {
         fn add<K: Ord + Clone + std::fmt::Display, V: Clone>(
             into: &mut BTreeMap<K, V>,
@@ -231,9 +243,15 @@ impl Schema {
         }
         let mut problems = Vec::new();
         add(&mut self.kinds, &other.kinds, "kind", &mut problems);
+        let event_types: BTreeMap<EventType, EventTypeDef> = other
+            .event_types
+            .iter()
+            .filter(|(k, _)| !(records::is_record_type(k) && self.event_types.contains_key(*k)))
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
         add(
             &mut self.event_types,
-            &other.event_types,
+            &event_types,
             "event type",
             &mut problems,
         );
