@@ -1246,15 +1246,20 @@ name = "intake"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "forms",
  "gateway",
  "ingest",
+ "judge",
  "kernel",
  "memory",
  "privacy",
  "schemars",
+ "scoring",
  "serde",
  "serde-saphyr",
  "serde_json",
+ "sha2",
+ "sources",
  "store",
  "tempfile",
 ]
@@ -2698,6 +2703,7 @@ dependencies = [
  "advisor",
  "anyhow",
  "axum",
+ "base64",
  "commitments",
  "evals",
  "forms",

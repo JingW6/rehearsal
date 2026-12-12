@@ -6,10 +6,11 @@
 
 #![forbid(unsafe_code)]
 
-pub mod items;
 pub mod intake;
+pub mod items;
 pub mod ledger;
 pub mod modules;
+pub mod packs;
 pub mod recommend;
 pub mod records;
 pub mod retention;

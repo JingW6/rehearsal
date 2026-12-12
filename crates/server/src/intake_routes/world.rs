@@ -168,7 +168,7 @@ pub(super) fn view<D: Door>(s: &Shared, i: &mut Intake<'_>) -> Result<Value> {
             "kinds":Panel::ready(json!({"items":kinds})),
             "found":Panel::ready(json!({"items":items,"merges":merges,"unclassified":unclassified})),
             "intake":Panel::ready(json!({"messages":[],"draft":[],"footnote":"A draft stays out of forecasts until you confirm it.","pending":drafts,"prompts":prompts,"folder":s.root().join("kinds")})),
-            "packs":Panel::ready(json!({"items":[]})),"methods":Panel::ready(json!({"items":[],"playbook":[]})),
+            "packs":crate::pack_routes::panel(db, &i.schema)?,"methods":Panel::ready(json!({"items":[],"playbook":[]})),
         }}),
     )
 }

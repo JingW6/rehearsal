@@ -19,3 +19,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 serde-saphyr = "3"
 tempfile = "3"
+forms = { path = "../forms" }
+scoring = { path = "../scoring" }
+judge = { path = "../judge" }
+sources = { path = "../sources" }
+sha2 = "0.11"

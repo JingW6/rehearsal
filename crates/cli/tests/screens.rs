@@ -444,3 +444,6 @@ fn a_real_reply_forecast_can_only_see_confirmed_recipients() {
         "{ledger}"
     );
 }
+
+#[path = "screens/packs.rs"]
+mod packs;

@@ -12,6 +12,7 @@ publish.workspace = true
 first-wording = []
 
 [dependencies]
+base64 = "0.23"
 intake = { path = "../intake" }
 anyhow = "1"
 kernel = { path = "../kernel" }

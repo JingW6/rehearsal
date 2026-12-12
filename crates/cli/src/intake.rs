@@ -42,7 +42,7 @@ fn finish(r: Result<()>) -> ExitCode {
     }
 }
 
-fn post(ctx: &Context, path: &str, body: Value) -> Result<Value> {
+pub(crate) fn post(ctx: &Context, path: &str, body: Value) -> Result<Value> {
     if client::running_server(&ctx.data).is_none() {
         let up = Process::new(std::env::current_exe()?)
             .arg("--data")

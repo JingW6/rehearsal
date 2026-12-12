@@ -45,6 +45,7 @@ mod guard;
 pub mod ingest_routes;
 pub mod intake_routes;
 pub mod judge_routes;
+pub mod pack_routes;
 pub mod remember;
 mod routes;
 mod run;
