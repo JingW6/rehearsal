@@ -240,6 +240,45 @@ async fn add_then(State(shared): State<Shared>, uri: Uri, Json(asked): Json<AddM
     Json(serde_json::json!({ "added": added.counts.added })).into_response()
 }
 
+#[path = "../tests/fixtures/history.rs"]
+mod history;
+
+/// Seed a long history without timing import, then append while the reader is away
+/// from the newest page. Both use the same store and event stream as a sync.
+async fn seed_history(State(shared): State<Shared>, uri: Uri) -> StatusCode {
+    match uri.query() {
+        Some("more") => history::newest(shared.db(), shared.now()),
+        Some("correction") => {
+            use kernel::api::{LogId, Row, Store};
+            use kernel::ledger::{Correction, Resolved, SettledBy};
+            let db = shared.db();
+            let now = shared.now();
+            let ledger = scoring::ledger::Ledger::read(db, now).unwrap();
+            let f = ledger
+                .forecasts()
+                .iter()
+                .find(|f| f.question.subject.as_str() == "reader48")
+                .unwrap();
+            let correction = Correction {
+                id: "changed".into(),
+                forecast: f.id.clone(),
+                replaces: ledger.current(&f.id).unwrap().id.clone(),
+                found: Resolved::Value(kernel::nouns::Value::Text("no".into())),
+                by: SettledBy::Rule,
+                cites: vec![],
+                as_of: now,
+                recorded_at: now,
+            };
+            db.append(LogId::Ledger, now, &[Row::Correction(correction)], None)
+                .unwrap();
+        }
+        Some("benchmark") => history::populate(shared.db(), shared.now(), 10_000),
+        _ => history::populate(shared.db(), shared.now(), 103),
+    }
+    shared.events().publish("sync", serde_json::json!({}));
+    StatusCode::OK
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let [_, root, fixtures] = args.as_slice() else {
@@ -260,6 +299,7 @@ fn main() {
             name: "test",
             routes: vec![
                 Route::post("/test/clock", set_clock),
+                Route::post("/test/history", seed_history),
                 Route::get("/test/committed", committed),
                 Route::post("/test/events", events),
                 Route::post("/test/add", add_then),

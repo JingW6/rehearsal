@@ -228,6 +228,70 @@ fn late_evidence_adds_a_correction_row_that_replaces_the_earlier_one_in_every_sc
 }
 
 #[test]
+fn an_earlier_reply_revises_the_citation_only_once_even_when_the_times_tie() {
+    let world = world();
+    let s = scoring(&world);
+    let db = Folder::new("earlier-reply");
+    let (opened, _) = deliver(
+        &db,
+        &s,
+        &Stub::saying(0.62),
+        &sent("send", mon("10:00"), "chat", MAYA),
+        mon("10:00"),
+    );
+    let id = &opened[0].forecast.id;
+    let reply = |key, at, now| {
+        deliver(
+            &db,
+            &s,
+            &Stub::default(),
+            &received(key, at, "chat", MAYA),
+            now,
+        )
+        .1
+    };
+    reply("noon", mon("12:00"), mon("12:00"));
+    let before = ledger(&db);
+    let original = before.current(id).unwrap();
+    assert_eq!(original.cites, [EventId::new("noon")]);
+
+    // A new citation must not move the score into a new reporting period.
+    let now = mon("12:00").plus(days(31));
+    let earlier = reply("b", mon("10:15"), now);
+    assert_eq!((earlier.corrected, earlier.scored), (1, 0));
+    let tied = reply("a", mon("10:15"), now);
+    assert_eq!((tied.corrected, tied.scored), (1, 0));
+    let after = ledger(&db);
+    let rows = after.settlements(id);
+    assert_eq!(rows.len(), 3);
+    assert_eq!(&rows[0], original);
+    assert_eq!(rows[1].cites, [EventId::new("b")]);
+    assert_eq!(rows[2].cites, [EventId::new("a")]);
+    for pair in rows.windows(2) {
+        assert_eq!(pair[1].replaces.as_ref(), Some(&pair[0].id));
+        assert_eq!(pair[1].found, pair[0].found);
+        assert_eq!(after.score_of(&pair[1].id), before.score_of(&original.id));
+    }
+    assert_eq!(after.rows()[0].cites, rows[2].cites);
+    assert_eq!(after.track_records(), before.track_records());
+    assert_eq!(after.summary(now, 30), before.summary(now, 30));
+    assert_eq!(
+        Ledger::read(&db.db, mon("12:00")).unwrap().current(id),
+        Some(original)
+    );
+
+    let audit = ledger_rows(&db);
+    assert_eq!(
+        audit.iter().filter(|r| matches!(r, Row::Score(_))).count(),
+        1
+    );
+    assert_eq!(reply("c", mon("10:15"), now).corrected, 0);
+    assert_eq!(reply("a", mon("10:15"), now).corrected, 0);
+    assert_eq!(s.settle(&db.db, now.plus(hours(1))).unwrap().corrected, 0);
+    assert_eq!(ledger_rows(&db), audit);
+}
+
+#[test]
 fn every_void_carries_a_listed_reason() {
     assert_eq!(void_named(&VoidReason::NotTaken), "not taken");
     assert_eq!(void_named(&VoidReason::NotObservable), "not observable");

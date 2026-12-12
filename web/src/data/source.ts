@@ -66,7 +66,8 @@ export async function loadView<V>(view: string, key?: string, which = variant())
   return (await res.json()) as V;
 }
 
-export function useView<V>(view: string, key?: string, which = variant()): ViewState<V> {
+/** A paged view can anchor its next live read to the last response. */
+export function useView<V>(view: string, key?: string, which = variant(), query?: (last?: V) => string): ViewState<V> {
   const [state, setState] = useState<ViewState<V>>({ status: "loading" });
   useEffect(() => {
     let current = true;
@@ -75,6 +76,7 @@ export function useView<V>(view: string, key?: string, which = variant()): ViewS
     // failure is shown only if no read follows it.
     let reading = false;
     let again = false;
+    let last: V | undefined;
     const read = () => {
       if (reading) {
         again = true;
@@ -82,9 +84,14 @@ export function useView<V>(view: string, key?: string, which = variant()): ViewS
       }
       reading = true;
       again = false;
-      loadView<V>(view, key, which)
+      const suffix = isLive() && query ? query(last) : "";
+      loadView<V>(view + suffix, key, which)
         .then(
-          (v) => current && setState({ status: "ready", view: v }),
+          (v) => {
+            if (!current) return;
+            last = v;
+            setState({ status: "ready", view: v });
+          },
           (e: unknown) => current && !again && setState({ status: "failed", error: e instanceof Error ? e.message : String(e) }),
         )
         .finally(() => {
@@ -92,7 +99,8 @@ export function useView<V>(view: string, key?: string, which = variant()): ViewS
           if (current && again) read();
         });
     };
-    setState({ status: "loading" });
+    // Keep the table and focused paging control mounted during page changes.
+    if (!query) setState({ status: "loading" });
     read();
     // Read again when the server says something changed or may have been missed,
     // keeping what is shown until the new view arrives. Once the view is gone, it reads
@@ -102,7 +110,7 @@ export function useView<V>(view: string, key?: string, which = variant()): ViewS
       current = false;
       stop();
     };
-  }, [view, key, which]);
+  }, [view, key, which, query]);
   return state;
 }
 
