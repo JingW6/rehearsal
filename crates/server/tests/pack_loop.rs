@@ -31,7 +31,7 @@ use kernel::questions::Distribution;
 use kernel::schema::checks::{PointCheck, Tier, check_pack};
 use kernel::schema::fixtures::Fixtures;
 use kernel::schema::{Pack, load_pack};
-use schedule::{Clock, ManualClock};
+use schedule::ManualClock;
 use scoring::ledger::Ledger;
 use scoring::{Predictor, Seen};
 use server::wire::{self, Scored};
@@ -117,6 +117,7 @@ fn plan_folder(name: &str, related: bool) -> PathBuf {
 fn plan_server(root: &Path, clock: &Arc<ManualClock>) -> Running {
     start(options(root, clock).routes(vec![
         server::core_routes(),
+        server::pack_routes::routes(),
         server::ingest_routes::routes::<W>(),
     ]))
 }
@@ -493,9 +494,15 @@ fn an_archived_pack_opens_nothing_new_and_its_open_forecast_settles_and_replays(
     assert_eq!(opened.len(), 1, "{opened:#?}");
     let f = opened[0].clone();
 
-    // Uninstalled, as `pack remove` (#36) does it: the pack stays in packs/, archived.
+    // Use the same archive route as the command, on a pre-existing pack folder.
     clock.advance(Span(3_600));
-    db.archive_pack("plan", clock.now()).unwrap();
+    let (status, body) = send_json(
+        &file,
+        "POST",
+        "/pack/remove",
+        &serde_json::json!({"pack":"plan"}),
+    );
+    assert_eq!(status, 200, "{body}");
 
     // A second milestone on Atlas is stored, and opens nothing.
     let later = add(

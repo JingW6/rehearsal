@@ -4,6 +4,7 @@
 
 mod files;
 mod interview;
+pub mod packs;
 mod records;
 
 use anyhow::{Result, ensure};
