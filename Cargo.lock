@@ -443,6 +443,7 @@ dependencies = [
  "ingest",
  "jiff",
  "kernel",
+ "learn",
  "memory",
  "schedule",
  "serde_json",
@@ -1400,6 +1401,25 @@ dependencies = [
  "serde-saphyr",
  "serde_json",
  "sha2",
+]
+
+[[package]]
+name = "learn"
+version = "0.1.0"
+dependencies = [
+ "evals",
+ "gateway",
+ "kernel",
+ "learn",
+ "memory",
+ "schedule",
+ "schemars",
+ "scoring",
+ "serde",
+ "serde_json",
+ "spec",
+ "stats",
+ "store",
 ]
 
 [[package]]

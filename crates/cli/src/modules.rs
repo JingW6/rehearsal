@@ -43,5 +43,7 @@ pub fn jobs() -> Vec<JobModule> {
         server::wire::jobs::<server::wire::Scored>(),
         // 3.1 · memory: consolidate when due, rebuild and compare cards monthly.
         memory::job::module(),
+        // 3.2 · learn: refit, calibrate and propose weekly; revise every 30 minutes.
+        learn::job::module::<learn::job::Packs>(),
     ]
 }
