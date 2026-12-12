@@ -3,7 +3,8 @@
 //!
 //! A forecast's current row is its latest resolution or correction. A correction
 //! replaces the earlier row in every score: each view reads the score of the current row
-//! only, and the earlier rows stay. The live track record leaves out the backtest ledger.
+//! only, and the earlier rows stay. A change of evidence alone inherits the score and its
+//! original date. The live track record leaves out the backtest ledger.
 //!
 //! Every score is read in the kernel's current Brier convention: a row stored under the
 //! first one is restated as it is read (`Score::restated`). The header pools Brier scores
@@ -36,6 +37,13 @@ pub struct Settlement {
     pub by: SettledBy,
     pub cites: Vec<EventId>,
     pub recorded_at: Time,
+}
+
+impl Settlement {
+    /// A correction that keeps the answer revises only the supporting evidence.
+    pub fn revises_evidence(&self, previous: &Settlement) -> bool {
+        self.replaces.as_deref() == Some(previous.id.as_str()) && self.found == previous.found
+    }
 }
 
 /// The ledger as of a cut.
@@ -78,11 +86,9 @@ impl Ledger {
                         cites: r.cites,
                         recorded_at: r.recorded_at,
                     }),
-                Row::Correction(c) => ledger
-                    .settlements
-                    .entry(c.forecast.clone())
-                    .or_default()
-                    .push(Settlement {
+                Row::Correction(c) => {
+                    let rows = ledger.settlements.entry(c.forecast.clone()).or_default();
+                    let next = Settlement {
                         id: c.id,
                         forecast: c.forecast,
                         replaces: Some(c.replaces),
@@ -90,7 +96,15 @@ impl Ledger {
                         by: c.by,
                         cites: c.cites,
                         recorded_at: c.recorded_at,
-                    }),
+                    };
+                    if let Some(previous) = rows.last()
+                        && next.revises_evidence(previous)
+                        && let Some(score) = ledger.scores.get(&previous.id)
+                    {
+                        ledger.scores.insert(next.id.clone(), score.clone());
+                    }
+                    rows.push(next);
+                }
                 Row::Score(s) => {
                     ledger.scores.insert(s.of.clone(), s.restated());
                 }
@@ -123,7 +137,9 @@ impl Ledger {
         self.settlements(f).iter().rev().find(|s| s.recorded_at < t)
     }
 
-    /// The score of one resolution or correction row, in the current convention.
+    /// The score of one resolution or correction, in the current convention. For an
+    /// evidence-only revision, `Score::of` still identifies the row that established the
+    /// answer.
     pub fn score_of(&self, row: &str) -> Option<&Score> {
         self.scores.get(row)
     }
@@ -256,7 +272,7 @@ pub fn void_named(reason: &VoidReason) -> String {
 }
 
 /// A forecast's two-outcome question: its first outcome, and the probability said for it.
-pub(crate) fn binary(f: &Forecast) -> Option<(&str, f64)> {
+pub fn binary(f: &Forecast) -> Option<(&str, f64)> {
     match (&f.question.answer, &f.distribution) {
         (AnswerShape::Outcomes(names), Distribution::Outcomes(p)) if names.len() == 2 => {
             Some((names[0].as_str(), p.get(&names[0]).copied()?))

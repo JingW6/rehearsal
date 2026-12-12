@@ -6,15 +6,16 @@
 //! observable". Late evidence adds a correction row, and the first row stays. Only the
 //! observed log and the ledger are read.
 
-use std::collections::BTreeSet;
+use std::cell::RefCell;
+use std::collections::BTreeMap;
 
-use kernel::api::{self, KernelError, Observer, ObserverFor, Settled, Store};
-use kernel::ledger::Forecast;
-use kernel::nouns::{EntityId, QuestionTemplateId, Time};
+use kernel::api::{self, KernelError, LogId, Observer, ObserverFor, Row, Settled, Store};
+use kernel::ledger::{Correction, Forecast, Resolved, SettledBy, digest};
+use kernel::nouns::{EntityId, ForecastId, QuestionTemplateId, Time};
 use kernel::questions::{Log, Question, Reading};
 
 use crate::baselines;
-use crate::ledger::Ledger;
+use crate::ledger::{Ledger, Settlement};
 use crate::observe::{REPLY, ReplyObserver};
 use crate::shadow::Scoring;
 
@@ -40,8 +41,47 @@ impl Observer for Unchanged {
     }
 }
 
-fn key(q: &Question) -> (QuestionTemplateId, EntityId, Time) {
-    (q.template.clone(), q.subject.clone(), q.opened)
+fn key(q: &Question) -> (&QuestionTemplateId, &EntityId, Time) {
+    (&q.template, &q.subject, q.opened)
+}
+
+/// The kernel corrects changed values. For an unchanged yes, compare the citation
+/// from that very same reading, ordered by (source time, event id) by ReplyObserver.
+/// A different first reply replaces the evidence only, with no new score.
+struct CheckReply<'a> {
+    observer: Box<dyn Observer + 'a>,
+    previous: Vec<&'a Settlement>,
+    revisions: &'a RefCell<BTreeMap<ForecastId, Row>>,
+}
+
+impl Observer for CheckReply<'_> {
+    fn read(&self, log: &Log) -> Reading {
+        let reading = self.observer.read(log);
+        if let Reading::Value { value, cites } = &reading
+            && value.as_text() == Some("yes")
+        {
+            for row in &self.previous {
+                if row.cites == *cites || !matches!(&row.found, Resolved::Value(v) if v == value) {
+                    continue;
+                }
+                let mut c = Correction {
+                    id: String::new(),
+                    forecast: row.forecast.clone(),
+                    replaces: row.id.clone(),
+                    found: row.found.clone(),
+                    by: row.by.clone(),
+                    cites: cites.clone(),
+                    as_of: log.now,
+                    recorded_at: log.now,
+                };
+                c.id = digest(&c);
+                self.revisions
+                    .borrow_mut()
+                    .insert(c.forecast.clone(), Row::Correction(c));
+            }
+        }
+        reading
+    }
 }
 
 impl<'w> Scoring<'w> {
@@ -63,28 +103,49 @@ impl<'w> Scoring<'w> {
         })
     }
 
-    /// Settle every open question as of `now`, score each new row against the three
-    /// baselines, and add a correction row where late evidence changes a value.
+    /// Score new answers and changes of value against the three baselines. A change
+    /// of first reply alone counts as a correction but does not score again.
     pub fn settle(&self, store: &dyn Store, now: Time) -> Result<Settled, KernelError> {
         let ledger = Ledger::read(store, now)?;
-        let settled: BTreeSet<_> = if self.wording.no_correction {
-            ledger
-                .forecasts()
-                .iter()
-                .filter(|f| ledger.current(&f.id).is_some())
-                .map(|f| key(&f.question))
-                .collect()
-        } else {
-            BTreeSet::new()
-        };
+        // Observers receive a question, not a forecast id. Match the full question
+        // and keep all forecasts of it, including those under different set-ups.
+        let mut settled: BTreeMap<_, Vec<_>> = BTreeMap::new();
+        for f in ledger.forecasts() {
+            if let Some(row) = ledger.current(&f.id)
+                && (self.wording.no_correction
+                    || matches!(&row.by, SettledBy::Observer(name) if name == REPLY))
+            {
+                settled
+                    .entry(key(&f.question))
+                    .or_default()
+                    .push((&f.question, row));
+            }
+        }
+        let revisions = RefCell::new(BTreeMap::new());
         let found = self.observers();
         let observers = |q: &Question| -> Option<Box<dyn Observer + '_>> {
-            if settled.contains(&key(q)) {
+            let Some(candidates) = settled.get(&key(q)) else {
+                return found(q);
+            };
+            if self.wording.no_correction {
                 return Some(Box::new(Unchanged));
             }
-            found(q)
+            Some(Box::new(CheckReply {
+                observer: found(q)?,
+                previous: candidates
+                    .iter()
+                    .filter_map(|&(question, row)| (q == question).then_some(row))
+                    .collect(),
+                revisions: &revisions,
+            }))
         };
         let baselines = |f: &Forecast| baselines::three(&ledger, f);
-        api::settle(store, now, &observers, &baselines)
+        let mut done = api::settle(store, now, &observers, &baselines)?;
+        let rows: Vec<_> = revisions.into_inner().into_values().collect();
+        if !rows.is_empty() {
+            store.append(LogId::Ledger, now, &rows, None)?;
+            done.corrected += rows.len();
+        }
+        Ok(done)
     }
 }

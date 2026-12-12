@@ -16,6 +16,8 @@ export type Said =
   | { shape: "number"; lo: number; hi: number; unit: Text };
 
 interface RowBase {
+  /** Stable across live refreshes, including a correction to an older entry. */
+  rowKey?: Text;
   text: Text;
   context?: Text;
   said: Said;
@@ -49,7 +51,16 @@ export interface ScoredRow extends RowBase {
 
 export type LedgerRow = OpenRow | VoidRow | ScoredRow;
 
+/** Forecast counts, independent of how many correction rows each has. */
+export interface ForecastPage {
+  /** Newest forecast on this page, counting from the oldest (one-based). */
+  through: number;
+  total: number;
+  size: number;
+}
+
 export interface Forecasts {
+  page?: ForecastPage;
   rows: LedgerRow[];
 }
 

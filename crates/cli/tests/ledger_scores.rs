@@ -95,6 +95,8 @@ impl Ledger<'_> {
             controlled_by: Controller::Others,
             grace: Span(7 * 86_400),
             carriers: Vec::new(),
+            stimulus: None,
+            conversation: Vec::new(),
         };
         let frame = Frame {
             as_of: opened,

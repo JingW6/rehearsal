@@ -9,6 +9,7 @@ use sha2::{Digest, Sha256};
 use crate::engine::Frame;
 use crate::nouns::{BehaviourId, EventId, EventType, ForecastId, QuestionTemplateId, Time, Value};
 use crate::questions::{Distribution, Quantile, Question, VoidReason};
+use crate::schema::records::MESSAGE;
 use crate::schema::{Grounding, Schema};
 
 /// The hex SHA-256 of a value's canonical JSON. Ids of ledger rows and set-up keys.
@@ -40,10 +41,16 @@ pub struct SetupKey {
     pub prompts: Option<String>,
 }
 
+/// The event types a named observer reads, for each one the kernel knows: the library's
+/// reply observer counts messages (§08 "Settling silence"). A template settled by a named
+/// observer has no predicate to follow, so its set-up key follows these.
+const OBSERVER_READS: &[(&str, &[&str])] = &[("scoring/reply", &[MESSAGE])];
+
 impl SetupKey {
     /// The set-up of a question template: every active behaviour its answer can depend
-    /// on, found by following the events it reads back through what behaviours emit and
-    /// react to.
+    /// on, found by following the events it reads (its predicate's or its named
+    /// observer's, and its void conditions') back through what behaviours emit and react
+    /// to.
     pub fn for_template(
         schema: &Schema,
         template: &QuestionTemplateId,
@@ -51,16 +58,20 @@ impl SetupKey {
         prompts: Option<String>,
     ) -> Option<SetupKey> {
         let q = schema.questions.get(template)?;
-        let mut events: BTreeSet<&EventType> = q.void_if.iter().map(|v| &v.event).collect();
+        let mut events: BTreeSet<EventType> = q.void_if.iter().map(|v| v.event.clone()).collect();
         if let Some(p) = &q.settle {
-            events.extend(p.reads());
+            events.extend(p.reads().into_iter().cloned());
+        }
+        if let Some(name) = &q.observer {
+            let reads = OBSERVER_READS.iter().filter(|(o, _)| *o == name.as_str());
+            events.extend(reads.flat_map(|(_, r)| r.iter().map(|e| EventType::new(*e))));
         }
         let mut chosen: BTreeSet<&BehaviourId> = BTreeSet::new();
         loop {
             let before = chosen.len();
             for b in schema.behaviours.values().filter(|b| b.active) {
                 if b.emits.iter().any(|e| events.contains(e)) && chosen.insert(&b.behaviour) {
-                    events.extend(&b.on);
+                    events.extend(b.on.iter().cloned());
                 }
             }
             if chosen.len() == before {
