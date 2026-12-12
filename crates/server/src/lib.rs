@@ -23,6 +23,8 @@
 //! - [`wire`], [`views`] and [`screens`] (package 2.4): scoring wired into a sync and a
 //!   scheduled settle, the Ledger and Sources view models, and the screens built into
 //!   the binary with the routes they read.
+//! - [`simulate`] (package 4.1): the routes `rehearsal simulate` calls, and the scheduled
+//!   job that picks up run sets left waiting.
 
 #![forbid(unsafe_code)]
 
@@ -38,6 +40,7 @@ mod routes;
 mod run;
 pub mod screens;
 pub mod settings;
+pub mod simulate;
 pub mod status;
 mod token;
 pub mod views;

@@ -27,6 +27,8 @@ forms = { path = "../forms" }
 # Package 3.3: the judge's spot checks, and the reply text memory holds for each.
 judge = { path = "../judge" }
 memory = { path = "../memory" }
+# Package 4.1: run sets, which `/simulate` plans, starts and shows.
+advisor = { path = "../advisor" }
 jiff = { version = "0.2", default-features = false, features = ["std", "tz-system", "tzdb-bundle-always"] }
 # The `uses` of a pack's manifest, read as the kernel reads it.
 serde-saphyr = "3.0.0"

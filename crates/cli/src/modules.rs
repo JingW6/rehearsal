@@ -19,6 +19,8 @@ pub fn routes() -> Vec<RouteModule> {
         server::screens::routes::<server::wire::Scored>(),
         // 3.3 · people pack: the judge's spot checks, /judge/checks.
         server::judge_routes::routes(),
+        // 4.1 · game master: /simulate, /simulate/{job}, /simulate/{job}/resume.
+        server::simulate::routes::<server::wire::Scored>(),
     ]
 }
 
@@ -31,6 +33,8 @@ pub fn commands() -> Vec<CommandModule> {
         crate::records::module(),
         // 2.4 · screens: ledger.
         crate::ledger::module(),
+        // 4.1 · game master: simulate.
+        crate::simulate::module(),
     ]
 }
 
@@ -45,5 +49,7 @@ pub fn jobs() -> Vec<JobModule> {
         server::wire::jobs::<server::wire::Scored>(),
         // 3.1 · memory: consolidate when due, rebuild and compare cards monthly.
         memory::job::module(),
+        // 4.1 · game master: run sets left waiting, every 30 minutes.
+        server::simulate::jobs(),
     ]
 }

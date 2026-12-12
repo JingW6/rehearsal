@@ -1,0 +1,297 @@
+//! The plan of a run set: everything a run needs, fixed when the job is made and stored
+//! with it, so a restart or a replay plays the same runs.
+
+use std::collections::BTreeSet;
+
+use forms::voice::{NORMAL_TIERS, NORMAL_WORDINGS, VOICE, WIDER_TIERS, WORDINGS};
+use gateway::Tier;
+use kernel::engine::{Frame, World};
+use kernel::ledger::SetupKey;
+use kernel::nouns::{BehaviourId, Choice, QuestionTemplateId, Time, Value};
+use kernel::questions::{AnswerShape, Question};
+use kernel::schema::Grounding;
+use serde::{Deserialize, Serialize};
+
+use super::{Ask, Error, Lead};
+
+/// Which world a run plays in: the one the pack declares, or one with the weakest input
+/// at an end of its range.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Variant {
+    Base,
+    WeakestLow,
+    WeakestHigh,
+}
+
+impl Variant {
+    pub fn name(self) -> &'static str {
+        match self {
+            Variant::Base => "base",
+            Variant::WeakestLow => "weakest_low",
+            Variant::WeakestHigh => "weakest_high",
+        }
+    }
+
+    pub fn parse(text: &str) -> Option<Variant> {
+        [Variant::Base, Variant::WeakestLow, Variant::WeakestHigh]
+            .into_iter()
+            .find(|v| v.name() == text)
+    }
+}
+
+/// The weakest input the lead depends on: the assumed parameter you are least sure of.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Weakest {
+    pub behaviour: BehaviourId,
+    pub param: String,
+    pub low: f64,
+    pub best: f64,
+    pub high: f64,
+    pub sure: f64,
+}
+
+/// A run set, planned.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Plan {
+    pub ask: Ask,
+    pub frame: Frame,
+    /// The choices, filled for the subject, in the order asked.
+    pub choices: Vec<Choice>,
+    /// For each choice, the questions it opens that a run can answer.
+    pub questions: Vec<Vec<Question>>,
+    /// Questions a choice opens that nothing here can read in a run (a judged one, say).
+    pub unread: Vec<QuestionTemplateId>,
+    pub lead: Lead,
+    pub weakest: Option<Weakest>,
+    /// Wordings of the voice prompt, and the model tiers, each run draws from.
+    pub wordings: usize,
+    pub tiers: Vec<Tier>,
+}
+
+impl Plan {
+    /// Plan `ask` in `world`, cut at `now`. `model` names the model the voices speak
+    /// through, for the set-up key, when there is one.
+    pub fn new(world: &World, ask: &Ask, model: Option<String>, now: Time) -> Result<Plan, Error> {
+        let bad = |why: String| Err(Error::Invalid(why));
+        let Some(subject) = world.entities.get(&ask.subject) else {
+            return bad(format!("{} is not in the world", ask.subject));
+        };
+        if ask.choices.is_empty() {
+            return bad("a run set compares at least one choice".into());
+        }
+        if ask.runs.first == 0 || ask.runs.max < ask.runs.first || ask.runs.max > super::MAX_RUNS {
+            return bad(format!(
+                "runs per choice: at least one first, and never more than {}",
+                super::MAX_RUNS
+            ));
+        }
+        if ask.as_of > now {
+            return bad("the as-of time is after now".into());
+        }
+        let schema = &world.schema;
+        let mut choices = Vec::new();
+        let mut questions = Vec::new();
+        let mut unread = BTreeSet::new();
+        for id in &ask.choices {
+            let Some(template) = schema.choices.get(id) else {
+                return bad(format!("no choice {id}"));
+            };
+            if template.for_kind != subject.kind {
+                return bad(format!("{id} is not a choice for one {}", subject.kind));
+            }
+            choices.push(template.fill(ask.subject.clone()));
+            let mut opened = Vec::new();
+            for q in &template.opens {
+                let Some(qt) = schema.questions.get(q) else {
+                    return bad(format!("{id} opens {q}, which no pack declares"));
+                };
+                let question = qt.fill(ask.subject.clone(), ask.as_of, Vec::new());
+                if question.predicate_observer().is_some() {
+                    opened.push(question);
+                } else {
+                    unread.insert(q.clone());
+                }
+            }
+            questions.push(opened);
+        }
+
+        let lead = match &ask.lead {
+            Some(lead) => lead.clone(),
+            None => default_lead(&questions)
+                .ok_or_else(|| Error::Invalid("no question with outcomes is opened by every choice and read in a run: name the lead".into()))?,
+        };
+        let names = outcomes_of(&questions, &lead.question);
+        if !questions
+            .iter()
+            .all(|qs| qs.iter().any(|q| q.template == lead.question))
+        {
+            return bad(format!("not every choice opens {}", lead.question));
+        }
+        if !names.contains(&lead.outcome) {
+            return bad(format!(
+                "{} is not an outcome of {}",
+                lead.outcome, lead.question
+            ));
+        }
+        for key in ask.weights.keys() {
+            let Some((template, outcome)) = key.rsplit_once('/') else {
+                return bad(format!("a weight is keyed `template/outcome`, not `{key}`"));
+            };
+            let template = QuestionTemplateId::new(template);
+            if !outcomes_of(&questions, &template)
+                .iter()
+                .any(|n| n == outcome)
+            {
+                return bad(format!("no choice opens a question with outcome `{key}`"));
+            }
+        }
+        if ask.weights.values().any(|w| !w.is_finite() || *w < 0.0) {
+            return bad("weights are numbers of 0 or more".into());
+        }
+
+        let horizon = match ask.horizon {
+            Some(h) => h,
+            None => questions
+                .iter()
+                .flatten()
+                .map(|q| q.due)
+                .max()
+                .unwrap_or(ask.as_of),
+        };
+        if horizon < ask.as_of {
+            return bad("the horizon is before the as-of time".into());
+        }
+
+        let (wordings, tiers) = if ask.wider {
+            (WORDINGS, WIDER_TIERS.to_vec())
+        } else {
+            (NORMAL_WORDINGS, NORMAL_TIERS.to_vec())
+        };
+        let mut setup = SetupKey::for_template(schema, &lead.question, None, None)
+            .ok_or_else(|| Error::Invalid(format!("no pack declares {}", lead.question)))?;
+        let voiced = setup.behaviours.iter().any(|b| b.form == VOICE.form);
+        if voiced {
+            setup.model = model;
+            setup.prompts = Some(format!("{}@{} x{wordings}", VOICE.form, VOICE.version));
+        }
+        let weakest = weakest(world, &setup);
+        Ok(Plan {
+            frame: Frame {
+                as_of: ask.as_of,
+                recorded_at: now,
+                horizon,
+                seed: ask.seed,
+                setup,
+            },
+            ask: ask.clone(),
+            choices,
+            questions,
+            unread: unread.into_iter().collect(),
+            lead,
+            weakest,
+            wordings,
+            tiers,
+        })
+    }
+
+    /// The world a variant plays in.
+    pub fn world(&self, base: &World, variant: Variant) -> World {
+        let mut world = base.clone();
+        if let Some(w) = &self.weakest {
+            let value = match variant {
+                Variant::Base => return world,
+                Variant::WeakestLow => w.low,
+                Variant::WeakestHigh => w.high,
+            };
+            if let Some(def) = world.schema.behaviours.get_mut(&w.behaviour) {
+                def.params.insert(w.param.clone(), Value::Number(value));
+            }
+        }
+        world
+    }
+
+    /// The variants this plan plays: the base, and both ends of the weakest input.
+    pub fn variants(&self) -> Vec<Variant> {
+        match self.weakest {
+            Some(_) => vec![Variant::Base, Variant::WeakestLow, Variant::WeakestHigh],
+            None => vec![Variant::Base],
+        }
+    }
+
+    /// The weights the ranking uses.
+    pub fn weights(&self) -> Vec<(QuestionTemplateId, String, f64)> {
+        if self.ask.weights.is_empty() {
+            return vec![(self.lead.question.clone(), self.lead.outcome.clone(), 1.0)];
+        }
+        self.ask
+            .weights
+            .iter()
+            .filter_map(|(k, w)| {
+                let (t, o) = k.rsplit_once('/')?;
+                Some((QuestionTemplateId::new(t), o.to_owned(), *w))
+            })
+            .collect()
+    }
+}
+
+/// The named outcomes of a question, as any choice opens it.
+pub(crate) fn outcomes_of(
+    questions: &[Vec<Question>],
+    template: &QuestionTemplateId,
+) -> Vec<String> {
+    questions
+        .iter()
+        .flatten()
+        .find(|q| q.template == *template)
+        .and_then(|q| match &q.answer {
+            AnswerShape::Outcomes(names) => Some(names.clone()),
+            AnswerShape::Number { .. } => None,
+        })
+        .unwrap_or_default()
+}
+
+fn default_lead(questions: &[Vec<Question>]) -> Option<Lead> {
+    let first = questions.first()?;
+    first.iter().find_map(|q| {
+        let AnswerShape::Outcomes(names) = &q.answer else {
+            return None;
+        };
+        let everywhere = questions
+            .iter()
+            .all(|qs| qs.iter().any(|o| o.template == q.template));
+        if !everywhere {
+            return None;
+        }
+        Some(Lead {
+            question: q.template.clone(),
+            outcome: names.first()?.clone(),
+        })
+    })
+}
+
+/// The assumed parameter the lead depends on that you are least sure of; the first by
+/// name on a tie.
+fn weakest(world: &World, setup: &SetupKey) -> Option<Weakest> {
+    setup
+        .behaviours
+        .iter()
+        .filter(|b| b.class == Grounding::Assumed)
+        .filter_map(|b| {
+            let def = world.schema.behaviours.get(&b.behaviour)?;
+            let range = def.assumed.as_ref()?;
+            Some(Weakest {
+                behaviour: def.behaviour.clone(),
+                param: range.param.clone(),
+                low: range.low,
+                best: range.best,
+                high: range.high,
+                sure: range.sure,
+            })
+        })
+        .min_by(|a, b| {
+            a.sure
+                .total_cmp(&b.sure)
+                .then_with(|| a.behaviour.cmp(&b.behaviour))
+        })
+}

@@ -9,6 +9,24 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
+name = "advisor"
+version = "0.1.0"
+dependencies = [
+ "advisor",
+ "forms",
+ "gateway",
+ "kernel",
+ "memory",
+ "schedule",
+ "scoring",
+ "serde",
+ "serde_json",
+ "spec",
+ "stats",
+ "store",
+]
+
+[[package]]
 name = "aes"
 version = "0.9.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -779,7 +797,10 @@ dependencies = [
 name = "forms"
 version = "0.1.0"
 dependencies = [
+ "gateway",
  "kernel",
+ "schemars",
+ "serde",
  "statrs",
  "stats",
 ]
@@ -2594,6 +2615,7 @@ dependencies = [
 name = "server"
 version = "0.1.0"
 dependencies = [
+ "advisor",
  "axum",
  "forms",
  "futures-util",
