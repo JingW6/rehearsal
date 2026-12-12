@@ -1,0 +1,28 @@
+# A meeting is a choice opportunity: what it decides depends on who comes and what else
+# is on the agenda, and "no decision" is a valid result (design §14, Cohen 1972).
+kind: people/meeting
+version: 1
+about: a recurring meeting where things get decided, such as the weekly planning review
+keys: [series]
+attributes:
+  sittings:
+    type: number
+    unit: count
+    about: how many times it has met, counted from its sittings, such as 12
+    observer: {count: {event: people/sat}}
+events:
+  people/agenda_item:
+    version: 1
+    about: you put an item on its agenda
+  people/sat:
+    version: 1
+    about: it met
+  people/meeting_decided:
+    version: 1
+    about: it decided an item on its agenda
+  people/deferred:
+    version: 1
+    about: it carried an item over to its next sitting
+  people/cancelled:
+    version: 1
+    about: a sitting was cancelled

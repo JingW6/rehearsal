@@ -1,0 +1,14 @@
+# How a team's members' replies become a decision is not yet a form, so a team's
+# answer to a proposal is stated: an assumption, scored as decisions settle.
+behaviour: people/team_decides-v1
+kind: people/team
+about: a proposal put to the team is decided with the chance you state, about a week later
+governs: {event: people/decided}
+form: stated_range
+form_version: "1"
+grounding: assumed
+on: [people/proposal]
+emits: [people/decided]
+settable: [chance, delay]
+params: {chance: 0.5, delay: 7, unit: days}
+assumed: {param: chance, low: 0.2, best: 0.5, high: 0.8, sure: 0.6}

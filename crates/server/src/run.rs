@@ -221,6 +221,7 @@ impl Bound {
 
         let (stop, _) = watch::channel(Stop::Run);
         let shared = Shared(Arc::new(Inner {
+            gets: self.routes.gets(),
             root: self.root,
             info: info.clone(),
             db: self.db,
@@ -474,6 +475,7 @@ impl Live {
 pub struct Shared(Arc<Inner>);
 
 struct Inner {
+    gets: Vec<&'static str>,
     root: PathBuf,
     info: ServerFile,
     db: Db,
@@ -492,6 +494,11 @@ impl Shared {
 
     pub fn info(&self) -> &ServerFile {
         &self.0.info
+    }
+
+    /// The path of every GET route this server serves, as its modules registered it.
+    pub(crate) fn gets(&self) -> &[&'static str] {
+        &self.0.gets
     }
 
     pub fn db(&self) -> &Db {

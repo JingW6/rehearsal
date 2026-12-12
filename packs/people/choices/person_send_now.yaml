@@ -1,0 +1,5 @@
+choice: people/person_send_now
+for: people/person
+about: send them the message now
+change: {inject: [{event: people/message}]}
+opens: [people/replies_within-v1, people/reply_after-v1, people/stance-v1]

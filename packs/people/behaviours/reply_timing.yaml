@@ -1,0 +1,16 @@
+# Whether a reply comes inside the window, and how late, from the person's own
+# heavy-tailed curve (§14, Barabási 2005). A candidate: the weekly refit puts the fit
+# on your own history here, and the selection policy makes it active only when its
+# held-out score beats the assumption's. Until then these are the starting figures.
+behaviour: people/reply_timing-v1
+kind: people/person
+about: a message or a question is answered with the chance of a reply inside the window, after a delay drawn from their own curve
+governs: {event: people/replied}
+form: timing
+form_version: "1"
+grounding: fitted
+backtest: the weekly refit on your history; shipped figures are Kooti 2015's until it passes
+active: false
+on: [people/message, people/question]
+emits: [people/replied]
+params: {reply: 0.5, q0: 0.05, q10: 0.1, q25: 0.3, q50: 0.8, q75: 3, q90: 12, q100: 48, unit: hours}

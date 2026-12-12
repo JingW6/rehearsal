@@ -1,0 +1,27 @@
+# A team decides together. Its members are people; how their replies become a decision
+# is stated as an assumption until a team has a settled record of its own.
+kind: people/team
+version: 1
+about: a group that decides together, such as the storage team
+keys: [name]
+attributes:
+  decisions:
+    type: number
+    unit: count
+    about: how many proposals it has decided, counted from its decisions, such as 6
+    observer: {count: {event: people/decided}}
+events:
+  people/proposal:
+    version: 1
+    about: you put a proposal to the team, such as a cut in scope
+  people/decided:
+    version: 1
+    about: the team decided a proposal put to it
+  people/held:
+    version: 1
+    about: the team held a proposal over without deciding it
+relations:
+  people/led_by:
+    version: 1
+    about: the person who leads the team, such as its manager
+    to: people/person

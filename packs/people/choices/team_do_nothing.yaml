@@ -1,0 +1,5 @@
+choice: people/team_do_nothing
+for: people/team
+about: do nothing
+change: nothing
+opens: [people/team_decision-v1]

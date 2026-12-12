@@ -1,0 +1,14 @@
+# An item on a meeting's agenda is decided at a sitting, or carried over. Stated, and
+# scored as sittings settle.
+behaviour: people/meeting_decides-v1
+kind: people/meeting
+about: an item on the agenda is decided at the next sitting with the chance you state
+governs: {event: people/meeting_decided}
+form: stated_range
+form_version: "1"
+grounding: assumed
+on: [people/agenda_item]
+emits: [people/meeting_decided]
+settable: [chance]
+params: {chance: 0.4, delay: 3, unit: days}
+assumed: {param: chance, low: 0.1, best: 0.4, high: 0.7, sure: 0.6}
