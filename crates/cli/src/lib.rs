@@ -12,6 +12,7 @@ pub mod ledger;
 pub mod modules;
 pub mod recommend;
 pub mod records;
+pub mod rehearse;
 pub mod retention;
 pub mod shell;
 pub mod simulate;

@@ -30,6 +30,8 @@
 //!   settled rows and corrections step those beliefs.
 //! - [`simulate`] (package 4.1): the routes `rehearsal simulate` calls, and the scheduled
 //!   job that picks up run sets left waiting.
+//! - [`rehearse`] (package 4.3): the routes `rehearsal rehearse` and the Rehearse screen
+//!   call.
 
 #![forbid(unsafe_code)]
 
@@ -45,6 +47,7 @@ mod guard;
 pub mod ingest_routes;
 pub mod intake_routes;
 pub mod judge_routes;
+pub mod rehearse;
 pub mod remember;
 mod routes;
 mod run;

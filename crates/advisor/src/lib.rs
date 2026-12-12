@@ -12,12 +12,17 @@
 //!   always among them, played as a run set; a gate decides whether a pick is shown; the
 //!   choice you take commits its forecasts, and each situation's nudge forecast is
 //!   scored once.
+//! - [`rehearse`]: practise the conversation (package 4.3). A draft to one person, one
+//!   turn at a time, with notes on its wording and the timing the timing layer permits;
+//!   a simulated reply and the spread of twenty only through a current fidelity pass,
+//!   asked before sampling and again before anything is returned.
 //!
 //! Results are worded as shares of runs, never as chances. Nothing here sends anything:
 //! a voice reply is text in a run, and a run is never a message.
 
 #![forbid(unsafe_code)]
 
+pub mod rehearse;
 pub mod runs;
 pub mod situations;
 pub mod triggers;
