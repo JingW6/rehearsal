@@ -3,7 +3,7 @@
 //! None of this is crate code, and every name and text here is invented.
 //!
 //! Model replies replay stored responses. [`Book`] is the table of stored persona
-//! replies, written once before a test runs: for each card, each reply case and each
+//! replies, written once before a test runs: for each card, each message and each
 //! seed of the run, the stance the persona said. The gateway reaches it through a model
 //! port that only looks replies up in the table; a call it holds no reply for fails, as
 //! a replay miss does. No test reaches a model.
@@ -17,14 +17,14 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use evals::fidelity::{Case, Outcome};
-use evals::persona::{ByGateway, Card};
+use evals::persona::{ByGateway, Card, Evidence};
 use gateway::{
     Dialect, Endpoint, EndpointSettings, Gateway, Kind, Label, Port, Price, Prompt, Registry,
     Settings, SourceSettings, Tier,
 };
 use kernel::api::{Call, ModelError, ModelPort, Reply};
 use kernel::engine::Rng;
-use kernel::nouns::{EntityId, SourceId, Span, Time};
+use kernel::nouns::{EntityId, EventId, SourceId, Span, Time};
 use store::Db;
 
 pub const SEED: u64 = 20_261_211;
@@ -256,7 +256,15 @@ pub fn world(people: &[Who]) -> World {
                 person: EntityId::new(who.name),
                 text: card_text(who.name, who.card),
                 label: Label::default(),
-                drawn_from: mine.iter().map(|c| (c.id.clone(), c.at)).collect(),
+                recorded_at: start().plus(days(7)),
+                drawn_from: mine
+                    .iter()
+                    .map(|c| Evidence {
+                        record: EventId::new(&c.id),
+                        at: c.at,
+                        recorded_at: c.at.plus(Span(60)),
+                    })
+                    .collect(),
             }
         })
         .collect();
@@ -273,21 +281,18 @@ pub fn world(people: &[Who]) -> World {
 /// The stored persona replies: for a card's text, a case and a seed, the stance said.
 pub struct Book {
     replies: HashMap<(String, String, u64), u8>,
-    /// Every call the model port answered or missed, by the case it was about.
-    pub asked: Mutex<Vec<String>>,
+    /// Every call the model port answered or missed.
+    asked: Mutex<Vec<Call>>,
 }
 
 impl Book {
-    /// Store the replies of the persona each card describes, for every reply case in
+    /// Store the replies of the persona each card describes, for every message in
     /// the world and every seed in `seeds`: the card's stance on the case's topic 80% of
     /// the time, otherwise any of the five.
     pub fn write(world: &World, cards: &[(String, [u8; 3])], seeds: Range<u64>) -> Book {
         let mut replies = HashMap::new();
         for (k, (text, says)) in cards.iter().enumerate() {
             for case in &world.cases {
-                if !matches!(case.outcome, Outcome::Reply { .. }) {
-                    continue;
-                }
                 let topic = world.topics[&case.id];
                 for seed in seeds.clone() {
                     let mut rng = Rng::new(seed, (k as u64) << 32 | case_number(&case.id));
@@ -315,7 +320,7 @@ impl Book {
         Book::write(world, &cards, seeds)
     }
 
-    pub fn asked(&self) -> Vec<String> {
+    pub fn asked(&self) -> Vec<Call> {
         self.asked.lock().unwrap().clone()
     }
 }
@@ -345,7 +350,7 @@ impl ModelPort for Stored {
             .ok_or_else(|| ModelError("no card in the prompt".into()))?;
         let case = between(&call.prompt, "record=\"", "\"")
             .ok_or_else(|| ModelError("no message in the prompt".into()))?;
-        self.0.asked.lock().unwrap().push(case.to_owned());
+        self.0.asked.lock().unwrap().push(call.clone());
         let stance = self
             .0
             .replies

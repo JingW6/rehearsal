@@ -684,6 +684,7 @@ version = "0.1.0"
 dependencies = [
  "gateway",
  "kernel",
+ "memory",
  "schemars",
  "scoring",
  "serde",
