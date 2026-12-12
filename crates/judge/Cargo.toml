@@ -1,0 +1,26 @@
+[package]
+name = "judge"
+description = "The judge: a model with no tools that reads a reply against a pack's fixed rubric and settles the question that names it, with one judged settlement in twenty put to you, and a rubric that agrees with you under 85% stopped until it is revised."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+kernel = { path = "../kernel" }
+store = { path = "../store" }
+# The one door to a model: the judge prompt is pinned per rubric version, carries no tools.
+gateway = { path = "../gateway" }
+# The text of a reply, as memory stores it.
+memory = { path = "../memory" }
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = "1.0.149"
+# The judge's reply is typed: its schema comes from the type.
+schemars = "1.2.3"
+# Rubric files, read as the kernel reads a pack's other files.
+serde-saphyr = "3.0.0"
+
+[dev-dependencies]
+forms = { path = "../forms" }
+evals = { path = "../../evals" }
+proptest = "1.12.0"

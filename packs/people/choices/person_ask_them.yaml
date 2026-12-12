@@ -1,0 +1,7 @@
+# Ask, don't imagine: where asking is cheap, asking them is one of the choices
+# (§02, Eyal 2018).
+choice: people/person_ask_them
+for: people/person
+about: ask them what they think before deciding
+change: {inject: [{event: people/question}]}
+opens: [people/replies_within-v1, people/reply_after-v1, people/stance-v1]

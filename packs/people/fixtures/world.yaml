@@ -1,0 +1,34 @@
+# An invented world: two people, the team they are on, and the weekly meeting one of
+# them attends, over a fortnight in March. Every name and address here is made up.
+entities:
+  - {id: maya, kind: people/person, keys: {email: maya@example.invalid}, stated: {load: 20, off_hours: 0, weekend: 0}}
+  - {id: tomas, kind: people/person, keys: {handle: tomas}, stated: {load: 60, off_hours: 1, weekend: 0}}
+  - {id: storage, kind: people/team, keys: {name: storage}}
+  - {id: planning, kind: people/meeting, keys: {series: weekly planning}}
+relations:
+  - {type: people/member_of, from: maya, to: storage, since: 2026-01-05T00:00:00Z}
+  - {type: people/member_of, from: tomas, to: storage, since: 2026-02-02T00:00:00Z}
+  - {type: people/led_by, from: storage, to: maya, since: 2026-01-05T00:00:00Z}
+  - {type: people/attends, from: maya, to: planning, since: 2026-01-05T00:00:00Z}
+  - {type: people/reports_to, from: tomas, to: maya, since: 2026-02-02T00:00:00Z}
+# The observed log. `recorded_at` is when the app learned of each event. A message
+# carries the hour and weekday it reached them (Monday is 1) and their load that day.
+events:
+  - {id: ev-01, type: people/message, at: 2026-03-02T09:00:00Z, recorded_at: 2026-03-02T09:00:00Z, entities: [maya], fields: {hour: 9, weekday: 1, load: 20}}
+  - {id: ev-02, type: people/replied, at: 2026-03-02T09:30:00Z, recorded_at: 2026-03-02T09:31:00Z, entities: [maya]}
+  - {id: ev-03, type: people/message, at: 2026-03-02T10:00:00Z, recorded_at: 2026-03-02T10:00:00Z, entities: [tomas], fields: {hour: 10, weekday: 1, load: 60}}
+  - {id: ev-04, type: people/asked_you, at: 2026-03-03T11:00:00Z, recorded_at: 2026-03-03T11:02:00Z, entities: [maya]}
+  - {id: ev-05, type: people/answered, at: 2026-03-04T15:00:00Z, recorded_at: 2026-03-04T15:00:00Z, entities: [maya]}
+  - {id: ev-06, type: people/asked_you, at: 2026-03-03T12:00:00Z, recorded_at: 2026-03-03T12:01:00Z, entities: [tomas]}
+  - {id: ev-07, type: people/proposal, at: 2026-03-04T10:00:00Z, recorded_at: 2026-03-04T10:00:00Z, entities: [storage]}
+  - {id: ev-08, type: people/decided, at: 2026-03-09T16:00:00Z, recorded_at: 2026-03-09T16:20:00Z, entities: [storage]}
+  - {id: ev-09, type: people/agenda_item, at: 2026-03-05T09:00:00Z, recorded_at: 2026-03-05T09:00:00Z, entities: [planning]}
+  - {id: ev-10, type: people/sat, at: 2026-03-05T14:00:00Z, recorded_at: 2026-03-05T15:10:00Z, entities: [planning]}
+  - {id: ev-11, type: people/deferred, at: 2026-03-05T15:00:00Z, recorded_at: 2026-03-05T15:10:00Z, entities: [planning]}
+  - {id: ev-12, type: people/question, at: 2026-03-09T09:00:00Z, recorded_at: 2026-03-09T09:00:00Z, entities: [maya]}
+  - {id: ev-13, type: people/replied, at: 2026-03-09T13:00:00Z, recorded_at: 2026-03-09T13:05:00Z, entities: [maya]}
+  - {id: ev-14, type: people/message, at: 2026-03-09T10:00:00Z, recorded_at: 2026-03-09T10:00:00Z, entities: [tomas], fields: {hour: 10, weekday: 1, load: 55}}
+  - {id: ev-15, type: people/away, at: 2026-03-09T12:00:00Z, recorded_at: 2026-03-09T12:00:00Z, entities: [tomas]}
+  - {id: ev-16, type: people/proposal, at: 2026-03-10T10:00:00Z, recorded_at: 2026-03-10T10:00:00Z, entities: [storage]}
+  - {id: ev-17, type: people/agenda_item, at: 2026-03-12T09:00:00Z, recorded_at: 2026-03-12T09:00:00Z, entities: [planning]}
+  - {id: ev-18, type: people/cancelled, at: 2026-03-12T14:00:00Z, recorded_at: 2026-03-12T14:00:00Z, entities: [planning]}

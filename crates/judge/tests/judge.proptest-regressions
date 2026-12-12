@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 2e7d3aa45e25b4159b2699cfd4c7509914294fbd67f8606d0f41555050314bfc # shrinks to observer = Some("people/stance"), predicate = true, outcomes = ["1", "2", "3", "4", "5"]
+cc b952a8cc2d124ea36f3d7469f50719c901f77f4789e9436df085ab87a8d0eb97 # shrinks to observer = Some("people/stance"), predicate = false, outcomes = ["yes", "no"]

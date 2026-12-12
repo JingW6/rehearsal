@@ -62,7 +62,7 @@ fn frame(pack: &Pack, q: &Question, as_of: Time) -> Frame {
         recorded_at: as_of,
         horizon: q.due,
         seed: 7,
-        setup: SetupKey::for_template(&pack.schema, &q.template, None, None).unwrap(),
+        setup: SetupKey::for_template(&pack.schema, &q.template, &[], None, None).unwrap(),
     }
 }
 
@@ -289,8 +289,9 @@ fn settle_reads_the_answer_then_scores_it_against_the_baselines() {
         })
         .unwrap();
     assert_eq!(score.rule, Rule::Brier);
-    assert!((score.value - 0.18).abs() < 1e-12, "{}", score.value);
-    assert!((score.baselines["half"] - 0.5).abs() < 1e-12);
+    // 70% that came true: (0.7 − 1)². The even baseline: 0.5².
+    assert!((score.value - 0.09).abs() < 1e-12, "{}", score.value);
+    assert!((score.baselines["half"] - 0.25).abs() < 1e-12);
     assert_eq!(score.setup, f.frame.setup.digest());
 }
 

@@ -1,0 +1,8 @@
+intake: people/team
+for: people/team
+about: a new team that decides things you propose
+questions:
+  - {ask: "Tell me about one recent proposal you put to this team, in your own words: what happened to it.", answer: account}
+  - {ask: "Who leads it, and who is in it?", answer: relation}
+  - {ask: "How long did that decision take?", answer: number}
+counts: [people/proposal, people/decided, people/held]
