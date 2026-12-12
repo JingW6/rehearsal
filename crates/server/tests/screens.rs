@@ -461,13 +461,22 @@ fn forecasts_open_on_one_archive_and_settle_on_a_later_one() {
     assert_eq!(maya["said"]["p"], 62.0);
     assert_eq!(dan["result"], "silent", "{dan:#}");
     assert_eq!(dan["outcome"], "No reply");
-    // Brier, over both outcomes: (0.62 − 1)² + (0.38 − 0)² = 0.2888;
-    // (0.27 − 0)² + (0.73 − 1)² = 0.1458. Beside each, the best baseline's.
-    assert_eq!(maya["score"], "0.29");
-    assert_eq!(dan["score"], "0.15");
-    assert_eq!(maya["baseline"], "best baseline 0.50 (global base rate)");
+    // Brier, (p − y)² for a yes or no question: (0.62 − 1)² = 0.1444; (0.27 − 0)² =
+    // 0.0729. Beside each, the best baseline's: even odds, 0.25.
+    assert_eq!(maya["score"], "0.14");
+    assert_eq!(dan["score"], "0.07");
+    assert_eq!(maya["baseline"], "best baseline 0.25 (global base rate)");
     assert_eq!(tile(&ledger, "Open forecasts")["value"], "0");
-    assert_eq!(tile(&ledger, "Brier score")["value"], "0.217");
+    let brier = tile(&ledger, "Brier score");
+    assert_eq!(brier["value"], "0.109");
+    assert_eq!(
+        brier["note"],
+        "2 forecasts with named outcomes · best baseline 0.250 (global base rate) · lower is better"
+    );
+    assert_eq!(
+        tile(&ledger, "Calibration error")["note"],
+        "over the 2 scored forecasts with two outcomes"
+    );
     let bins = ledger["panels"]["reliability"]["data"]["bins"]
         .as_array()
         .unwrap();

@@ -120,11 +120,15 @@ test("done when 1 and 2: forecasts open from one archive and settle from a later
   await page.getByRole("link", { name: "Ledger" }).click();
   await expect(maya).toContainText("Yes, 2 h");
   await expect(maya).toContainText("62%");
-  await expect(maya.locator("td[data-score]")).toContainText("0.29");
-  await expect(maya.locator("td[data-score]")).toContainText("best baseline");
+  // Brier, (p − y)²: 62% that came true scores 0.1444; 27% that did not, 0.0729.
+  await expect(maya.locator("td[data-score]")).toContainText("0.14");
+  await expect(maya.locator("td[data-score]")).toContainText("best baseline 0.25");
   await expect(dan).toContainText("No reply");
-  await expect(dan.locator("td[data-score]")).toContainText("0.15");
-  await expect(panel(page, "ledger", "tiles")).toContainText("Brier score");
+  await expect(dan.locator("td[data-score]")).toContainText("0.07");
+  // The tile shows what `/view/ledger` says, which is what `rehearsal ledger` prints.
+  const brier = panel(page, "ledger", "tiles").locator(".tile").filter({ hasText: "Brier score" });
+  await expect(brier.locator("b")).toHaveText("0.109");
+  await expect(brier.locator("small")).toHaveText("2 forecasts with named outcomes · best baseline 0.250 (global base rate) · lower is better");
   await expect(panel(page, "ledger", "reliability")).toHaveAttribute("data-state", "filled");
 });
 
@@ -153,9 +157,10 @@ test("an earlier reply updates the same forecast in the browser, CSV and CLI", a
   expect(await drop()).toBe(1);
   await expect(maya.first()).toContainText("Yes, 15 m");
   await expect(maya.first()).toContainText("score unchanged");
-  await expect(maya.first().locator("[data-score]")).toContainText("0.29");
+  // 62% that came true, (p − y)²: 0.1444, the same before and after the correction.
+  await expect(maya.first().locator("[data-score]")).toContainText("0.14");
   await expect(maya.nth(1)).toContainText("Yes, 2 h");
-  await expect(maya.nth(1).locator("s")).toHaveText("0.29");
+  await expect(maya.nth(1).locator("s")).toHaveText("0.14");
   expect(await tiles.innerText()).toBe(before);
   await expect(panel(page, "ledger", "reliability")).toContainText("2 forecasts");
 
@@ -166,8 +171,8 @@ test("an earlier reply updates the same forecast in the browser, CSV and CLI", a
   const cli = execFileSync(join(ROOT, "target", "debug", "rehearsal"), ["--data", live.data, "ledger"], { encoding: "utf8" });
   const lines = cli.split("\n").filter((line) => line.startsWith("Maya:"));
   expect(lines).toHaveLength(2);
-  expect(lines[0]).toMatch(/Yes, 15 m.*0\.29.*correction/);
-  expect(lines[1]).toMatch(/Yes, 2 h.*0\.29.*superseded/);
+  expect(lines[0]).toMatch(/Yes, 15 m.*0\.14.*correction/);
+  expect(lines[1]).toMatch(/Yes, 2 h.*0\.14.*superseded/);
 
   expect(await drop()).toBe(0);
   expect(await csv()).toBe(exported);
