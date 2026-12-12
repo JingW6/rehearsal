@@ -374,11 +374,24 @@ pub(crate) fn read_events<P: rusqlite::Params>(
     condition: &str,
     params: P,
 ) -> Result<Vec<(i64, Event)>, StoreError> {
+    // Retention can replace a shared archive with one blob per record.
+    // Keep the original append-only row intact, including its provenance.
+    let evidence = if table == "observed" && conn.table_exists(None, "record_evidence").sql()? {
+        "LEFT JOIN record_evidence ON record_evidence.record = observed.seq"
+    } else {
+        ""
+    };
+    let fields = if evidence.is_empty() {
+        "fields"
+    } else {
+        "CASE WHEN hash IS NULL OR erased THEN fields
+          ELSE json_set(fields, '$.raw_ref', 'blob://' || hash) END"
+    };
     let mut q = conn
         .prepare(&format!(
-            "SELECT seq, id, type, at, recorded_at, entities, fields, content_key, supersedes,
+            "SELECT seq, id, type, at, recorded_at, entities, {fields}, content_key, supersedes,
                     deleted, erased
-             FROM {table} WHERE {condition} ORDER BY seq"
+             FROM {table} {evidence} WHERE {condition} ORDER BY seq"
         ))
         .sql()?;
     let rows = q

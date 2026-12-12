@@ -288,3 +288,20 @@ fn a_change_as_scope_sends_it_is_applied_and_the_source_after_it_comes_back() {
     assert!(!off.enabled);
     assert!(apply(serde_json::json!({"action": "enable", "source": "nowhere"})).is_err());
 }
+
+#[test]
+fn registering_an_export_cannot_reopen_or_widen_an_existing_source() {
+    let db = db("export-scope");
+    let book = Book::open(&db).unwrap();
+    let mail = SourceId::new("mail");
+    let now = t("2026-12-08T10:00:00Z");
+    assert!(book.add_export(&mail, now).unwrap());
+    assert!(book.get(&mail).unwrap().unwrap().may_keep_archive());
+    book.remove(&mail, Effect::Allow, &Rule::new(On::All, ""))
+        .unwrap();
+    book.allow(&mail, &person("one@example.org")).unwrap();
+    let restricted = book.get(&mail).unwrap().unwrap();
+    assert!(!restricted.may_keep_archive());
+    assert!(!book.add_export(&mail, now).unwrap());
+    assert_eq!(book.get(&mail).unwrap().unwrap(), restricted);
+}

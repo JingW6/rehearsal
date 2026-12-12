@@ -185,3 +185,214 @@ fn a_bad_page_is_refused_and_says_which_record() {
     assert!(shown.contains("chat: on"), "{shown}");
     assert!(shown.contains("not read yet"), "{shown}");
 }
+
+// #64. A real unrestricted import has the old shared raw_ref and one attachment,
+// even though two records cite it. Tighten scope *after* a snapshot was taken.
+#[test]
+fn retention_reviews_before_erasing_and_preserves_allowed_citations() {
+    use kernel::api::{Cut, LogId, Row, Store};
+    use kernel::nouns::{EntityId, SourceId, Time};
+    use store::{Db, rusqlite::Connection};
+
+    let folder = Folder(scratch("retention"));
+    let root = &folder.0;
+    let path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../server/tests/fixtures/mail/first.mbox");
+    let original = fs::read(&path).unwrap();
+    ok(rehearsal(
+        root,
+        &["add", path.to_str().unwrap(), "--source", "mail"],
+        None,
+    ));
+    ok(rehearsal(root, &["down"], None));
+    let inbox = root.join("inbox");
+    let matched = inbox.join("confidential.mbox");
+    fs::write(&matched, &original).unwrap();
+    fs::write(inbox.join("first.mbox"), "unrelated").unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&path, inbox.join("link.mbox")).unwrap();
+
+    let db = Db::open(root).unwrap();
+    let cut = Cut {
+        recorded_at: Time::LATEST,
+    };
+    let before = db.read(LogId::Observed, &cut).unwrap();
+    let [Row::Event(allowed), Row::Event(blocked)] = before.rows.as_slice() else {
+        panic!()
+    };
+    let raw = allowed.fields["raw_ref"]
+        .as_text()
+        .unwrap()
+        .strip_prefix("blob://")
+        .unwrap();
+    assert_eq!(db.blob(raw).unwrap().unwrap(), original);
+    assert_eq!(blocked.fields["raw_ref"], allowed.fields["raw_ref"]);
+    db.put_vector(&blocked.id, "fixture", &[0.14, 0.31])
+        .unwrap();
+    db.put_vector(&allowed.id, "fixture", &[0.7, 0.9]).unwrap();
+    let secret = blocked.fields["body_text"].as_text().unwrap();
+    let memory = memory::Memory::open(&db).unwrap();
+    memory
+        .store_episode(
+            &memory::Episode {
+                id: "ep".into(),
+                thread: "thread".into(),
+                importance: 0.5,
+                about: vec![EntityId::new("invented")],
+                lines: vec![memory::Line {
+                    record: blocked.id.clone(),
+                    source: SourceId::new("mail"),
+                    at: blocked.at,
+                    from: "me".into(),
+                    text: secret.into(),
+                }],
+            },
+            blocked.recorded_at,
+        )
+        .unwrap();
+    db.write_sql(|tx| {
+        tx.execute_batch("CREATE TABLE gateway_cache(key TEXT PRIMARY KEY,text TEXT);
+          INSERT INTO gateway_cache VALUES ('cached','Could you both');
+          INSERT INTO memory_cards VALUES ('invented',1,'{}','Could you both',0);
+          INSERT INTO memory_claims VALUES ('claim','invented','Could you both','reply','inferred',NULL,0);
+          INSERT INTO runs (frame,run,as_of,cut,recorded_at) VALUES ('{}',1,0,0,0),
+           ('{}',2,9999999999,9999999999,9999999999);")?;
+        tx.execute("INSERT INTO memory_links VALUES ('claim',?1,'ep',0,0,0)",[blocked.id.as_str()])?;
+        tx.execute("INSERT INTO ingest_keeps VALUES (?1,'mail',?2,NULL,?3)",store::rusqlite::params![blocked.id.as_str(),raw,original])?;
+        Ok(())
+    }).unwrap();
+    let snapshot = db.snapshot(Time(123)).unwrap();
+    drop(db);
+    ok(rehearsal(
+        root,
+        &["scope", "block", "mail", "person", "dan@example.org"],
+        None,
+    ));
+    let busy = rehearsal(root, &["retention", "--apply"], None);
+    assert!(
+        !busy.status.success() && text(&busy).contains("rehearsal down"),
+        "{}",
+        text(&busy)
+    );
+    ok(rehearsal(root, &["down"], None));
+
+    let live = root.join("rehearsal.db");
+    let saved = [fs::read(&live).unwrap(), fs::read(&snapshot).unwrap()];
+    let dry = ok(rehearsal(root, &["retention", "--dry-run"], None));
+    for expected in [
+        raw,
+        allowed.id.as_str(),
+        blocked.id.as_str(),
+        "inbox=1",
+        "blobs=1",
+        "snapshots=",
+    ] {
+        assert!(dry.contains(expected), "missing {expected} in {dry}");
+    }
+    assert!(!dry.contains("snapshots=0"), "{dry}");
+    for private in [
+        "confidential",
+        "example.org",
+        "shared folder",
+        "Could you both",
+    ] {
+        assert!(!dry.contains(private), "{dry}");
+    }
+    assert!(
+        !rehearsal(root, &["retention", "--apply"], Some("no\n"))
+            .status
+            .success()
+    );
+    assert_eq!(fs::read(&live).unwrap(), saved[0]);
+    assert_eq!(fs::read(&snapshot).unwrap(), saved[1]);
+    assert_eq!(fs::read(&matched).unwrap(), original);
+
+    ok(rehearsal(root, &["retention", "--apply"], Some("erase\n")));
+    assert!(!matched.exists());
+    assert_eq!(fs::read(&path).unwrap(), original);
+    assert_eq!(fs::read(inbox.join("first.mbox")).unwrap(), b"unrelated");
+    #[cfg(unix)]
+    assert!(inbox.join("link.mbox").is_symlink());
+    for path in [&live, &snapshot] {
+        let c = Connection::open(path).unwrap();
+        let count = |sql: &str| c.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap();
+        assert_eq!(count("SELECT count(*) FROM observed"), 2);
+        assert_eq!(
+            count(
+                "SELECT count(*) FROM observed WHERE erased AND fields='{}' AND content_key IS NULL"
+            ),
+            1
+        );
+        assert_eq!(
+            count(
+                "SELECT count(*) FROM runs WHERE (run=1 AND replayable) OR (run=2 AND NOT replayable)"
+            ),
+            2
+        );
+        for table in [
+            "ingest_keeps",
+            "memory_lines",
+            "memory_vectors",
+            "memory_search",
+            "memory_claims",
+            "memory_cards",
+            "gateway_cache",
+        ] {
+            assert_eq!(
+                count(&format!("SELECT count(*) FROM {table}")),
+                0,
+                "{table}"
+            );
+        }
+        assert_eq!(
+            count("SELECT count(*) FROM vectors WHERE embedding IS NOT NULL"),
+            1
+        );
+        assert_eq!(
+            count("SELECT count(*) FROM search WHERE search MATCH 'both'"),
+            0
+        );
+    }
+    fn scan(dir: &Path) {
+        for entry in fs::read_dir(dir).unwrap() {
+            let p = entry.unwrap().path();
+            if p.is_symlink() {
+                continue;
+            }
+            if p.is_dir() {
+                scan(&p);
+                continue;
+            }
+            assert!(
+                !fs::read(&p)
+                    .unwrap()
+                    .windows(b"Could you both".len())
+                    .any(|w| w == b"Could you both"),
+                "{}",
+                p.display()
+            );
+        }
+    }
+    scan(root);
+    let db = Db::open(root).unwrap();
+    assert!(db.blob(raw).unwrap().is_none());
+    let after = db.read(LogId::Observed, &cut).unwrap();
+    let Row::Event(event) = &after.rows[0] else {
+        panic!()
+    };
+    assert_eq!(event.id, allowed.id);
+    let hash = event.fields["raw_ref"]
+        .as_text()
+        .unwrap()
+        .strip_prefix("blob://")
+        .unwrap();
+    let evidence = db.blob(hash).unwrap().unwrap();
+    let stored: kernel::nouns::Event = serde_json::from_slice(&evidence).unwrap();
+    assert_eq!(stored.id, event.id);
+    assert_eq!(stored.fields["body_text"], allowed.fields["body_text"]);
+    assert_eq!(db.search("shared").unwrap(), vec![allowed.id.clone()]);
+    let projections = db.projections().unwrap();
+    db.rebuild_projections().unwrap();
+    assert_eq!(db.projections().unwrap(), projections);
+    assert!(ok(rehearsal(root, &["retention"], None)).contains("originals=0"));
+}

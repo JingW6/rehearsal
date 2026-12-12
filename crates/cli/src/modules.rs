@@ -34,6 +34,7 @@ pub fn commands() -> Vec<CommandModule> {
         crate::shell::module(),
         // 2.1 · records in: sync, add, ingest --stdin, scope.
         crate::records::module(),
+        crate::retention::module(),
         // 2.4 · screens: ledger.
         crate::ledger::module(),
     ]

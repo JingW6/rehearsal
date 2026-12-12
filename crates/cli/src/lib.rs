@@ -8,4 +8,5 @@
 pub mod ledger;
 pub mod modules;
 pub mod records;
+pub mod retention;
 pub mod shell;
