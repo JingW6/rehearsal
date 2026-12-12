@@ -162,3 +162,84 @@ test("served live, no screen shows the example data the screens were built with"
   const fixture = await page.request.get("/fixtures/ledger/filled.json");
   expect(fixture.status()).toBe(404);
 });
+
+test("Ledger pages by forecast, keeps the reader in place on sync and reaches both ends by keyboard", async ({ page, live }) => {
+  await enter(page, live, "/ledger");
+  expect((await page.request.post("/test/history")).ok()).toBe(true);
+  const forecasts = panel(page, "ledger", "forecasts");
+  const rows = forecasts.locator("tbody tr");
+  await expect(rows).toHaveCount(51);
+  await expect(rows.first()).toContainText("Reader103:");
+  await expect(rows.nth(49)).toContainText("correction");
+  await expect(rows.last()).toHaveClass("was");
+  const nav = forecasts.getByRole("navigation").first();
+  const older = nav.getByRole("button", { name: "Older", exact: true });
+  await older.focus();
+  await page.keyboard.press("Enter");
+  await expect(rows.first()).toContainText("Reader53:");
+  await expect(rows.last()).toContainText("Reader4:");
+  await expect(older).toBeFocused();
+  await mark(page);
+  await rows.nth(20).evaluate((r) => r.scrollIntoView({ block: "center" }));
+  const y = await page.evaluate(() => window.scrollY);
+  expect(y).toBeGreaterThan(400);
+  expect((await page.request.post("/test/history?more")).ok()).toBe(true);
+  await expect(nav).toContainText("52–101 of 104");
+  await expect(rows.first()).toContainText("Reader53:");
+  await expect(older).toBeFocused();
+  expect(await page.evaluate(() => window.scrollY)).toBe(y);
+  // A correction adds height above the reader. The same forecast must stay in view.
+  const anchor = row(page, /^Reader33:/);
+  const top = () => anchor.evaluate((r) => r.getBoundingClientRect().top);
+  const before = await top();
+  expect((await page.request.post("/test/history?correction")).ok()).toBe(true);
+  await expect(rows).toHaveCount(51);
+  await expect.poll(top).toBeCloseTo(before, 0);
+  await expect(older).toBeFocused();
+  await nav.getByRole("button", { name: "Oldest" }).press("Space");
+  await expect(rows.last()).toContainText("Reader1:");
+  await expect(older).toBeDisabled();
+  await nav.getByRole("button", { name: "Newer" }).press("Enter");
+  await expect(rows.first()).toContainText("Reader53:");
+  await nav.getByRole("button", { name: "Newest" }).press("Enter");
+  await expect(rows.first()).toContainText("Reader99999:");
+  await stillMarked(page);
+});
+
+test("10,000 settled replies keep the live Ledger payload and DOM bounded", async ({ page, live }) => {
+  test.setTimeout(180_000);
+  // Populating the debug store is outside the measurement.
+  const response = await page.request.post("/test/history?benchmark", {
+    timeout: 150_000,
+    headers: { Authorization: `Bearer ${live.token}` },
+  });
+  expect(response.ok()).toBe(true);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Performance.enable");
+  const ledger = page.waitForResponse((r) => new URL(r.url()).pathname === "/view/ledger");
+  await enter(page, live, "/ledger");
+  const measured = await page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+    const view = performance.getEntriesByType("resource").find((r) => r.name.endsWith("/view/ledger")) as PerformanceResourceTiming;
+    return {
+      elapsedMs: performance.now(),
+      afterResponseMs: performance.now() - view.responseEnd,
+      elements: document.querySelectorAll("*").length,
+      height: document.documentElement.scrollHeight,
+      rows: document.querySelectorAll(".led tbody tr").length,
+    };
+  });
+  const metrics = (await cdp.send("Performance.getMetrics")).metrics;
+  const heapBytes = metrics.find((m) => m.name === "JSHeapUsedSize")!.value;
+  const bytes = (await (await ledger).body()).byteLength;
+  console.log("Ledger, 10,000 forecasts", { ...measured, bytes, heapBytes });
+  expect(measured.rows).toBe(51);
+  expect(measured.elements).toBeLessThan(1200);
+  expect(bytes).toBeLessThan(32_768);
+  await expect(panel(page, "ledger", "tiles")).toContainText("9,999");
+  await expect(panel(page, "ledger", "reliability")).toContainText("10,000 forecasts");
+  await expect(row(page, /^Reader10000:/)).toBeVisible();
+  await page.getByRole("button", { name: "Oldest" }).first().click();
+  await expect(row(page, /^Reader1:/)).toBeVisible();
+});

@@ -1,4 +1,5 @@
-import type { LedgerRow, LedgerView, Panel as PanelState, Reliability, Said } from "../view";
+import { Component, useCallback, useState, type ReactNode } from "react";
+import type { ForecastPage, Forecasts, LedgerRow, LedgerView, Panel as PanelState, Reliability, Said } from "../view";
 import { isLive, pick, useView } from "../data/source";
 import { Frame } from "../app/App";
 import { Btn, Buttons, Head } from "../app/common";
@@ -71,8 +72,128 @@ function ReliabilityChart({ d }: { d: Reliability }) {
   );
 }
 
+type Go = (through?: number) => void;
+
+function Paging({ page, go, bottom = false }: { page: ForecastPage; go: Go; bottom?: boolean }) {
+  const { through, total, size } = page;
+  const start = total - through + 1;
+  const end = Math.min(total, start + size - 1);
+  const button = (label: string, disabled: boolean, target?: number) => (
+    <button type="button" className="btn btn-s" aria-disabled={disabled} onClick={() => {
+      if (disabled) return;
+      go(target);
+      if (bottom) {
+        const top = document.getElementById("forecast-pages");
+        top?.querySelector<HTMLButtonElement>(`[data-move="${label}"]`)?.focus({ preventScroll: true });
+        top?.scrollIntoView({ block: "start" });
+      }
+    }} data-move={label}>{label}</button>
+  );
+  return (
+    <nav className="forecast-pages" id={bottom ? undefined : "forecast-pages"} aria-label={bottom ? "More forecasts" : "Forecast pages"}>
+      <span aria-live={bottom ? "off" : "polite"}>{start.toLocaleString()}–{end.toLocaleString()} of {total.toLocaleString()} forecasts</span>
+      <div className="actions">
+        {button("Newest", through === total)}
+        {button("Newer", through === total, through + size >= total ? undefined : through + size)}
+        {button("Older", through <= size, through - size)}
+        {button("Oldest", through <= size, (through - 1) % size + 1)}
+      </div>
+    </nav>
+  );
+}
+
+/** The standalone fixtures have no server to page them. Count a correction and
+ * the resolution(s) below it as one forecast, just as the live route does. */
+function fixturePage(rows: LedgerRow[], cursor?: number): Forecasts {
+  const size = 50;
+  if (rows.length <= size) return { rows };
+  const starts: number[] = [];
+  rows.forEach((r, i) => {
+    if (!("superseded" in r && r.superseded)) starts.push(i);
+  });
+  const total = starts.length;
+  const through = cursor ?? total;
+  const start = total - through;
+  return { rows: rows.slice(starts[start], starts[start + size]), page: { through, total, size } };
+}
+
+type Anchor = { row: Element; top: number } | null;
+
+/** A correction above the viewport can change row heights. Measure just before
+ * React updates the table so a slow response never undoes a scroll while waiting. */
+class KeepPosition extends Component<{ through?: number; children: ReactNode }> {
+  getSnapshotBeforeUpdate(previous: Readonly<{ through?: number }>): Anchor {
+    if (!previous.through || previous.through !== this.props.through) return null;
+    for (const row of document.querySelectorAll(".led tbody tr")) {
+      const { top, bottom } = row.getBoundingClientRect();
+      if (bottom > 0) return top < window.innerHeight ? { row, top } : null;
+    }
+    return null;
+  }
+
+  componentDidUpdate(_: unknown, __: unknown, anchor: Anchor) {
+    if (anchor?.row.isConnected && window.scrollY > 0) {
+      window.scrollBy(0, anchor.row.getBoundingClientRect().top - anchor.top);
+    }
+  }
+
+  render() {
+    return this.props.children;
+  }
+}
+
+function ForecastTable({ data, through, go }: { data: Forecasts; through?: number; go: Go }) {
+  const { rows, page } = data.page ? data : fixturePage(data.rows, through);
+  const pages = page && (page.total > page.size || page.through < page.total) ? page : null;
+  return (
+    <KeepPosition through={page?.through}>
+      {pages && <Paging page={pages} go={go} />}
+      <Table className={pages ? "led paged" : "led"} label="Forecasts" head={["Forecast", { label: "Said", className: "num" }, "Due", "Result", { label: "Score", className: "num" }, "What changed"]}>
+        {rows.map((r, i) => {
+          const scored = r.result !== "open" && r.result !== "void";
+          return (
+            <tr key={r.rowKey ?? i} className={scored && r.superseded ? "was" : undefined}>
+              <td>
+                {r.text}
+                {r.context && <span className="src"> {r.context}</span>}
+                {scored && r.correction && (
+                  <>
+                    {" "}
+                    <span className="tag">correction</span>
+                  </>
+                )}
+              </td>
+              <td className="p">{said(r.said)}</td>
+              <td>{r.due}</td>
+              <td>
+                <Result r={r} />
+              </td>
+              <td className="p" data-score="">
+                {scored ? r.superseded ? <s>{r.score}</s> : r.score : ""}
+                {scored && r.baseline && <small>{r.baseline}</small>}
+              </td>
+              <td>{scored ? r.changed : ""}</td>
+            </tr>
+          );
+        })}
+      </Table>
+      {pages && <Paging page={pages} go={go} bottom />}
+    </KeepPosition>
+  );
+}
+
 export function Ledger({ which }: { which: string }) {
-  const vs = useView<LedgerView>("ledger", undefined, which);
+  const [request, setRequest] = useState<{ through?: number }>({});
+  const go: Go = (through) => setRequest({ through });
+  const query = useCallback((last?: LedgerView) => {
+    const panel = last?.panels.forecasts;
+    const page = panel?.status === "ready" ? panel.data.page : undefined;
+    // Follow the head until the reader moves into the table or to an older page.
+    const scrolled = (document.querySelector(".led")?.getBoundingClientRect().top ?? 0) < 0;
+    const through = page && (page.through < page.total || scrolled) ? page.through : request.through;
+    return through ? `?through=${through}` : "";
+  }, [request]);
+  const vs = useView<LedgerView>("ledger", undefined, which, isLive() ? query : undefined);
   const p = <T,>(f: (v: LedgerView) => PanelState<T>) => pick(vs, f);
   return (
     <Frame vs={vs} title="Ledger" settings={vs.status === "ready" ? vs.view.settings : undefined}>
@@ -103,35 +224,7 @@ export function Ledger({ which }: { which: string }) {
         </Panel>
         <Panel id="ledger.forecasts" title="Forecasts" note="newest first" flush panel={p((v) => v.panels.forecasts)} isEmpty={(d) => d.rows.length === 0} empty="No forecasts yet. Each prediction is written here before its answer is known.">
           {(d) => (
-            <Table className="led" label="Forecasts" head={["Forecast", { label: "Said", className: "num" }, "Due", "Result", { label: "Score", className: "num" }, "What changed"]}>
-              {d.rows.map((r, i) => {
-                const scored = r.result !== "open" && r.result !== "void";
-                return (
-                  <tr key={i} className={scored && r.superseded ? "was" : undefined}>
-                    <td>
-                      {r.text}
-                      {r.context && <span className="src"> {r.context}</span>}
-                      {scored && r.correction && (
-                        <>
-                          {" "}
-                          <span className="tag">correction</span>
-                        </>
-                      )}
-                    </td>
-                    <td className="p">{said(r.said)}</td>
-                    <td>{r.due}</td>
-                    <td>
-                      <Result r={r} />
-                    </td>
-                    <td className="p" data-score="">
-                      {scored ? r.superseded ? <s>{r.score}</s> : r.score : ""}
-                      {scored && r.baseline && <small>{r.baseline}</small>}
-                    </td>
-                    <td>{scored ? r.changed : ""}</td>
-                  </tr>
-                );
-              })}
-            </Table>
+            <ForecastTable data={d} through={request.through} go={go} />
           )}
         </Panel>
         <div className="two">
