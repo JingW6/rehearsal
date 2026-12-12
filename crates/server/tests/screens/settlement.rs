@@ -11,7 +11,7 @@ struct Replay(wire::Loop);
 
 impl Hooks for Replay {
     fn open(&self, db: &Db, event: &Event, now: Time) -> Result<(), String> {
-        Fixed::open(&self.0.scoring(), db, event, now)
+        Fixed::open(&self.0.scoring(), db, event, now).map(|_| ())
     }
 
     fn settle(&self, db: &Db, now: Time) -> Result<(), String> {

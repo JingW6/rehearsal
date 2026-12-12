@@ -24,6 +24,9 @@ sources = { path = "../sources" }
 scoring = { path = "../scoring" }
 stats = { path = "../stats" }
 forms = { path = "../forms" }
+# Issue #56: committed episodes reach memory's write path through the gateway, and cited
+# beliefs are stepped when the ledger settles.
+gateway = { path = "../gateway" }
 # Package 3.3: the judge's spot checks, and the reply text memory holds for each.
 judge = { path = "../judge" }
 memory = { path = "../memory" }

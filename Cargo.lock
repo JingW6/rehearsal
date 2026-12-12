@@ -449,6 +449,7 @@ dependencies = [
  "schedule",
  "serde_json",
  "server",
+ "sources",
  "store",
 ]
 

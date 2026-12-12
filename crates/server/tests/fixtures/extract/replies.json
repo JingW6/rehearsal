@@ -1,0 +1,34 @@
+{
+  "The draft is in the shared folder.": {
+    "candidates": [
+      {
+        "about": "maya",
+        "situation": "she shares a draft for review",
+        "behaviour": "puts it in the shared folder and writes to say so",
+        "evidence": ["The draft is in the shared folder."],
+        "op": "add",
+        "target": null
+      },
+      {
+        "about": "maya",
+        "situation": "a draft is due",
+        "behaviour": "asks for comments by Friday",
+        "evidence": [],
+        "op": "add",
+        "target": null
+      }
+    ]
+  },
+  "Done, two small notes in the margin.": {
+    "candidates": [
+      {
+        "about": "maya",
+        "situation": "Sam asks her to look at a section the same day",
+        "behaviour": "replies with notes in the margin within two hours",
+        "evidence": ["Done, two small notes in the margin."],
+        "op": "add",
+        "target": null
+      }
+    ]
+  }
+}
