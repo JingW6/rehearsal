@@ -2653,6 +2653,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "commitments",
+ "evals",
  "forms",
  "futures-util",
  "gateway",
@@ -2662,6 +2663,7 @@ dependencies = [
  "jsonschema",
  "judge",
  "kernel",
+ "learn",
  "memory",
  "privacy",
  "schedule",
