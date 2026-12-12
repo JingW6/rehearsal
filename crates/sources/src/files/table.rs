@@ -502,7 +502,7 @@ fn row(
             // Credit and debit: one of the two holds the amount.
             let credit = f.credit.as_deref().map(cell).unwrap_or_default();
             let debit = f.debit.as_deref().map(cell).unwrap_or_default();
-            match (credit.is_empty(), debit.is_empty()) {
+            let amount = match (credit.is_empty(), debit.is_empty()) {
                 (false, true) => decimal::parse(credit, m.decimal_comma)?,
                 (true, false) => decimal::negate(&decimal::parse(debit, m.decimal_comma)?),
                 (true, true) => {
@@ -515,15 +515,22 @@ fn row(
                         "field `{name}`: both money in and money out are filled"
                     ));
                 }
+            };
+            // Both columns have already been normalised to a decimal point.
+            if matches!(f.kind, FieldType::Text | FieldType::Decimal) {
+                return Ok(Some(Value::Text(amount)));
             }
+            amount
         };
         if raw.is_empty() {
             return Ok(None);
         }
         let bad = |what: &str| format!("field `{name}`: `{raw}` is not {what}");
         Ok(Some(match f.kind {
-            FieldType::Text => Value::Text(raw.clone()),
-            FieldType::Decimal => {
+            FieldType::Text if name != "amount" || m.record.as_deref() != Some("transaction") => {
+                Value::Text(raw.clone())
+            }
+            FieldType::Text | FieldType::Decimal => {
                 Value::Text(decimal::parse(&raw, m.decimal_comma).map_err(|_| bad("an amount"))?)
             }
             FieldType::Number => {
@@ -546,9 +553,7 @@ fn row(
     if m.record.as_deref() == Some("transaction") {
         let text = |name: &str| fields.get(name).map(|v| v.to_string());
         let amount = match fields.get("amount") {
-            Some(Value::Text(a)) => {
-                decimal::parse(a, m.decimal_comma).map_err(|e| format!("field `amount`: {e}"))?
-            }
+            Some(Value::Text(a)) => a.clone(),
             Some(_) => return Err("field `amount` is not an amount".into()),
             None => return Err("field `amount` is empty".into()),
         };

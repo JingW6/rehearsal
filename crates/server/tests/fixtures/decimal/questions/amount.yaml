@@ -1,0 +1,6 @@
+question: fx/amount-v1
+about: fx/account
+answer: {number: {unit: "decimal:USD"}}
+horizon: 2d
+settle: {latest: {event: transaction, field: amount}}
+controlled_by: others

@@ -14,7 +14,12 @@ use store::{Db, Target};
 pub fn populate(db: &Db, now: Time, count: usize) {
     let world = server::wire::world(db).unwrap();
     let template = world.schema.questions.values().next().unwrap();
-    let setup = SetupKey::for_template(&world.schema, &template.question, None, None).unwrap();
+    let declared = server::wire::Loop::read(db)
+        .unwrap()
+        .scoring()
+        .observer_keys;
+    let setup =
+        SetupKey::for_template(&world.schema, &template.question, &declared, None, None).unwrap();
     let digest = setup.digest();
     let forgotten = EntityId::new("forgotten");
     let mut events = Vec::new();
@@ -56,15 +61,15 @@ pub fn populate(db: &Db, now: Time, count: usize) {
         let resolution = format!("result-{i}");
         let by = SettledBy::Observer("scoring/reply".into());
         let yes = Resolved::Value(Value::Text("yes".into()));
-        let score = |of: &str, value| {
+        let score = |of: &str, value: f64| {
             Row::Score(Score {
                 id: format!("score-{of}"),
                 forecast: id.clone(),
                 of: of.into(),
                 rule: Rule::Brier,
-                value,
+                value: kernel::ledger::Loss::Number(value),
                 baselines: ["global_base_rate", "past_frequency", "last_outcome"]
-                    .map(|key| (key.into(), 0.5))
+                    .map(|key| (key.into(), kernel::ledger::Loss::Number(0.5)))
                     .into(),
                 setup: digest.clone(),
                 recorded_at: at,
@@ -134,7 +139,12 @@ fn forecast(template: &QuestionTemplate, setup: &SetupKey, i: usize, at: Time) -
 pub fn newest(db: &Db, now: Time) {
     let world = server::wire::world(db).unwrap();
     let template = world.schema.questions.values().next().unwrap();
-    let setup = SetupKey::for_template(&world.schema, &template.question, None, None).unwrap();
+    let declared = server::wire::Loop::read(db)
+        .unwrap()
+        .scoring()
+        .observer_keys;
+    let setup =
+        SetupKey::for_template(&world.schema, &template.question, &declared, None, None).unwrap();
     let f = forecast(template, &setup, 99999, now);
     db.append(LogId::Ledger, now, &[Row::Forecast(f)], None)
         .unwrap();

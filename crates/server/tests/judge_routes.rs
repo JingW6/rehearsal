@@ -165,6 +165,7 @@ fn judged_folder(root: &Path) {
         horizon: question.due,
         seed: 1,
         setup: SetupKey {
+            observer: None,
             template: question.template.clone(),
             behaviours: Vec::new(),
             model: None,

@@ -202,9 +202,12 @@ impl Learn<'_> {
                 continue;
             }
             let Some(s) = f.score else { continue };
+            let Some(score) = s.value.as_number() else {
+                continue;
+            };
             out.entry((q.template.clone(), q.opened)).or_insert(Point {
-                score: s.value,
-                past: s.baselines.get(PAST_FREQUENCY).copied(),
+                score,
+                past: s.baselines.get(PAST_FREQUENCY).and_then(|p| p.as_number()),
                 at: s.recorded_at,
             });
         }

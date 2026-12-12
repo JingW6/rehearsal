@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use kernel::api::{LogId, Row, Store};
 use kernel::engine::Frame;
 use kernel::ledger::{
-    BehaviourKey, Forecast, Origin, Resolution, Resolved, Score, SettledBy, SetupKey, digest,
+    BehaviourKey, Forecast, Loss, Origin, Resolution, Resolved, Score, SettledBy, SetupKey, digest,
 };
 use kernel::nouns::{BehaviourId, EntityId, KindId, QuestionTemplateId, Span, Time, Value};
 use kernel::questions::{AnswerShape, Controller, Distribution, Quantile, Question};
@@ -160,6 +160,9 @@ pub fn forecast(
     let answer = match &distribution {
         Distribution::Outcomes(_) => AnswerShape::Outcomes(vec!["yes".into(), "no".into()]),
         Distribution::Quantiles { unit, .. } => AnswerShape::Number { unit: unit.clone() },
+        Distribution::Decimal { unit, .. } => AnswerShape::Number {
+            unit: format!("decimal:{unit}"),
+        },
     };
     let question = Question {
         template: template.clone(),
@@ -183,6 +186,7 @@ pub fn forecast(
         seed: 1,
         setup: SetupKey {
             template,
+            observer: None,
             behaviours: setup,
             model: None,
             prompts: None,
@@ -213,10 +217,10 @@ pub fn score(f: &Forecast, of: &Resolution, value: f64, baselines: &[(&str, f64)
         forecast: f.id.clone(),
         of: of.id.clone(),
         rule: kernel::ledger::Rule::Brier,
-        value,
+        value: Loss::Number(value),
         baselines: baselines
             .iter()
-            .map(|(k, v)| ((*k).to_owned(), *v))
+            .map(|(k, v)| ((*k).to_owned(), Loss::Number(*v)))
             .collect(),
         setup: f.frame.setup.digest(),
         recorded_at: of.recorded_at,
@@ -230,7 +234,7 @@ pub fn score(f: &Forecast, of: &Resolution, value: f64, baselines: &[(&str, f64)
 pub fn settled(f: &Forecast, found: Value, at: Time, baselines: &[(&str, f64)]) -> Vec<Row> {
     let (_, value) = kernel::ledger::score(&f.distribution, &found).expect("the value fits");
     let r = resolution(f, found, at);
-    let s = score(f, &r, value, baselines);
+    let s = score(f, &r, value.as_number().unwrap(), baselines);
     vec![Row::Forecast(f.clone()), Row::Resolution(r), Row::Score(s)]
 }
 

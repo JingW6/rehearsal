@@ -351,10 +351,10 @@ impl Learn<'_> {
                 forecast: f.forecast,
                 value: f.value,
                 known: f.known,
-                score: f.score.map(|s| s.value),
+                score: f.score.and_then(|s| s.value.as_number()),
                 past: f
                     .score
-                    .and_then(|s| s.baselines.get(PAST_FREQUENCY).copied()),
+                    .and_then(|s| s.baselines.get(PAST_FREQUENCY).and_then(|p| p.as_number())),
             })
             .collect();
         let mut asked: Option<Result<Proposed>> = None;

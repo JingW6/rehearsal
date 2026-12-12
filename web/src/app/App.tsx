@@ -105,7 +105,7 @@ function Missing() {
         <div>
           <h1 tabIndex={-1}>No such screen</h1>
           <p>
-            The screens are listed on the left. <Home />.
+            Choose a screen from the navigation. <Home />.
           </p>
         </div>
       </div>

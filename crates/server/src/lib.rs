@@ -30,6 +30,7 @@
 
 pub mod client;
 pub mod commands;
+pub mod context_items;
 mod down;
 pub mod events;
 pub mod fidelity_routes;

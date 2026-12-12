@@ -22,7 +22,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use kernel::api::{self, Cut, KernelError, LogId, ObserverFor, Row, Store};
 use kernel::engine::{self, Forms, Frame, View, World};
-use kernel::ledger::{Forecast, Origin, SetupKey, digest};
+use kernel::ledger::{Forecast, ObserverKey, Origin, SetupKey, digest};
 use kernel::nouns::{
     Belief, Change, Choice, ChoiceTemplateId, EntityId, Event, EventId, EventType, Inject,
     QuestionTemplateId, SourceId, Span, Time, Value,
@@ -33,8 +33,8 @@ use crate::calendar::{Calendars, Window};
 use crate::calibrate;
 use crate::ledger::Ledger;
 use crate::observe::{
-    Handles, Lines, MESSAGE, carriers, conversation, is_about, is_from, recipients, sent_by,
-    sources_of, thread_of,
+    Handles, Lines, MESSAGE, carriers, conversation, is_about, is_from, recipients, reply_key,
+    sent_by, sources_of, thread_of,
 };
 use crate::wording::Wording;
 
@@ -120,7 +120,8 @@ impl Predictor for Engine<'_, '_> {
             }
         }
         let logs: Vec<_> = runs.iter().map(|r| r.log(seen.history, frame)).collect();
-        api::ask(question, self.observers, &logs)
+        question
+            .ask(self.observers, &logs)
             .map_err(|e| e.to_string())?
             .distribution
             .ok_or_else(|| format!("no run answered {}", question.template))
@@ -140,7 +141,11 @@ pub struct Opened {
 }
 
 /// The loop over one world: which records open which questions, whose working hours
-/// count, who you are, and the model and prompt set of the set-up.
+/// count, who you are, and what identifies its set-up beyond the schema.
+///
+/// A forecast is filed under the set-up key [`SetupKey::for_template`] makes from the
+/// schema and these three. Change any of them and the forecasts after it start a new
+/// track record.
 pub struct Scoring<'w> {
     world: &'w World,
     pub(crate) handles: Handles,
@@ -149,8 +154,17 @@ pub struct Scoring<'w> {
     /// Your own entity, if the world models you. You never open a question about
     /// yourself.
     pub you: Option<EntityId>,
+    /// The model the predictor calls, as the gateway's endpoint names it. None while
+    /// the predictor calls no model, as the engine playing shipped forms does.
     pub model: Option<String>,
+    /// The prompt set the predictor's calls use: the gateway registry's `set_id`, the
+    /// digest of every pinned prompt. None while it calls no model.
     pub prompts: Option<String>,
+    /// The named observers this loop settles with, each as its supplier declares it:
+    /// its version and the event types it reads. A question settled by an observer not
+    /// declared here is not forecast, since its key could not follow what the observer
+    /// reads.
+    pub observer_keys: Vec<ObserverKey>,
     pub(crate) wording: Wording,
 }
 
@@ -164,6 +178,7 @@ impl<'w> Scoring<'w> {
             you: None,
             model: None,
             prompts: None,
+            observer_keys: vec![reply_key()],
             wording: Wording::default(),
         }
     }
@@ -235,12 +250,11 @@ impl<'w> Scoring<'w> {
             let setup = SetupKey::for_template(
                 &self.world.schema,
                 &template.question,
+                &self.observer_keys,
                 self.model.clone(),
                 self.prompts.clone(),
             )
-            .ok_or_else(|| {
-                KernelError::Invalid(format!("{} is not in the schema", template.question))
-            })?;
+            .map_err(KernelError::Invalid)?;
             let digest = setup.digest();
             let frame = Frame {
                 as_of: s,

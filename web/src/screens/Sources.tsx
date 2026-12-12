@@ -104,9 +104,15 @@ async function syncNow(): Promise<string> {
   return `Synced ${read.length} ${read.length === 1 ? "source" : "sources"}: ${added} new ${added === 1 ? "record" : "records"}.`;
 }
 
-/** A file dropped or chosen: kept in the inbox folder and read by the importer its name says. */
-async function dropFile(f: File): Promise<string> {
-  const res = await fetch(`/drop?name=${encodeURIComponent(f.name)}`, { method: "POST", body: f });
+function isMail(file: File) {
+  return /\.(mbox|pst)$/i.test(file.name);
+}
+
+/** Read a dropped or chosen export using the importer for its file extension. */
+async function dropFile(f: File, addresses: string): Promise<string> {
+  const headers = new Headers();
+  if (addresses && isMail(f)) headers.set("X-Rehearsal-Me", addresses);
+  const res = await fetch(`/drop?name=${encodeURIComponent(f.name)}`, { method: "POST", headers, body: f });
   if (!res.ok) return `${f.name} was not read: ${await refusal(res)}.`;
   const r = (await res.json()) as { source: string; counts: Count };
   const added = r.counts.added ?? 0;
@@ -121,6 +127,7 @@ export function Sources({ which }: { which: string }) {
   const [busy, setBusy] = useState(false);
   const [over, setOver] = useState(false);
   const chooser = useRef<HTMLInputElement>(null);
+  const email = useRef<HTMLInputElement>(null);
   const run = async (work: () => Promise<string>) => {
     setBusy(true);
     setNote(null);
@@ -134,7 +141,9 @@ export function Sources({ which }: { which: string }) {
   };
   const files = (list: FileList | null) => {
     const all = Array.from(list ?? []);
-    if (all.length > 0) run(async () => (await Promise.all(all.map(dropFile))).join(" "));
+    if (all.some(isMail) && email.current && !email.current.reportValidity()) return;
+    const addresses = email.current?.value.trim() ?? "";
+    if (all.length > 0) run(async () => (await Promise.all(all.map((file) => dropFile(file, addresses)))).join(" "));
   };
   const drop = live
     ? {
@@ -154,7 +163,9 @@ export function Sources({ which }: { which: string }) {
     <Frame vs={vs} title="Sources" settings={vs.status === "ready" ? vs.view.settings : undefined}>
       <Head
         title="Sources"
-        summary={vs.status === "failed" ? `Could not load this screen. ${vs.error}` : "Read-only. Each source lists exactly which people and channels it may read."}
+        summary={vs.status === "failed" ? `Could not load this screen. ${vs.error}` : live
+          ? "Read-only. For mail, enter your email addresses in Inbox before choosing Add a source."
+          : "Read-only. Each source lists exactly which people and channels it may read."}
         actions={
           <>
             <button
@@ -230,12 +241,22 @@ export function Sources({ which }: { which: string }) {
           <Panel
             id="sources.inbox"
             title="Inbox"
-            note="drop a file, paste a link, or let a coding agent push records"
+            note={live ? "drop a file here or choose Add a source" : "drop a file, paste a link, or let a coding agent push records"}
             panel={p((v) => v.panels.inbox)}
-            isEmpty={(d) => d.items.length === 0}
-            empty={live ? "Drop a mail, calendar or bank export here, or choose one with Add a source. It is kept in the inbox folder and read at once." : "The inbox is empty. Drop a file into ~/Rehearsal/inbox."}
+            isEmpty={(d) => !live && d.items.length === 0}
+            empty="The inbox is empty. Drop a file into ~/Rehearsal/inbox."
           >
-            {(d) => (
+            {(d) => live ? (
+              <div className="inbox-import">
+                <p>Mail, calendar and bank exports are read at once. Only unrestricted sources keep a copy in the inbox folder.</p>
+                <div className="actions">
+                  <label htmlFor="mail-addresses">Your email addresses</label>
+                  <input id="mail-addresses" ref={email} type="email" multiple disabled={busy}
+                    autoComplete="off" placeholder="you@example.com" aria-describedby="mail-hint" />
+                  <span id="mail-hint">Optional. Separate addresses with commas to identify new mail you sent.</span>
+                </div>
+              </div>
+            ) : (
               <div className="klist">
                 {d.items.map((it) => (
                   <div key={it.name}>

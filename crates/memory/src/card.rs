@@ -7,14 +7,24 @@
 //! Stated goals are dated rows with the person's own words. None is inferred: a goal is
 //! kept only with a quote that is in a stored record the person wrote.
 
+use std::collections::BTreeSet;
+
 use kernel::nouns::{BeliefId, BeliefState, EntityId, EventId, Time};
 use serde::{Deserialize, Serialize};
 use store::rusqlite::params;
 
 use crate::belief::{BeliefOrigin, Filter, Held};
 use crate::checkable::unsaveable;
-use crate::text::{cell, day};
+use crate::text::{cell, day, list};
 use crate::{Memory, MemoryError, Result};
+
+/// A card's source record, on the source clock and the first-import clock.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Evidence {
+    pub record: EventId,
+    pub at: Time,
+    pub recorded_at: Time,
+}
 
 /// One row of a card: in this situation, this behaviour, seen this often, from then to
 /// then.
@@ -83,6 +93,46 @@ fn state_name(state: BeliefState) -> &'static str {
 }
 
 impl Memory<'_> {
+    /// Resolve the records behind a card's rows and quotes in one read. An observed
+    /// record can predate its extraction into memory. For records supplied directly
+    /// as episodes, the earliest episode is the first evidence of availability.
+    pub fn card_evidence(
+        &self,
+        entity: &EntityId,
+        records: &[(EventId, Time)],
+    ) -> Result<Vec<Evidence>> {
+        let wanted: BTreeSet<_> = records.iter().map(|(id, at)| (*at, id)).collect();
+        if wanted.is_empty() {
+            return Ok(Vec::new());
+        }
+        let ids = list(&wanted.iter().map(|(_, id)| id.as_str()).collect::<Vec<_>>());
+        let evidence: Vec<Evidence> = self.db.read_sql(|c| {
+            let mut q = c.prepare(
+                "SELECT l.record, l.at, coalesce(o.recorded_at, min(e.recorded_at))
+                 FROM memory_lines l JOIN memory_episodes e ON e.id = l.episode
+                 JOIN memory_people p ON p.episode = e.id
+                 LEFT JOIN observed o ON o.id = l.record
+                 WHERE p.entity = ?1 AND l.record IN (SELECT value FROM json_each(?2))
+                   AND (o.id IS NULL OR (o.at = l.at AND NOT o.erased AND NOT o.deleted))
+                 GROUP BY l.at, l.record ORDER BY l.at, l.record",
+            )?;
+            q.query_map(params![entity.as_str(), ids], |r| {
+                Ok(Evidence {
+                    record: EventId::new(r.get::<_, String>(0)?),
+                    at: Time(r.get(1)?),
+                    recorded_at: Time(r.get(2)?),
+                })
+            })?
+            .collect()
+        })?;
+        if evidence.iter().map(|e| (e.at, &e.record)).ne(wanted) {
+            return Err(MemoryError::Refused(format!(
+                "the evidence for {entity}'s card is missing or has inconsistent dates"
+            )));
+        }
+        Ok(evidence)
+    }
+
     pub(crate) fn row_from(&self, h: &Held) -> CardRow {
         let v = self.view(h);
         let stated = u32::from(h.origin == BeliefOrigin::Stated);

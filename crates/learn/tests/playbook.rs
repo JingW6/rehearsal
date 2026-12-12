@@ -146,3 +146,43 @@ fn a_lesson_that_harms_more_than_it_helps_is_retired_keeps_its_counts_and_is_not
         Err(LearnError::Refused(_))
     ));
 }
+
+#[test]
+fn a_decimal_lesson_gets_credit_for_an_exact_improvement() {
+    use kernel::api::Row;
+    use kernel::ledger::{Score, digest, score};
+    use kernel::questions::Distribution;
+
+    let db = folder("exact-credit");
+    let learn = Learn::open(&db).unwrap();
+    let start = t(T0);
+    let at = start.plus(days(1));
+    let lesson = learn
+        .add_lesson("Check the statement.", Origin::Ledger, start)
+        .unwrap();
+    let predict = |amount: &str| Distribution::Decimal {
+        unit: "USD".into(),
+        points: Box::new(std::array::from_fn(|_| amount.parse().unwrap())),
+    };
+    let f = forecast("fx/amount-v1", "pond", start, start, predict("1"), vec![]);
+    let actual = serde_json::from_str(r#"{"amount":"1.00","unit":"USD"}"#).unwrap();
+    let (rule, value) = score(&f.distribution, &actual).unwrap();
+    let (_, past) = score(&predict("1.00000000000000000001"), &actual).unwrap();
+    let r = resolution(&f, actual, at);
+    let mut s = Score {
+        id: String::new(),
+        forecast: f.id.clone(),
+        of: r.id.clone(),
+        rule,
+        value,
+        baselines: [(PAST_FREQUENCY.into(), past)].into(),
+        setup: f.frame.setup.digest(),
+        recorded_at: at,
+    };
+    s.id = digest(&s);
+    learn.used(&lesson, &f.id, start).unwrap();
+    append(&db, start, vec![Row::Forecast(f)]);
+    append(&db, at, vec![Row::Resolution(r), Row::Score(s)]);
+    let credited = learn.credit(&ledger(&db, at), at).unwrap();
+    assert_eq!((credited.helped, credited.harmed, credited.even), (1, 0, 0));
+}

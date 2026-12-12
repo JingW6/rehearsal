@@ -12,7 +12,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use kernel::api::Row;
 use kernel::engine::Frame;
 use kernel::ledger::{
-    Correction, Forecast, Origin, Resolution, Resolved, Rule, Score, SettledBy, SetupKey, score,
+    Correction, Forecast, Loss, Origin, Resolution, Resolved, Rule, Score, SettledBy, SetupKey,
+    score,
 };
 use kernel::nouns::{EntityId, ForecastId, QuestionTemplateId, Span, Time, Value};
 use kernel::questions::{AnswerShape, Controller, Distribution, Quantile, Question};
@@ -86,6 +87,7 @@ impl Rows {
             seed: 1,
             setup: SetupKey {
                 template: q.template.clone(),
+                observer: None,
                 behaviours: Vec::new(),
                 model: Some("fixed".into()),
                 prompts: None,
@@ -152,8 +154,8 @@ impl Rows {
         of: &str,
         at: Time,
         rule: Rule,
-        value: f64,
-        baselines: BTreeMap<String, f64>,
+        value: Loss,
+        baselines: BTreeMap<String, Loss>,
     ) {
         self.0.push(Row::Score(Score {
             id: format!("score-{of}"),
@@ -223,8 +225,11 @@ fn mixed() -> (Rows, Time) {
         &of,
         first,
         Rule::BrierSummed,
-        0.1458,
-        NAMES.iter().map(|n| (n.to_string(), 0.5)).collect(),
+        Loss::Number(0.1458),
+        NAMES
+            .iter()
+            .map(|n| (n.to_string(), Loss::Number(0.5)))
+            .collect(),
     );
 
     // Late evidence: Maya did reply. The correction's score replaces the first.
@@ -319,18 +324,39 @@ fn each_row_reads_its_current_score_in_the_current_convention() {
     };
     let maya = row("maya", "fx/replies-v1");
     assert_eq!(maya.corrections, 1);
-    assert!(close(maya.score.unwrap(), 0.1444), "{maya:?}");
+    assert!(
+        close(maya.score.as_ref().unwrap().as_number().unwrap(), 0.1444),
+        "{maya:?}"
+    );
     let dan = row("dan", "fx/replies-v1");
-    assert!(close(dan.score.unwrap(), 0.0729), "{dan:?}");
+    assert!(
+        close(dan.score.as_ref().unwrap().as_number().unwrap(), 0.0729),
+        "{dan:?}"
+    );
     for name in NAMES {
-        assert!(close(dan.baselines[name], 0.25), "{name}: {dan:?}");
+        assert!(
+            close(dan.baselines[name].as_number().unwrap(), 0.25),
+            "{name}: {dan:?}"
+        );
     }
     // A pinball loss is in its own unit: 0.3 + 0.5 + 0.2 days over three levels; and
     // 60 + 250 + 270 dollars.
     let delay = row("maya", "fx/delay-v1");
-    assert!(close(delay.score.unwrap(), 1.0 / 3.0), "{delay:?}");
+    assert!(
+        close(
+            delay.score.as_ref().unwrap().as_number().unwrap(),
+            1.0 / 3.0
+        ),
+        "{delay:?}"
+    );
     let offer = row("dan", "fx/offer-v1");
-    assert!(close(offer.score.unwrap(), 580.0 / 3.0), "{offer:?}");
+    assert!(
+        close(
+            offer.score.as_ref().unwrap().as_number().unwrap(),
+            580.0 / 3.0
+        ),
+        "{offer:?}"
+    );
 }
 
 #[test]

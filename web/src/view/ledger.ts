@@ -13,6 +13,7 @@ export interface Tiles {
 /** What the forecast said, in its answer shape. */
 export type Said =
   | { shape: "outcomes"; p: Percent }
+  | { shape: "decimal"; lo: Text; hi: Text; unit: Text }
   | { shape: "number"; lo: number; hi: number; unit: Text };
 
 interface RowBase {
@@ -59,8 +60,18 @@ export interface ForecastPage {
   size: number;
 }
 
+/** Only facts the live server can establish, with no message or identity details. */
+export type ForecastGuidance =
+  | {
+      state: "empty";
+      messages: "none" | "unrecognized" | "sent";
+      setup: "noPack" | "noRecipient" | "available" | "unknown";
+    }
+  | { state: "historical" | "awaitingReply" };
+
 export interface Forecasts {
   page?: ForecastPage;
+  guidance?: ForecastGuidance;
   rows: LedgerRow[];
 }
 

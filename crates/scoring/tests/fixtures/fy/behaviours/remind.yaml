@@ -1,0 +1,11 @@
+behaviour: fy/remind-v1
+kind: fy/person
+about: is reminded of a message an hour later
+governs: {event: fy/reminded}
+form: base_rate
+form_version: "1"
+grounding: assumed
+assumed: {param: rate, low: 0.1, best: 0.3, high: 0.5, sure: 0.5}
+on: [message]
+emits: [fy/reminded]
+params: {rate: 0.3, after: 1, unit: hours}

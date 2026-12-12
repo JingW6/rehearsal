@@ -42,6 +42,7 @@ pub mod files;
 pub mod handoff;
 pub mod identity;
 pub mod job;
+pub mod retention;
 mod stage;
 mod tables;
 

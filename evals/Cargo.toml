@@ -11,6 +11,7 @@ kernel = { path = "../crates/kernel" }
 stats = { path = "../crates/stats" }
 scoring = { path = "../crates/scoring" }
 gateway = { path = "../crates/gateway" }
+memory = { path = "../crates/memory" }
 # The persona's typed reply: its schema comes from the type, and the gateway checks it.
 schemars = "1.2.3"
 serde = { version = "1.0.228", features = ["derive"] }
