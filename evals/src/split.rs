@@ -8,7 +8,7 @@
 //! known before its cut: an item sent before the cut and answered after it was not known
 //! then, and is left out rather than learnt from. Anything else placed on a training
 //! side, such as the records a card was built from, is [admitted](Split::admit) only if
-//! it is dated before the cut; otherwise the harness refuses to run.
+//! it both happened and was available before the cut.
 
 use kernel::ledger::Resolved;
 use kernel::nouns::{EntityId, ForecastId, QuestionTemplateId, Span, Time, Value};
@@ -23,13 +23,13 @@ pub const ACCEPT: f64 = 0.2;
 /// How often the newest 20% may be read: monthly at most.
 pub const CHECK_EVERY: Span = Span(30 * 86_400);
 
-/// Something settled, with a date to split it by.
+/// An item on two clocks, such as a settled forecast or a source record.
 pub trait Dated {
     /// Unique among the items split; it orders items dated the same.
     fn key(&self) -> &str;
     /// The date it is split by: when its stimulus came.
     fn at(&self) -> Time;
-    /// When its outcome was known.
+    /// When its outcome, or the record itself, first became known.
     fn known_at(&self) -> Time;
 }
 
@@ -117,21 +117,26 @@ impl<T: Dated> Split<T> {
         Ok(&self.items[self.check_from..])
     }
 
-    /// Records placed on the training side of the cut to check, such as those a card was
-    /// built from: each must be dated before the cut.
-    pub fn admit<'r>(
-        &self,
-        records: impl IntoIterator<Item = (&'r str, Time)>,
-    ) -> Result<(), Refused> {
+    /// Both dates must precede the holdout. An old record may be a new backfill.
+    pub fn admit(&self, records: impl IntoIterator<Item = impl Dated>) -> Result<(), Refused> {
         let cut = self.check_from();
-        match records.into_iter().find(|(_, at)| *at >= cut) {
-            Some((record, at)) => Err(Refused::Leak {
-                record: record.to_owned(),
-                at,
-                cut,
-            }),
-            None => Ok(()),
+        for record in records {
+            if record.at() >= cut {
+                return Err(Refused::Leak {
+                    record: record.key().to_owned(),
+                    at: record.at(),
+                    cut,
+                });
+            }
+            if record.known_at() >= cut {
+                return Err(Refused::Unavailable {
+                    item: format!("record {}", record.key()),
+                    recorded_at: record.known_at(),
+                    cut,
+                });
+            }
         }
+        Ok(())
     }
 }
 

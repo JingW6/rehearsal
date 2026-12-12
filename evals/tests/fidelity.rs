@@ -12,9 +12,10 @@ use evals::fidelity::{
     Verdict, judge,
 };
 use evals::fidelity::{Case, Outcome};
+use evals::persona::{Ask, Evidence, Persona};
 use evals::split::Split;
 use gateway::Gateway;
-use kernel::nouns::{EntityId, Span};
+use kernel::nouns::{EntityId, EventId, Span};
 use scoring::ledger::{BASELINES, GLOBAL_BASE_RATE, LAST_OUTCOME, PAST_FREQUENCY};
 use stats::resample::Interval;
 use support::{
@@ -38,13 +39,16 @@ fn run(w: &World, g: &Gateway) -> Result<Report, Refused> {
 }
 
 fn run_seeded(w: &World, g: &Gateway, seed: u64) -> Result<Report, Refused> {
-    let p = persona(g);
+    run_with(w, &persona(g), seed)
+}
+
+fn run_with(w: &World, p: &dyn Persona, seed: u64) -> Result<Report, Refused> {
     let buckets = buckets();
     fidelity::run(&Run {
         cases: &w.cases,
         cards: &w.cards,
         delay_buckets: &buckets,
-        persona: &p,
+        persona: p,
         seed,
         samples: SAMPLES,
         last_checked: None,
@@ -94,19 +98,23 @@ fn a_planted_signal_passes_and_fails_with_the_cards_swapped() {
 
 #[test]
 fn a_record_after_the_split_on_the_training_side_makes_the_harness_refuse() {
-    let (mut w, book, g) = setup(&[ann(), ben()]);
+    let (mut w, book, g) = setup(&[ann()]);
     let ann_cases: Vec<_> = w.cases_of("ann").into_iter().cloned().collect();
     let cut = Split::new(ann_cases).unwrap().check_from();
 
     // A record dated just before Ann's cut may be on the training side.
-    w.card_mut("ann")
-        .drawn_from
-        .push(("ann-late".into(), cut.plus(Span(-1))));
+    let before = cut.plus(Span(-1));
+    let card = w.card_mut("ann");
+    card.recorded_at = before;
+    card.drawn_from.push(Evidence {
+        record: EventId::new("ann-late"),
+        at: before,
+        recorded_at: before,
+    });
     assert!(run(&w, &g).is_ok());
 
     // One dated at the cut may not.
-    let mut w = world(&[ann(), ben()]);
-    w.card_mut("ann").drawn_from.push(("ann-late".into(), cut));
+    w.card_mut("ann").drawn_from.last_mut().unwrap().at = cut;
     let asked = book.asked().len();
     assert_eq!(
         run(&w, &g).unwrap_err(),
@@ -121,6 +129,61 @@ fn a_record_after_the_split_on_the_training_side_makes_the_harness_refuse() {
         asked,
         "a refused run asks the model nothing"
     );
+}
+
+struct NeverAsk;
+
+impl Persona for NeverAsk {
+    fn stances(&self, _: &[Ask]) -> Result<Vec<Option<u8>>, String> {
+        panic!("the whole run must be checked before the first persona call");
+    }
+}
+
+#[test]
+fn a_backfill_on_the_own_card_or_an_untested_swap_control_refuses_the_run() {
+    let mut w = world(&[ann(), dee(299)]);
+    let cut = Split::new(w.cases_of("ann")).unwrap().check_from();
+    for who in ["ann", "dee"] {
+        for recorded_at in [cut, cut.plus(Span(1))] {
+            w.card_mut(who).drawn_from.push(Evidence {
+                record: EventId::new("backfill"),
+                at: cut.plus(Span(-86_400)),
+                recorded_at,
+            });
+            assert_eq!(
+                run_with(&w, &NeverAsk, SEED),
+                Err(Refused::Unavailable {
+                    item: "record backfill".into(),
+                    recorded_at,
+                    cut,
+                })
+            );
+            w.card_mut(who).drawn_from.pop();
+        }
+    }
+}
+
+#[test]
+fn every_card_version_must_predate_the_earliest_test_even_with_only_old_sources() {
+    let mut w = world(&[ann(), ben(), dee(299)]);
+    let ann_cut = Split::new(w.cases_of("ann")).unwrap().check_from();
+    let ben_cut = Split::new(w.cases_of("ben")).unwrap().check_from();
+    assert_ne!(ann_cut, ben_cut);
+    let cut = ann_cut.min(ben_cut);
+    for who in ["ann", "ben", "dee"] {
+        for recorded_at in [cut, cut.plus(Span(1))] {
+            w.card_mut(who).recorded_at = recorded_at;
+            assert_eq!(
+                run_with(&w, &NeverAsk, SEED),
+                Err(Refused::Unavailable {
+                    item: format!("card for {who}"),
+                    recorded_at,
+                    cut,
+                })
+            );
+            w.card_mut(who).recorded_at = cut.plus(Span(-1));
+        }
+    }
 }
 
 #[test]
@@ -447,7 +510,9 @@ fn a_person_with_fewer_than_300_replies_is_not_tested() {
         (299, &Verdict::NotTested, &None)
     );
     assert!(
-        book.asked().iter().all(|case| !case.starts_with("dee-")),
+        book.asked()
+            .iter()
+            .all(|call| !call.prompt.contains("record=\"dee-")),
         "no persona call is made about a person who is not tested"
     );
     assert_eq!(of(&report, "ann").verdict, Verdict::Passed);
@@ -463,6 +528,54 @@ fn a_person_with_fewer_than_300_replies_is_not_tested() {
 
 // ---------------------------------------------------------------------------
 // Build 6: the harness holds code, never data; model replies replay stored responses.
+
+#[test]
+fn held_out_answers_change_scores_but_neither_gateway_calls_nor_cache_keys() {
+    let (mut w, book, g) = setup(&[ann()]);
+    let first = run(&w, &g).unwrap();
+    let calls = book.asked();
+    let keys = |g: &Gateway| {
+        g.log()
+            .unwrap()
+            .into_iter()
+            .map(|r| r.key)
+            .collect::<Vec<_>>()
+    };
+    let original_keys = keys(&g);
+    let scores = |report: &Report| of(report, "ann").numbers.as_ref().unwrap().stance.clone();
+    let cut = Split::new(w.cases_of("ann")).unwrap().check_from();
+
+    // Keep every stimulus fixed. Change both the details of a reply and whether
+    // another message got a reply at all, staying above the eligibility threshold.
+    let mut replies = w.cases.iter_mut().filter(|c| c.at >= cut && c.replied());
+    let changed = replies.next().unwrap();
+    if let Outcome::Reply { delay, stance } = &mut changed.outcome {
+        *delay = if delay == "later" {
+            "within_hour"
+        } else {
+            "later"
+        }
+        .into();
+        *stance = *stance % 5 + 1;
+    }
+    changed.known_at = now();
+    replies.next().unwrap().outcome = Outcome::Silence;
+
+    let fresh = gateway(&book);
+    let second = run(&w, &fresh).unwrap();
+    assert_eq!(scores(&second).forecasts, scores(&first).forecasts - 1);
+    let again = book.asked();
+    assert_eq!(again.len(), 2 * calls.len());
+    assert_eq!(&again[calls.len()..], &calls);
+    assert_eq!(keys(&fresh), original_keys);
+    assert_eq!(run(&w, &g).unwrap(), second);
+    assert_eq!(book.asked().len(), again.len());
+    assert!(
+        g.log().unwrap()[original_keys.len()..]
+            .iter()
+            .all(|r| r.outcome == "hit")
+    );
+}
 
 #[test]
 fn model_replies_come_only_from_stored_responses() {
@@ -495,11 +608,7 @@ fn model_replies_come_only_from_stored_responses() {
     let other = run_seeded(&w, &gateway(&book), SEED + 1_000).unwrap();
     let ann = of(&other, "ann");
     let n = ann.numbers.as_ref().unwrap();
-    assert_eq!(
-        n.failed,
-        n.stance.forecasts * SAMPLES * 2,
-        "own card and one swap"
-    );
+    assert_eq!(n.failed, n.cases * SAMPLES * 2, "own card and one swap");
     assert_ne!(ann.verdict, Verdict::Passed);
 }
 
