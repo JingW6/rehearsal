@@ -1,0 +1,1212 @@
+//! Situations and their choices (package 4.2; design §02 "Proactive by default", §08
+//! "Situation and its choices", "Recommendations and delivery" and "From a situation to
+//! a scored choice"; specification `[Situation]`).
+//!
+//! ```text
+//! raised ──simulated──▶ shown ──you act──▶ acted
+//! shown ──you dismiss──▶ dismissed ──you act anyway──▶ acted
+//! shown ──it resolves without you──▶ closed by itself
+//! shown ──deadline passes──▶ expired: "do nothing" taken
+//! shown, held back ──14 days──▶ dropped, with a note
+//! ```
+//!
+//! - [`Advisor::pass`], on every sync: triggers fire ([`crate::triggers`]), one open
+//!   situation per trigger and subject; each new situation gets 2 to 4 drafted choices
+//!   ([`choices`]), its nudge forecast ([`nudge`]) and a run set of package 4.1, which
+//!   plays the choices in the background ([`Advisor::simulate`]). Then each open
+//!   situation moves on: shown once simulated, with what the gate allows ([`gate`]);
+//!   a message you sent that shows the choice you took ([`detect`]); closed by itself
+//!   when its trigger's loop closes without you; at its deadline "do nothing" is the
+//!   choice taken; held back for 14 days and then dropped with a note.
+//! - [`Advisor::describe`]: a situation from your own words, through the same templates.
+//! - [`Advisor::take`] and [`Advisor::dismiss`]: your actions, stored as events in the
+//!   observed log from the source "you, in the app". Taking a choice commits its
+//!   forecasts to the ledger and writes the decision record; the other choices'
+//!   forecasts go void (they were never committed). [`Advisor::plan`]: the if-then kept
+//!   with a choice you took.
+//!
+//! Nothing here sends anything. A choice is a description of what you could do; the app
+//! never does it for you.
+
+pub mod choices;
+mod decide;
+pub mod detect;
+pub mod gate;
+pub mod nudge;
+mod tables;
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+
+use kernel::api::{KernelError, LogId, Row, Store, StoreError, predicate_observers};
+use kernel::engine::World;
+use kernel::ledger::{Resolved, digest};
+use kernel::nouns::{
+    BeliefId, ChoiceTemplateId, EntityId, Event, EventId, EventType, ForecastId, Span, Time, Value,
+};
+use kernel::questions::{AnswerShape, Reading};
+use scoring::ledger::Ledger;
+use scoring::observe::thread_of;
+use serde::{Deserialize, Serialize};
+use store::Db;
+
+use crate::runs::{self, Ask, Runner, Runs, Shown};
+use crate::triggers::{self, DESCRIBED, Mode, Past, Stored, Template};
+
+pub use choices::{Drafted, Opened, Role};
+pub use decide::{Cue, PlanRecord};
+pub use detect::{Classified, Classify, Label, NoModel};
+pub use gate::{Gap, Record, Verdict};
+
+/// Your actions are stored from this source.
+pub const APP_SOURCE: &str = "you, in the app";
+/// A choice read from a message you sent is stored from this source, citing it.
+pub const BY_MESSAGE: &str = "your sent message";
+/// What the app read off the clock and the records: a situation closed by itself, its
+/// date passed, or it was dropped.
+pub const APP_READING: &str = "rehearsal, from the clock and the records";
+
+/// A choice was taken: by you in the app, or read from a message you sent.
+pub const TOOK: &str = "advisor/took";
+/// A situation ended with no choice taken by you: you dismissed it, it closed by itself,
+/// its date passed, or it was dropped.
+pub const ENDED: &str = "advisor/ended";
+/// You described a situation in your own words.
+pub const DESCRIBED_EVENT: &str = "advisor/described";
+/// You switched a trigger on.
+pub const SWITCHED_ON: &str = "advisor/switched_on";
+
+/// A message is assigned to a choice at this or more.
+pub const SURE: f64 = 0.8;
+/// How long a held-back situation is kept before it is dropped.
+pub const HELD_FOR: Span = Span(14 * 86_400);
+/// What you take when you did something not listed.
+pub const OTHER: &str = "other";
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Error {
+    /// Something asked for does not fit: nothing was written.
+    Invalid(String),
+    NotFound(String),
+    /// A rule refuses it: nothing was written.
+    Refused(String),
+    Store(String),
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Error::Invalid(why) | Error::Refused(why) => f.write_str(why),
+            Error::NotFound(id) => write!(f, "no situation {id}"),
+            Error::Store(why) => write!(f, "the data folder: {why}"),
+        }
+    }
+}
+
+impl std::error::Error for Error {}
+
+impl From<StoreError> for Error {
+    fn from(e: StoreError) -> Error {
+        Error::Store(e.0)
+    }
+}
+
+impl From<runs::Error> for Error {
+    fn from(e: runs::Error) -> Error {
+        match e {
+            runs::Error::Invalid(why) => Error::Invalid(why),
+            runs::Error::Store(why) => Error::Store(why),
+        }
+    }
+}
+
+impl From<KernelError> for Error {
+    fn from(e: KernelError) -> Error {
+        Error::Store(e.to_string())
+    }
+}
+
+pub type Result<T> = std::result::Result<T, Error>;
+
+/// Where a situation stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum State {
+    /// Its choices are being simulated.
+    Raised,
+    Shown,
+    /// You dismissed it. You may still act, until its deadline.
+    Dismissed,
+    Acted,
+    ClosedByItself,
+    /// Its deadline passed: "do nothing" was the choice taken.
+    Expired,
+    /// Held back 14 days, then dropped with a note.
+    Dropped,
+}
+
+impl State {
+    pub const ALL: [State; 7] = [
+        State::Raised,
+        State::Shown,
+        State::Dismissed,
+        State::Acted,
+        State::ClosedByItself,
+        State::Expired,
+        State::Dropped,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            State::Raised => "raised",
+            State::Shown => "shown",
+            State::Dismissed => "dismissed",
+            State::Acted => "acted",
+            State::ClosedByItself => "closed_by_itself",
+            State::Expired => "expired",
+            State::Dropped => "dropped",
+        }
+    }
+
+    /// Still waiting for a decision.
+    pub fn pending(self) -> bool {
+        matches!(self, State::Raised | State::Shown | State::Dismissed)
+    }
+}
+
+/// Where the forecasts of one choice stand: open while the decision is, committed to the
+/// ledger for the choice taken, void for the rest.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Fc {
+    Open,
+    Committed,
+    Void,
+}
+
+/// How a choice came to be taken.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum By {
+    /// You said so in the app.
+    You,
+    /// A message you sent, read by the classifier.
+    Message,
+    /// The deadline passed: "do nothing".
+    Deadline,
+}
+
+impl By {
+    pub fn name(self) -> &'static str {
+        match self {
+            By::You => "you",
+            By::Message => "message",
+            By::Deadline => "deadline",
+        }
+    }
+}
+
+/// The choice taken.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Taken {
+    /// None: something not listed.
+    pub choice: Option<ChoiceTemplateId>,
+    pub by: By,
+    pub at: Time,
+    /// The event that showed it.
+    pub record: Option<EventId>,
+}
+
+/// One situation.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Situation {
+    pub id: String,
+    pub trigger: String,
+    pub subject: EntityId,
+    /// What it is about: the trigger's words, or yours.
+    pub text: String,
+    /// The event that raised it: the record that started the trigger's clock, or your
+    /// description.
+    pub raised_by: Option<EventId>,
+    pub raised_by_at: Option<Time>,
+    /// The thread of the record that raised it, when it names one.
+    pub thread: Option<String>,
+    pub raised_at: Time,
+    pub deadline: Time,
+    pub state: State,
+    pub choices: Vec<Drafted>,
+    /// The weight of each outcome in the ranking, keyed `template/outcome`.
+    pub weights: BTreeMap<String, f64>,
+    /// The run set its choices are played in.
+    pub job: Option<String>,
+    /// Earlier run sets, before a change of weights.
+    #[serde(default)]
+    pub jobs_before: Vec<String>,
+    pub nudge: Option<ForecastId>,
+    pub verdict: Option<Verdict>,
+    pub held_since: Option<Time>,
+    pub dismissed_at: Option<Time>,
+    pub taken: Option<Taken>,
+    /// The decision forecasts of each choice, by template.
+    pub forecasts: BTreeMap<String, Fc>,
+    /// The forecasts committed for the choice taken.
+    pub committed: Vec<ForecastId>,
+    /// The message the app asked you about, once: which choice did it carry out?
+    pub asked: Option<EventId>,
+    /// Messages already read for the choice they show.
+    pub considered: Vec<EventId>,
+    pub closed_at: Option<Time>,
+    pub note: Option<String>,
+    /// Events written about it, and the time of the last: their ids and times follow on.
+    pub events: u32,
+    pub last_event_at: Option<Time>,
+}
+
+impl Situation {
+    fn index_of(&self, choice: &str) -> Option<usize> {
+        self.choices
+            .iter()
+            .position(|c| c.choice.as_str() == choice)
+    }
+
+    fn do_nothing(&self) -> Option<usize> {
+        self.choices.iter().position(|c| c.role == Role::DoNothing)
+    }
+}
+
+/// What one pass did.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct Passed {
+    pub raised: Vec<String>,
+    pub shown: Vec<String>,
+    pub acted: Vec<String>,
+    /// Situations the app now asks you about: which choice did a message carry out?
+    pub asked: Vec<String>,
+    pub closed: Vec<String>,
+    pub expired: Vec<String>,
+    pub dropped: Vec<String>,
+    pub released: Vec<String>,
+    /// Trigger templates that did not load, and triggers that could not raise.
+    pub problems: Vec<String>,
+}
+
+/// A rule as first worded, for the property tests of `[Situation]`. Never on in the app.
+#[cfg(feature = "first-wording")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FirstWording {
+    /// Nothing happens at the deadline, and a self-close leaves the forecasts open.
+    NothingAtDeadline,
+    /// Dismissing scores the nudge, and so does every close after it.
+    ScoredOnEveryClose,
+}
+
+/// The advisor over a data folder and the world its packs make.
+pub struct Advisor<'a> {
+    db: &'a Db,
+    world: &'a World,
+    templates: Vec<Template>,
+    classifier: Box<dyn Classify + 'a>,
+    runs: Runs,
+    nothing_at_deadline: bool,
+    scored_on_every_close: bool,
+}
+
+impl<'a> Advisor<'a> {
+    /// The advisor with these trigger templates. No model is set up: a message you sent
+    /// is never assigned to a choice, so the app asks.
+    pub fn new(db: &'a Db, world: &'a World, templates: Vec<Template>) -> Result<Advisor<'a>> {
+        tables::make(db)?;
+        Ok(Advisor {
+            db,
+            world,
+            templates,
+            classifier: Box::new(NoModel),
+            runs: Runs::default(),
+            nothing_at_deadline: false,
+            scored_on_every_close: false,
+        })
+    }
+
+    pub fn with_classifier(mut self, c: impl Classify + 'a) -> Advisor<'a> {
+        self.classifier = Box::new(c);
+        self
+    }
+
+    /// Runs per choice in the run sets it starts.
+    pub fn with_runs(mut self, runs: Runs) -> Advisor<'a> {
+        self.runs = runs;
+        self
+    }
+
+    /// The advisor with the rules as first worded, one switch per flaw.
+    #[cfg(feature = "first-wording")]
+    pub fn as_first_worded(mut self, flaws: &[FirstWording]) -> Advisor<'a> {
+        self.nothing_at_deadline = flaws.contains(&FirstWording::NothingAtDeadline);
+        self.scored_on_every_close = flaws.contains(&FirstWording::ScoredOnEveryClose);
+        self
+    }
+
+    pub fn templates(&self) -> &[Template] {
+        &self.templates
+    }
+
+    fn template(&self, trigger: &str) -> Option<&Template> {
+        self.templates.iter().find(|t| t.trigger == trigger)
+    }
+
+    // -----------------------------------------------------------------------
+    // Reading
+
+    pub fn situation(&self, id: &str) -> Result<Situation> {
+        tables::one(self.db, id)?.ok_or_else(|| Error::NotFound(id.to_owned()))
+    }
+
+    /// Every situation, oldest first.
+    pub fn situations(&self) -> Result<Vec<Situation>> {
+        tables::list(self.db, None)
+    }
+
+    /// The situations still waiting for a decision, oldest first.
+    pub fn pending(&self) -> Result<Vec<Situation>> {
+        tables::list(
+            self.db,
+            Some(&[State::Raised, State::Shown, State::Dismissed]),
+        )
+    }
+
+    fn save(&self, s: &Situation) -> Result<()> {
+        tables::save(self.db, s)
+    }
+
+    // -----------------------------------------------------------------------
+    // The pass
+
+    /// The pass on every sync: triggers fire, then each open situation moves on.
+    pub fn pass(&self, now: Time) -> Result<Passed> {
+        let mut passed = Passed::default();
+        let (events, read_to) = triggers::observed(self.db, now)?;
+        let ledger = Ledger::read(self.db, now)?;
+        let states = self.trigger_states(&events, &ledger, now)?;
+        for t in &self.templates {
+            let Some(state) = states.iter().find(|s| s.trigger == t.trigger) else {
+                continue;
+            };
+            let all = self.situations()?;
+            let since_trial = all
+                .iter()
+                .any(|s| s.trigger == t.trigger && s.raised_at >= state.since);
+            if !state.fires(since_trial) {
+                continue;
+            }
+            for f in triggers::fire(t, self.world, &events, read_to, now) {
+                let all = self.situations()?;
+                if covered(&all, &f) {
+                    continue;
+                }
+                match self.raise_fired(t, &f, now) {
+                    Ok(s) => passed.raised.push(s.id),
+                    Err(e) => passed.problems.push(format!("{}: {e}", t.trigger)),
+                }
+                if state.mode == Mode::Trial {
+                    break;
+                }
+            }
+        }
+        self.advance(&events, read_to, &ledger, now, &mut passed)?;
+        Ok(passed)
+    }
+
+    /// Move each open situation on: shown once simulated; a message that shows the
+    /// choice you took; closed by itself; held back too long; past its deadline.
+    fn advance(
+        &self,
+        events: &[Event],
+        read_to: Time,
+        ledger: &Ledger,
+        now: Time,
+        passed: &mut Passed,
+    ) -> Result<()> {
+        for mut s in self.pending()? {
+            self.show(&mut s, ledger, now, passed)?;
+            self.read_messages(&mut s, events, now, passed)?;
+            self.check_closed(&mut s, events, read_to, now, passed)?;
+            self.check_held(&mut s, now, passed)?;
+            self.check_deadline(&mut s, now, passed)?;
+        }
+        Ok(())
+    }
+
+    /// Detection only: read the messages you sent for the choice they show.
+    pub fn detect(&self, now: Time) -> Result<Passed> {
+        let mut passed = Passed::default();
+        let (events, _) = triggers::observed(self.db, now)?;
+        for mut s in self.pending()? {
+            self.read_messages(&mut s, &events, now, &mut passed)?;
+        }
+        Ok(passed)
+    }
+
+    /// Self-close only: situations whose trigger's loop closed without you.
+    pub fn close_by_itself(&self, now: Time) -> Result<Passed> {
+        let mut passed = Passed::default();
+        let (events, read_to) = triggers::observed(self.db, now)?;
+        for mut s in self.pending()? {
+            self.check_closed(&mut s, &events, read_to, now, &mut passed)?;
+        }
+        Ok(passed)
+    }
+
+    /// The deadline check only: past its deadline "do nothing" is taken, and a
+    /// situation held back 14 days is dropped.
+    pub fn review(&self, now: Time) -> Result<Passed> {
+        let mut passed = Passed::default();
+        for mut s in self.pending()? {
+            self.check_held(&mut s, now, &mut passed)?;
+            self.check_deadline(&mut s, now, &mut passed)?;
+        }
+        Ok(passed)
+    }
+
+    /// Play the run sets of situations still being simulated, to the end.
+    pub fn simulate(&self, now: Time) -> Result<usize> {
+        let runner = Runner::new(self.db, self.world)?;
+        let mut n = 0;
+        for s in self.pending()? {
+            if s.state != State::Raised {
+                continue;
+            }
+            if let Some(job) = &s.job {
+                runner.work(job, || now)?;
+                n += 1;
+            }
+        }
+        Ok(n)
+    }
+
+    // -----------------------------------------------------------------------
+    // Raising
+
+    fn raise_fired(&self, t: &Template, f: &triggers::Fired, now: Time) -> Result<Situation> {
+        self.raise(Raise {
+            trigger: &t.trigger,
+            text: t.text.clone(),
+            choices: &t.opens.choices,
+            weights: &t.weights,
+            decide_within: t.decide_within,
+            subject: &f.subject,
+            raised_by: Some(&f.raised_by),
+            now,
+        })
+    }
+
+    /// A situation from your own words. It is about the one entity your words name, or
+    /// `about`; its choices come from the trigger templates for that entity's kind, or
+    /// every choice for the kind when none raises a situation.
+    pub fn describe(&self, words: &str, about: Option<&EntityId>, now: Time) -> Result<Situation> {
+        let words = words.trim();
+        if words.is_empty() {
+            return Err(Error::Invalid(
+                "describe the situation in a few words".into(),
+            ));
+        }
+        let subject = match about {
+            Some(a) if self.world.entities.contains_key(a) => a.clone(),
+            Some(a) => return Err(Error::Invalid(format!("{a} is not in your world"))),
+            None => named(self.world, words)?,
+        };
+        let kind = &self.world.entities[&subject].kind;
+        let templates: Vec<&Template> = self
+            .templates
+            .iter()
+            .filter(|t| t.about == *kind && t.raises == triggers::Raises::Situation)
+            .collect();
+        let mut ids: Vec<ChoiceTemplateId> = Vec::new();
+        let mut weights = BTreeMap::new();
+        for t in &templates {
+            for c in &t.opens.choices {
+                if !ids.contains(c) {
+                    ids.push(c.clone());
+                }
+            }
+            for (k, w) in &t.weights {
+                weights.entry(k.clone()).or_insert(*w);
+            }
+        }
+        if ids.is_empty() {
+            ids = self
+                .world
+                .schema
+                .choices
+                .values()
+                .filter(|c| c.for_kind == *kind)
+                .map(|c| c.choice.clone())
+                .collect();
+        }
+        let decide_within = templates.iter().find_map(|t| t.decide_within);
+        // Check the choices before your action is stored.
+        choices::draft(self.world, DESCRIBED, &ids, &subject, &weights, now, &[])
+            .map_err(Error::Invalid)?;
+        let mut fields = BTreeMap::new();
+        fields.insert("words".to_owned(), Value::Text(words.to_owned()));
+        fields.insert(
+            "subject".to_owned(),
+            Value::Text(subject.as_str().to_owned()),
+        );
+        let event = self.append_action(DESCRIBED_EVENT, Vec::new(), fields, now, now)?;
+        self.raise(Raise {
+            trigger: DESCRIBED,
+            text: words.to_owned(),
+            choices: &ids,
+            weights: &weights,
+            decide_within,
+            subject: &subject,
+            raised_by: Some(&event),
+            now,
+        })
+    }
+
+    fn raise(&self, r: Raise<'_>) -> Result<Situation> {
+        let now = r.now;
+        let beliefs = choices::beliefs(self.db, now)?;
+        let drafted = choices::draft(
+            self.world, r.trigger, r.choices, r.subject, r.weights, now, &beliefs,
+        )
+        .map_err(Error::Invalid)?;
+        let horizon = drafted
+            .iter()
+            .flat_map(|c| &c.opens)
+            .filter_map(|o| self.world.schema.questions.get(&o.template))
+            .map(|q| q.horizon)
+            .max_by_key(|h| h.0);
+        let within = r
+            .decide_within
+            .or(horizon)
+            .filter(|s| s.0 > 1)
+            .unwrap_or(Span(86_400));
+        let key = (
+            r.trigger,
+            r.subject.as_str(),
+            r.raised_by.map(|e| e.id.as_str()),
+        );
+        let id = format!("sit-{}", &digest(&key)[..16]);
+        if tables::one(self.db, &id)?.is_some() {
+            return Err(Error::Refused(format!("situation {id} is already raised")));
+        }
+        let mut s = Situation {
+            id: id.clone(),
+            trigger: r.trigger.to_owned(),
+            subject: r.subject.clone(),
+            text: r.text,
+            raised_by: r.raised_by.map(|e| e.id.clone()),
+            raised_by_at: r.raised_by.map(|e| e.at),
+            thread: r.raised_by.and_then(thread_of).map(str::to_owned),
+            raised_at: now,
+            deadline: now.plus(within),
+            state: State::Raised,
+            forecasts: drafted
+                .iter()
+                .map(|c| (c.choice.as_str().to_owned(), Fc::Open))
+                .collect(),
+            choices: drafted,
+            weights: r.weights.clone(),
+            job: None,
+            jobs_before: Vec::new(),
+            nudge: None,
+            verdict: None,
+            held_since: None,
+            dismissed_at: None,
+            taken: None,
+            committed: Vec::new(),
+            asked: None,
+            considered: Vec::new(),
+            closed_at: None,
+            note: None,
+            events: 0,
+            last_event_at: None,
+        };
+        // The nudge: "you will act on this inside its window", at the trigger's past act
+        // rate.
+        let (acted, ended) = self.act_record(r.trigger)?;
+        let f = nudge::forecast(nudge::question(&s), nudge::act_rate(acted, ended), now);
+        kernel::api::commit(self.db, &f, &*predicate_observers())?;
+        s.nudge = Some(f.id.clone());
+        self.start_runs(&mut s, now);
+        self.save(&s)?;
+        Ok(s)
+    }
+
+    /// Start a run set of the situation's choices, under its weights.
+    fn start_runs(&self, s: &mut Situation, now: Time) {
+        let n = s.jobs_before.len() + usize::from(s.job.is_some());
+        let job = if n == 0 {
+            format!("{}-runs", s.id)
+        } else {
+            format!("{}-runs-{}", s.id, n + 1)
+        };
+        let ask = Ask {
+            subject: s.subject.clone(),
+            choices: s.choices.iter().map(|c| c.choice.clone()).collect(),
+            situation: s.text.clone(),
+            lead: None,
+            weights: ranked(self.world, s),
+            as_of: now,
+            horizon: None,
+            wider: false,
+            seed: u64::from_str_radix(&digest(&s.id)[..8], 16).unwrap_or(0),
+            runs: self.runs,
+        };
+        let made = Runner::new(self.db, self.world).and_then(|r| r.create(&job, &ask, now));
+        match made {
+            Ok(_) => {
+                if let Some(old) = s.job.replace(job) {
+                    s.jobs_before.push(old);
+                }
+                s.note = None;
+            }
+            Err(why) => {
+                s.note = Some(format!("its choices could not be simulated: {why}"));
+            }
+        }
+    }
+
+    /// The trigger's situations that ended, and how many of them you acted on.
+    fn act_record(&self, trigger: &str) -> Result<(usize, usize)> {
+        let all = self.situations()?;
+        let ended: Vec<&Situation> = all
+            .iter()
+            .filter(|s| s.trigger == trigger && !s.state.pending())
+            .collect();
+        let acted = ended.iter().filter(|s| s.state == State::Acted).count();
+        Ok((acted, ended.len()))
+    }
+
+    /// Change the weights of a situation still open for a decision: its choices are
+    /// played again under them.
+    pub fn weigh(&self, id: &str, weights: BTreeMap<String, f64>, now: Time) -> Result<Situation> {
+        let mut s = self.situation(id)?;
+        if !matches!(s.state, State::Raised | State::Shown) {
+            return Err(Error::Refused(format!(
+                "{id} is {}: its weights can no longer change",
+                s.state.name()
+            )));
+        }
+        if weights.values().any(|w| !w.is_finite() || *w < 0.0) {
+            return Err(Error::Invalid("weights are numbers of 0 or more".into()));
+        }
+        let ids: Vec<ChoiceTemplateId> = s.choices.iter().map(|c| c.choice.clone()).collect();
+        let beliefs = choices::beliefs(self.db, s.raised_at)?;
+        let drafted = choices::draft(
+            self.world,
+            &s.trigger,
+            &ids,
+            &s.subject,
+            &weights,
+            s.raised_at,
+            &beliefs,
+        )
+        .map_err(Error::Invalid)?;
+        s.choices = drafted;
+        s.weights = weights;
+        let before = s.job.clone();
+        self.start_runs(&mut s, now);
+        if s.job == before {
+            return Err(Error::Invalid(
+                s.note
+                    .clone()
+                    .unwrap_or_else(|| "the weights do not fit".into()),
+            ));
+        }
+        s.state = State::Raised;
+        s.verdict = None;
+        self.save(&s)?;
+        Ok(s)
+    }
+
+    // -----------------------------------------------------------------------
+    // Moving on
+
+    fn show(
+        &self,
+        s: &mut Situation,
+        ledger: &Ledger,
+        now: Time,
+        passed: &mut Passed,
+    ) -> Result<()> {
+        if !matches!(s.state, State::Raised | State::Shown) {
+            return Ok(());
+        }
+        let Some(job) = s.job.clone() else {
+            if s.state == State::Raised {
+                s.state = State::Shown;
+                s.verdict = Some(Verdict::NoPick {
+                    why: s
+                        .note
+                        .clone()
+                        .unwrap_or_else(|| "its choices were not simulated".into()),
+                });
+                passed.shown.push(s.id.clone());
+                self.save(s)?;
+            }
+            return Ok(());
+        };
+        let runner = Runner::new(self.db, self.world)?;
+        let shown = runner.shown(&job, now)?;
+        if shown.state != "done" {
+            return Ok(());
+        }
+        let verdict = self.verdict(s, &runner, &job, &shown, ledger, now)?;
+        let was_held = matches!(s.verdict, Some(Verdict::HeldBack { .. }));
+        let held = matches!(verdict, Verdict::HeldBack { .. });
+        if s.state == State::Raised {
+            s.state = State::Shown;
+            passed.shown.push(s.id.clone());
+        } else if was_held && !held {
+            passed.released.push(s.id.clone());
+        }
+        if held && s.held_since.is_none() {
+            s.held_since = Some(now);
+        }
+        if !held {
+            s.held_since = None;
+        }
+        if s.verdict.as_ref() != Some(&verdict) || s.state == State::Shown {
+            s.verdict = Some(verdict);
+            self.save(s)?;
+        }
+        Ok(())
+    }
+
+    fn verdict(
+        &self,
+        s: &Situation,
+        runner: &Runner<'_>,
+        job: &str,
+        shown: &Shown,
+        ledger: &Ledger,
+        now: Time,
+    ) -> Result<Verdict> {
+        let plan = runner.plan(job)?;
+        let setup = plan.frame.setup.digest();
+        let record = Record::of(&setup, ledger.track_record(&setup).as_ref());
+        let withheld = self.withheld(s, &plan, now)?;
+        Ok(gate::verdict(shown, &record, withheld.as_deref()))
+    }
+
+    /// Why behavioural predictions about a person in the situation may not be shown, if
+    /// they may not: the run set's set-up has a person speak through a model, and the
+    /// fidelity gate of package 3.5 is closed for them.
+    fn withheld(&self, s: &Situation, plan: &runs::Plan, now: Time) -> Result<Option<String>> {
+        let voiced = plan
+            .frame
+            .setup
+            .behaviours
+            .iter()
+            .any(|b| b.form == forms::voice::VOICE.form);
+        if !voiced {
+            return Ok(None);
+        }
+        let fidelity =
+            learn::fidelity::Fidelity::open(self.db).map_err(|e| Error::Store(e.to_string()))?;
+        let gate = fidelity
+            .decide(&s.subject, None, now)
+            .map_err(|e| Error::Store(e.to_string()))?;
+        Ok((!gate.open).then(|| format!("{}: {}", s.subject, gate.why())))
+    }
+
+    fn read_messages(
+        &self,
+        s: &mut Situation,
+        events: &[Event],
+        now: Time,
+        passed: &mut Passed,
+    ) -> Result<()> {
+        if !s.state.pending() || s.taken.is_some() {
+            return Ok(());
+        }
+        let found: Vec<Event> = detect::candidates(s, self.world, events)
+            .into_iter()
+            .cloned()
+            .collect();
+        for m in found {
+            s.considered.push(m.id.clone());
+            let label = self
+                .classifier
+                .classify(&m, &s.choices)
+                .ok()
+                .and_then(|c| detect::assign(&c));
+            match label {
+                Some(Label::Choice(i)) if i < s.choices.len() => {
+                    self.take_now(s, Some(i), By::Message, Some(&m), now)?;
+                    passed.acted.push(s.id.clone());
+                    return Ok(());
+                }
+                Some(Label::Other) => {
+                    self.take_now(s, None, By::Message, Some(&m), now)?;
+                    passed.acted.push(s.id.clone());
+                    return Ok(());
+                }
+                _ => {
+                    if s.asked.is_none() {
+                        s.asked = Some(m.id.clone());
+                        passed.asked.push(s.id.clone());
+                    }
+                }
+            }
+        }
+        self.save(s)
+    }
+
+    fn check_closed(
+        &self,
+        s: &mut Situation,
+        events: &[Event],
+        read_to: Time,
+        now: Time,
+        passed: &mut Passed,
+    ) -> Result<()> {
+        if !s.state.pending() || now > s.deadline {
+            return Ok(());
+        }
+        let (Some(t), Some(from)) = (self.template(&s.trigger), s.raised_by_at) else {
+            return Ok(());
+        };
+        let reading = triggers::read(&t.fires_unless, &s.subject, from, now, events, read_to, now);
+        if matches!(reading, Reading::Value { .. }) && triggers::open(&reading) == Some(false) {
+            self.end(s, How::ClosedByItself, None, now)?;
+            passed.closed.push(s.id.clone());
+        }
+        Ok(())
+    }
+
+    fn check_held(&self, s: &mut Situation, now: Time, passed: &mut Passed) -> Result<()> {
+        if s.state != State::Shown {
+            return Ok(());
+        }
+        let (Some(Verdict::HeldBack { why }), Some(since)) = (&s.verdict, s.held_since) else {
+            return Ok(());
+        };
+        if now < since.plus(HELD_FOR) {
+            return Ok(());
+        }
+        let note = format!("dropped after 14 days held back: {why}");
+        self.end(s, How::Dropped, Some(note), now)?;
+        passed.dropped.push(s.id.clone());
+        Ok(())
+    }
+
+    fn check_deadline(&self, s: &mut Situation, now: Time, passed: &mut Passed) -> Result<()> {
+        if !s.state.pending() || now <= s.deadline || self.nothing_at_deadline {
+            return Ok(());
+        }
+        let Some(nothing) = s.do_nothing() else {
+            return Ok(());
+        };
+        self.take_now(s, Some(nothing), By::Deadline, None, now)?;
+        passed.expired.push(s.id.clone());
+        Ok(())
+    }
+
+    // -----------------------------------------------------------------------
+    // Triggers
+
+    /// Every trigger's state, decided afresh and stored when it changed: those with a
+    /// template, and those kept without one.
+    pub fn triggers(&self, now: Time) -> Result<Vec<triggers::State>> {
+        let (events, _) = triggers::observed(self.db, now)?;
+        let ledger = Ledger::read(self.db, now)?;
+        self.trigger_states(&events, &ledger, now)
+    }
+
+    fn trigger_states(
+        &self,
+        events: &[Event],
+        ledger: &Ledger,
+        now: Time,
+    ) -> Result<Vec<triggers::State>> {
+        let all = self.situations()?;
+        let mut names: BTreeSet<String> =
+            self.templates.iter().map(|t| t.trigger.clone()).collect();
+        names.extend(tables::triggers(self.db)?);
+        names.extend(all.iter().map(|s| s.trigger.clone()));
+        let mut out = Vec::new();
+        for name in names {
+            let mine: Vec<&Situation> = all.iter().filter(|s| s.trigger == name).collect();
+            let past: Vec<Past> = mine
+                .iter()
+                .map(|s| Past {
+                    raised_at: s.raised_at,
+                    dismissed: s.dismissed_at.is_some(),
+                    ended: !s.state.pending() || s.dismissed_at.is_some(),
+                    nudge: s.nudge.as_ref().and_then(|f| brier(ledger, f)),
+                })
+                .collect();
+            let switched_on = events
+                .iter()
+                .filter(|e| {
+                    e.kind.as_str() == SWITCHED_ON
+                        && e.fields.get("trigger").and_then(Value::as_text) == Some(&name)
+                })
+                .map(|e| e.at)
+                .max();
+            let stored = tables::trigger(self.db, &name)?;
+            let next: Stored = triggers::next(&name, stored.as_ref(), &past, switched_on, now);
+            if stored.as_ref() != Some(&next) {
+                tables::set_trigger(self.db, &name, &next)?;
+            }
+            let (dismissed, of) = triggers::dismissals(&past, next.counts_from);
+            let (nudge_score, nudges) = triggers::nudge_score(&past, next.counts_from);
+            out.push(triggers::State {
+                no_template: name != DESCRIBED && self.template(&name).is_none(),
+                trigger: name,
+                mode: next.mode,
+                since: next.since,
+                note: next.note,
+                firings: mine.len(),
+                dismissed,
+                of,
+                nudge_score,
+                nudges,
+            });
+        }
+        Ok(out)
+    }
+
+    /// Switch a trigger on: stored as your action. It counts afresh from now.
+    pub fn switch_on(&self, trigger: &str, now: Time) -> Result<triggers::State> {
+        let known =
+            self.template(trigger).is_some() || tables::trigger(self.db, trigger)?.is_some();
+        if !known {
+            return Err(Error::NotFound(format!("trigger {trigger}")));
+        }
+        let mut fields = BTreeMap::new();
+        fields.insert("trigger".to_owned(), Value::Text(trigger.to_owned()));
+        self.append_action(SWITCHED_ON, Vec::new(), fields, now, now)?;
+        self.triggers(now)?
+            .into_iter()
+            .find(|s| s.trigger == trigger)
+            .ok_or_else(|| Error::NotFound(format!("trigger {trigger}")))
+    }
+
+    // -----------------------------------------------------------------------
+    // Events
+
+    /// Append one of your actions, or the app's reading, to the observed log. The log
+    /// never goes back in time: it is recorded no earlier than the last thing stored.
+    fn append_action(
+        &self,
+        kind: &str,
+        entities: Vec<EntityId>,
+        fields: BTreeMap<String, Value>,
+        at: Time,
+        now: Time,
+    ) -> Result<Event> {
+        let mut fields = fields;
+        fields
+            .entry("source".to_owned())
+            .or_insert_with(|| Value::Text(APP_SOURCE.into()));
+        let mut event = Event {
+            id: EventId::new(""),
+            kind: EventType::new(kind),
+            at,
+            recorded_at: now,
+            entities,
+            fields,
+            content_key: None,
+            supersedes: None,
+            deleted: false,
+            erased: false,
+        };
+        if event.id.as_str().is_empty() {
+            event.id = EventId::new(format!("app-{}", &digest(&event)[..20]));
+        }
+        self.append_event(event, now)
+    }
+
+    fn append_event(&self, mut event: Event, now: Time) -> Result<Event> {
+        let mut tries = 0;
+        loop {
+            let last: i64 = self.db.read_sql(|c| {
+                c.query_row(
+                    "SELECT max(coalesce((SELECT max(recorded_at) FROM observed), 0),
+                                coalesce((SELECT max(recorded_at) FROM cursors), 0))",
+                    [],
+                    |r| r.get(0),
+                )
+            })?;
+            let at = Time(now.0.max(last));
+            event.recorded_at = at;
+            match self
+                .db
+                .append(LogId::Observed, at, &[Row::Event(event.clone())], None)
+            {
+                Ok(_) => return Ok(event),
+                Err(_) if tries < 2 => tries += 1,
+                Err(e) => return Err(e.into()),
+            }
+        }
+    }
+
+    /// An event about one situation: it names the situation, is stamped inside its
+    /// nudge's window no earlier than the one before, and its id sorts after the one
+    /// before.
+    fn situation_event(
+        &self,
+        s: &mut Situation,
+        kind: &str,
+        mut fields: BTreeMap<String, Value>,
+        source: &str,
+        at: Time,
+        now: Time,
+    ) -> Result<Event> {
+        let at = nudge::stamp(s, at, s.last_event_at);
+        fields.insert("source".to_owned(), Value::Text(source.to_owned()));
+        fields.insert("situation".to_owned(), Value::Text(s.id.clone()));
+        s.events += 1;
+        let event = Event {
+            id: EventId::new(format!("{}-{:04}", s.id, s.events)),
+            kind: EventType::new(kind),
+            at,
+            recorded_at: now,
+            entities: vec![EntityId::new(&s.id)],
+            fields,
+            content_key: None,
+            supersedes: None,
+            deleted: false,
+            erased: false,
+        };
+        s.last_event_at = Some(at);
+        self.append_event(event, now)
+    }
+}
+
+/// How a situation ended without a choice of yours.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum How {
+    Dismissed,
+    ClosedByItself,
+    DatePassed,
+    Dropped,
+}
+
+impl How {
+    fn name(self) -> &'static str {
+        match self {
+            How::Dismissed => "dismissed",
+            How::ClosedByItself => "closed_by_itself",
+            How::DatePassed => "date_passed",
+            How::Dropped => "dropped",
+        }
+    }
+}
+
+struct Raise<'r> {
+    trigger: &'r str,
+    text: String,
+    choices: &'r [ChoiceTemplateId],
+    weights: &'r BTreeMap<String, f64>,
+    decide_within: Option<Span>,
+    subject: &'r EntityId,
+    raised_by: Option<&'r Event>,
+    now: Time,
+}
+
+/// The weights the runs rank on: those on an outcome that some choice forecasts and a
+/// run reads. The others are shown as "not forecast", and never ranked.
+fn ranked(world: &World, s: &Situation) -> BTreeMap<String, f64> {
+    s.weights
+        .iter()
+        .filter(|(key, _)| {
+            let read = key.rsplit_once('/').is_some_and(|(t, _)| {
+                world
+                    .schema
+                    .questions
+                    .get(&kernel::nouns::QuestionTemplateId::new(t))
+                    .is_some_and(|q| q.settle.is_some())
+            });
+            read && s.choices.iter().any(|c| !c.not_forecast.contains(key))
+        })
+        .map(|(k, w)| (k.clone(), *w))
+        .collect()
+}
+
+/// A firing already has its situation: one was raised from the same record; one for the
+/// same trigger and subject is still open; or one was raised from a later record.
+fn covered(all: &[Situation], f: &triggers::Fired) -> bool {
+    all.iter()
+        .filter(|s| s.trigger == f.trigger && s.subject == f.subject)
+        .any(|s| {
+            s.raised_by.as_ref() == Some(&f.raised_by.id)
+                || s.state.pending()
+                || s.raised_by_at.is_some_and(|at| at >= f.raised_by.at)
+        })
+}
+
+/// The one entity your words name, by its id or one of its keys.
+fn named(world: &World, words: &str) -> Result<EntityId> {
+    let text = format!(" {} ", words.to_lowercase());
+    let named: Vec<&EntityId> = world
+        .entities
+        .values()
+        .filter(|e| {
+            std::iter::once(e.id.as_str())
+                .chain(e.keys.values().map(String::as_str))
+                .any(|k| {
+                    let k = k.to_lowercase();
+                    !k.is_empty()
+                        && text
+                            .match_indices(&k)
+                            .any(|(i, _)| boundary(&text, i) && boundary(&text, i + k.len()))
+                })
+        })
+        .map(|e| &e.id)
+        .collect();
+    match named.as_slice() {
+        [one] => Ok((*one).clone()),
+        [] => Err(Error::Invalid(
+            "no one in your world is named in it: say who it is about".into(),
+        )),
+        many => Err(Error::Invalid(format!(
+            "it names {}: say which one it is about",
+            many.iter()
+                .map(|e| e.as_str())
+                .collect::<Vec<_>>()
+                .join(" and ")
+        ))),
+    }
+}
+
+fn boundary(text: &str, i: usize) -> bool {
+    let before = text[..i].chars().next_back();
+    let after = text[i..].chars().next();
+    let edge = |c: Option<char>| c.is_none_or(|c| !c.is_alphanumeric());
+    // At the start of the match look back; at the end look forward.
+    edge(before) || edge(after)
+}
+
+/// A nudge forecast's Brier score, once scored.
+fn brier(ledger: &Ledger, f: &ForecastId) -> Option<f64> {
+    let s = ledger.current(f)?;
+    if !matches!(s.found, Resolved::Value(_)) {
+        return None;
+    }
+    ledger.score_of(&s.id)?.value.as_number()
+}
+
+/// The outcomes of a question template, if it has named ones.
+pub(crate) fn outcomes(world: &World, template: &kernel::nouns::QuestionTemplateId) -> Vec<String> {
+    match world.schema.questions.get(template).map(|q| &q.answer) {
+        Some(AnswerShape::Outcomes(names)) => names.clone(),
+        _ => Vec::new(),
+    }
+}
+
+/// Whether the data folder holds the advisor's tables. One that never held a situation
+/// has none, and reading it makes none.
+pub fn present(db: &Db) -> Result<bool> {
+    tables::present(db)
+}
+
+/// The beliefs a choice you passed over cited, with nothing settled against them since.
+pub fn untested_beliefs(db: &Db, now: Time) -> Result<Vec<BeliefId>> {
+    decide::untested_beliefs(db, now)
+}

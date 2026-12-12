@@ -1,13 +1,14 @@
 [package]
 name = "advisor"
-description = "What the app advises from runs: run sets of a choice played forward many times, with early stopping, an interval, shrinking, path clustering and sensitivity runs (package 4.1)."
+description = "What the app advises from runs: run sets of a choice played forward many times, with early stopping, an interval, shrinking, path clustering and sensitivity runs (package 4.1); situations and choices, and a pick only when earned (package 4.2)."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
 [features]
-# The rules as first worded, one switch per flaw, for the property tests of [Job].
+# The rules as first worded, one switch per flaw, for the property tests of [Job] and
+# [Situation].
 # Never on in the app.
 first-wording = ["schedule/first-wording"]
 
@@ -24,6 +25,10 @@ memory = { path = "../memory" }
 # Your record for a template, its calibration error, and the resampled interval.
 scoring = { path = "../scoring" }
 stats = { path = "../stats" }
+# Whether behavioural predictions about a person may be shown (package 3.5).
+learn = { path = "../learn" }
+# Trigger templates in a pack's triggers/ folder.
+serde-saphyr = "3.0.0"
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.149"
 
