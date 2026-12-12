@@ -25,6 +25,9 @@
 //!   the binary with the routes they read.
 //! - [`fidelity_routes`] (package 3.5): the fidelity gate on each person, as learn's one
 //!   function decides it.
+//! - [`remember`] (issue #56): memory wired into the loop. Committed episodes reach
+//!   memory's write path once, forecasts record the beliefs a model says it used, and
+//!   settled rows and corrections step those beliefs.
 
 #![forbid(unsafe_code)]
 
@@ -39,6 +42,7 @@ pub mod folder;
 mod guard;
 pub mod ingest_routes;
 pub mod judge_routes;
+pub mod remember;
 mod routes;
 mod run;
 pub mod screens;
