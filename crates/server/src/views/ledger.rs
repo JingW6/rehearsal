@@ -6,8 +6,10 @@
 //! backfilled are kept in the backtest ledger and never count toward the track record,
 //! so they are not listed here. The probability shown is the one committed.
 
+mod guidance;
 mod history;
 
+pub use guidance::{Guidance, Messages, Setup};
 pub(crate) use history::Cache;
 use history::History;
 use std::collections::{BTreeMap, BTreeSet};
@@ -109,6 +111,8 @@ pub struct Forecasts {
     pub rows: Vec<LedgerRow>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub page: Option<ForecastPage>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub guidance: Option<Guidance>,
 }
 
 const PAGE_SIZE: usize = 50;
@@ -348,6 +352,9 @@ fn lines(
     now: Time,
     paged: bool,
 ) -> Result<Vec<Line>, String> {
+    if groups.is_empty() {
+        return Ok(Vec::new());
+    }
     let world = crate::wire::world(db).ok();
     let names = Names {
         world: world.as_ref(),
@@ -605,14 +612,22 @@ impl Cache {
             Selection::All => (history.live.as_slice(), None),
         };
         let lines = lines(&history, groups, db, now, page.is_some())?;
-        Ok(render(&history, lines, page, db, now, stale))
+        let forecasts = Forecasts {
+            guidance: if page.is_some() {
+                guidance::for_page(db, now, &history, groups)?
+            } else {
+                None
+            },
+            page,
+            rows: lines.into_iter().map(|l| l.row).collect(),
+        };
+        Ok(render(&history, forecasts, db, now, stale))
     }
 }
 
 fn render(
     history: &History,
-    lines: Vec<Line>,
-    page: Option<ForecastPage>,
+    forecasts: Forecasts,
     db: &Db,
     now: Time,
     stale: &[String],
@@ -620,7 +635,7 @@ fn render(
     let settings = std::fs::read_to_string(db.root().join(crate::folder::SETTINGS_FILE))
         .map(|text| setting_lines(&text, |k| k.starts_with("working_hours.")))
         .unwrap_or_default();
-    let caveat = (!stale.is_empty() && !lines.is_empty()).then(|| Caveat {
+    let caveat = (!stale.is_empty() && !forecasts.rows.is_empty()).then(|| Caveat {
         kind: "stale",
         text: format!(
             "{} {} nothing new lately. A silence {} could have carried is not settled until {} up.",
@@ -642,10 +657,7 @@ fn render(
             reliability: Panel::ready(history.reliability.clone()),
             forecasts: Panel::Ready {
                 caveat,
-                data: Forecasts {
-                    page,
-                    rows: lines.into_iter().map(|l| l.row).collect(),
-                },
+                data: forecasts,
             },
             detection: Panel::ready(Detection::default()),
             judge: Panel::ready(Judge::default()),

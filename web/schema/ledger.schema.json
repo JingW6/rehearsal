@@ -243,6 +243,9 @@
         "page": {
           "$ref": "#/definitions/ForecastPage"
         },
+        "guidance": {
+          "$ref": "#/definitions/ForecastGuidance"
+        },
         "rows": {
           "type": "array",
           "items": {
@@ -276,6 +279,59 @@
       ],
       "additionalProperties": false,
       "description": "Forecast counts, independent of how many correction rows each has."
+    },
+    "ForecastGuidance": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "state": {
+              "type": "string",
+              "const": "empty"
+            },
+            "messages": {
+              "type": "string",
+              "enum": [
+                "none",
+                "unrecognized",
+                "sent"
+              ]
+            },
+            "setup": {
+              "type": "string",
+              "enum": [
+                "noPack",
+                "noRecipient",
+                "available",
+                "unknown"
+              ]
+            }
+          },
+          "required": [
+            "state",
+            "messages",
+            "setup"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "state": {
+              "type": "string",
+              "enum": [
+                "historical",
+                "awaitingReply"
+              ]
+            }
+          },
+          "required": [
+            "state"
+          ],
+          "additionalProperties": false
+        }
+      ],
+      "description": "Only facts the live server can establish, with no message or identity details."
     },
     "LedgerRow": {
       "anyOf": [

@@ -59,8 +59,18 @@ export interface ForecastPage {
   size: number;
 }
 
+/** Only facts the live server can establish, with no message or identity details. */
+export type ForecastGuidance =
+  | {
+      state: "empty";
+      messages: "none" | "unrecognized" | "sent";
+      setup: "noPack" | "noRecipient" | "available" | "unknown";
+    }
+  | { state: "historical" | "awaitingReply" };
+
 export interface Forecasts {
   page?: ForecastPage;
+  guidance?: ForecastGuidance;
   rows: LedgerRow[];
 }
 
