@@ -1,0 +1,5 @@
+choice: people/meeting_raise
+for: people/meeting
+about: put the item on the agenda of the next sitting
+change: {inject: [{event: people/agenda_item}]}
+opens: [people/meeting_decision-v1]

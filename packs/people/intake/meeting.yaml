@@ -1,0 +1,8 @@
+intake: people/meeting
+for: people/meeting
+about: a new recurring meeting where things get decided
+questions:
+  - {ask: "Tell me about one recent sitting, in your own words: what was on the agenda and what came of it.", answer: account}
+  - {ask: "How often does it meet, and who comes?", answer: relation}
+  - {ask: "Of the items you raised there, how many were decided at the first sitting?", answer: number}
+counts: [people/agenda_item, people/meeting_decided, people/deferred]

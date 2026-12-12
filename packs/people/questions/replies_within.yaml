@@ -1,0 +1,10 @@
+# Silence is one of the outcomes (§02 rule 05). It settles only once every source that
+# carried a message from them is read past the due time.
+question: people/replies_within-v1
+about: people/person
+text: do they reply within two days?
+answer: {outcomes: ["yes", "no"]}
+horizon: 2d
+settle: {event_by: {event: people/replied}}
+void_if: [{event: people/away}]
+controlled_by: others

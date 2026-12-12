@@ -1,0 +1,14 @@
+# What counts as an open decision with a person: they asked you for something and you
+# have not answered. The clock starts at their ask; the trigger fires when the closed
+# predicate reads "no" once the window has passed. It names what it opens, and raises a
+# situation or a check-in, nothing else (§03 "Trigger").
+trigger: people/unanswered_ask-v1
+about: people/person
+text: they asked you for something two days ago and you have not answered
+after: people/asked_you
+within: 2d
+fires_unless: {event_by: {event: people/answered}}
+raises: situation
+opens:
+  questions: [people/replies_within-v1, people/stance-v1]
+  choices: [people/person_send_now, people/person_ask_them, people/person_do_nothing]

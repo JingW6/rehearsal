@@ -1,0 +1,5 @@
+choice: people/meeting_do_nothing
+for: people/meeting
+about: do nothing
+change: nothing
+opens: [people/meeting_decision-v1]

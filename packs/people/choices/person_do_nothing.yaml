@@ -1,0 +1,5 @@
+choice: people/person_do_nothing
+for: people/person
+about: do nothing
+change: nothing
+opens: [people/replies_within-v1]

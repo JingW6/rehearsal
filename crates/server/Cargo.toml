@@ -24,6 +24,9 @@ sources = { path = "../sources" }
 scoring = { path = "../scoring" }
 stats = { path = "../stats" }
 forms = { path = "../forms" }
+# Package 3.3: the judge's spot checks, and the reply text memory holds for each.
+judge = { path = "../judge" }
+memory = { path = "../memory" }
 jiff = { version = "0.2", default-features = false, features = ["std", "tz-system", "tzdb-bundle-always"] }
 # The `uses` of a pack's manifest, read as the kernel reads it.
 serde-saphyr = "3.0.0"
@@ -43,3 +46,5 @@ server = { path = ".", features = ["first-wording"] }
 spec = { path = "../../spec" }
 # The view models the server sends are checked against the screens' JSON Schemas.
 jsonschema = { version = "0.65.0", default-features = false }
+# The spot-check route's test settles a judged question first, on stored replies.
+gateway = { path = "../gateway" }

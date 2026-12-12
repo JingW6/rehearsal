@@ -15,6 +15,12 @@
 //! - A clock that moves only when told, from 2026-12-07T10:30:00Z: `POST
 //!   /test/clock?at=<time>`. `GET /test/committed`: each forecast's committed
 //!   probability of yes, from the store.
+//! - Bursts on the event stream (issue #55): `POST /test/events?kind=<kind>&n=<n>`
+//!   sends `n` events of one kind back to back. `POST /test/add?then=<n>` imports a
+//!   file as `POST /add` does and sends its `add` event, then `n` events of kind
+//!   `test`, which no screen reads on. Each runs inside one turn of the server's one
+//!   thread, so no event stream sends anything in between: with `n` past the stream's
+//!   buffer, every open stream falls behind and the `add` is among what it misses.
 //!
 //! Nothing here is in the app. Every name, address and message is invented.
 
@@ -28,6 +34,7 @@ use axum::extract::State;
 use axum::http::{StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use ingest::Hooks;
+use ingest::files::{AddFile, add_file};
 use ingest::job::Wire;
 use kernel::api::Source;
 use kernel::engine::Frame;
@@ -36,6 +43,7 @@ use kernel::questions::{Distribution, Question};
 use privacy::{Book, Marks, On, Rule};
 use schedule::ManualClock;
 use scoring::{Predictor, Scoring, Seen};
+use serde::Deserialize;
 use server::wire::{self, Model};
 use server::{Bind, Options, Route, RouteModule, Shared};
 use sources::files::{FileSource, Format, Options as FileOptions};
@@ -168,6 +176,70 @@ async fn committed(State(shared): State<Shared>) -> Response {
     Json(out).into_response()
 }
 
+/// One parameter of a query, `name=<value>`.
+fn param<'a>(uri: &'a Uri, name: &str) -> Option<&'a str> {
+    uri.query()?
+        .split('&')
+        .find_map(|kv| kv.strip_prefix(name)?.strip_prefix('='))
+}
+
+/// `POST /test/events?kind=<kind>&n=<n>`: `n` events of one kind, back to back.
+async fn events(State(shared): State<Shared>, uri: Uri) -> Response {
+    let kind = param(&uri, "kind").filter(|k| !k.is_empty());
+    let n = param(&uri, "n").and_then(|n| n.parse::<usize>().ok());
+    let (Some(kind), Some(n)) = (kind, n) else {
+        return (StatusCode::BAD_REQUEST, "kind=<kind>&n=<count>").into_response();
+    };
+    for i in 0..n {
+        shared
+            .events()
+            .publish(kind, serde_json::json!({ "test": i }));
+    }
+    Json(serde_json::json!({ "sent": n })).into_response()
+}
+
+/// What `POST /test/add` reads: the mbox to import, as `POST /add` takes it.
+#[derive(Deserialize)]
+struct AddMbox {
+    path: PathBuf,
+    source: String,
+    me: Vec<String>,
+}
+
+/// `POST /test/add?then=<n>`: `POST /add`'s import and its `add` event, then `n`
+/// events of kind `test`. Nothing here waits, so the whole of it is one turn of the
+/// server's one thread and no event stream sends a thing until it is done.
+async fn add_then(State(shared): State<Shared>, uri: Uri, Json(asked): Json<AddMbox>) -> Response {
+    let Some(then) = param(&uri, "then").and_then(|n| n.parse::<usize>().ok()) else {
+        return (StatusCode::BAD_REQUEST, "then=<count>").into_response();
+    };
+    let db = shared.db();
+    let add = AddFile {
+        path: asked.path,
+        format: Format::Mbox,
+        options: FileOptions {
+            me: asked.me,
+            ..FileOptions::default()
+        },
+        source: SourceId::new(asked.source),
+    };
+    let hooks = Live::hooks(db);
+    let added = match add_file(db, &add, hooks.as_ref(), shared.now()) {
+        Ok(added) => added,
+        Err(e) => return (StatusCode::BAD_REQUEST, e.to_string()).into_response(),
+    };
+    shared.events().publish(
+        "add",
+        serde_json::json!({ "source": add.source, "counts": added.counts }),
+    );
+    for i in 0..then {
+        shared
+            .events()
+            .publish("test", serde_json::json!({ "test": i }));
+    }
+    Json(serde_json::json!({ "added": added.counts.added })).into_response()
+}
+
 #[path = "../tests/fixtures/history.rs"]
 mod history;
 
@@ -229,6 +301,8 @@ fn main() {
                 Route::post("/test/clock", set_clock),
                 Route::post("/test/history", seed_history),
                 Route::get("/test/committed", committed),
+                Route::post("/test/events", events),
+                Route::post("/test/add", add_then),
             ],
         },
     ]);
