@@ -6,6 +6,11 @@
 use schedule::JobModule;
 use server::RouteModule;
 use server::commands::CommandModule;
+use server::context_items::ContextItems;
+
+/// #67: 3.4 passes this to its Entity and context routes. 4.4 registers its own
+/// reader here with `ContextItems::Registered`, whichever package lands first.
+pub const CONTEXT_ITEMS: ContextItems = ContextItems::Absent;
 
 /// Every HTTP route module.
 pub fn routes() -> Vec<RouteModule> {
