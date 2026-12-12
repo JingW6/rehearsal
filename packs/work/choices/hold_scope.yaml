@@ -1,0 +1,7 @@
+# Keeping the scope lets the date pass: the days-of-slip question opens at the miss. An
+# observed miss, read from the tracker's overdue view, opens it the same way.
+choice: work/hold_scope
+for: work/project
+about: keep its scope and let its date pass
+change: {inject: [{event: work/missed}]}
+opens: [work/slip_days-v1]

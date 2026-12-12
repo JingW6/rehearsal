@@ -188,6 +188,11 @@ fn serve(ctx: &Context, _args: &[String]) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    // Install bundled packs once, holding the folder lock, before serving.
+    if let Err(e) = server::pack_routes::start(&ctx.data) {
+        say(format!("error {e:#}"));
+        return ExitCode::FAILURE;
+    }
     match bound.publish() {
         Ok(running) => {
             say(format!("ready {}", running.info().url));

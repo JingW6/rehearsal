@@ -655,3 +655,25 @@ production("World keeps a draft apart until confirmed and the card closes edited
   await page.reload();
   await expect(panel(page,"entity","changes")).toContainText("v3");
 });
+
+production("World installs a pack from a folder and keeps it after reload", async ({ page, live }) => {
+  await page.goto(live.url);
+  await page.getByRole("link", { name: "World", exact: true }).click();
+  const packs = panel(page, "world", "packs");
+  await expect(packs).toContainText("people");
+  async function choose(path: string) {
+    const chooser = page.waitForEvent("filechooser");
+    await packs.getByRole("button", { name: "Add a pack" }).press("Enter");
+    await (await chooser).setFiles(path);
+  }
+  await choose(join(FIXTURES, "plan"));
+  await expect(packs.getByRole("alert")).toContainText("pack.yaml");
+  await choose(join(FIXTURES, "packs", "plan"));
+  const row = packs.locator(".klist > div").filter({ hasText: "plan" });
+  await expect(row).toContainText("0.1.0");
+  await expect(row).toContainText("project");
+  await expect(row).toContainText("Runs");
+  await expect(panel(page, "world", "kinds")).toContainText("plan/project");
+  await page.reload();
+  await expect(row).toContainText("Runs");
+});

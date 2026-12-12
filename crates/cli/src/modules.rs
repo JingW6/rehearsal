@@ -27,6 +27,7 @@ pub fn routes() -> Vec<RouteModule> {
         server::judge_routes::routes(),
         // 3.4 · World, Entity card and the shared context reply.
         server::intake_routes::routes(CONTEXT_ITEMS),
+        server::pack_routes::routes(),
         // 3.5 · fidelity gate: /fidelity, /fidelity/{person}.
         server::fidelity_routes::routes::<learn::fidelity::job::Unwired>(),
         // 4.1 · game master: /simulate, /simulate/{job}, /simulate/{job}/resume.
@@ -40,6 +41,8 @@ pub fn routes() -> Vec<RouteModule> {
         // and /rehearse/ask. No model is wired for persona replies yet, so every rehearsal
         // is practice.
         server::rehearse::routes::<server::wire::Scored, server::rehearse::Unwired>(),
+        // 4.6 · check-ins and delivery: /delivery, /checkins, answer a check-in.
+        server::delivery::routes(),
     ]
 }
 
@@ -55,6 +58,7 @@ pub fn commands() -> Vec<CommandModule> {
         crate::ledger::module(),
         // 3.4 · intake and context.
         crate::intake::module(),
+        crate::packs::module(),
         // 4.1 · game master: simulate.
         crate::simulate::module(),
         // 4.4 · commitments: items.
@@ -63,6 +67,8 @@ pub fn commands() -> Vec<CommandModule> {
         crate::recommend::module(),
         // 4.3 · rehearsal: rehearse.
         crate::rehearse::module(),
+        // 4.6 · check-ins and delivery: answer.
+        crate::answer::module(),
     ]
 }
 
@@ -90,5 +96,8 @@ pub fn jobs() -> Vec<JobModule> {
         server::simulate::jobs(),
         // 4.4 · commitments: the daily review of action items.
         commitments::job::module(),
+        // 4.6 · check-ins and delivery: items linked to situations, check-ins, and a
+        // batch at each batch time, every 5 minutes after settle.
+        server::delivery::jobs::<server::delivery::Desktop>(),
     ]
 }

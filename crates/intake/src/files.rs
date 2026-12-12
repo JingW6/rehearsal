@@ -423,6 +423,12 @@ impl<'a> Intake<'a> {
         if old == Some(&p) {
             return Ok(());
         }
+        crate::packs::writable(self.db, &p.entity.kind)?;
+        if let Some(old) = old
+            && old.entity.kind != p.entity.kind
+        {
+            crate::packs::writable(self.db, &old.entity.kind)?;
+        }
         if file.is_none() {
             p.validate(&self.schema, &self.profiles.keys().cloned().collect())?;
         }
