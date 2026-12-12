@@ -437,16 +437,16 @@ pub fn settings() -> Settings {
 /// The gateway over a new data folder, its one endpoint the stored replies.
 pub fn gateway(book: &Arc<Book>) -> Gateway {
     let db = Arc::new(Db::create(&scratch("gateway")).expect("a new data folder"));
-    gateway_on(db, book)
+    gateway_on(db, book, registry())
 }
 
-pub fn gateway_on(db: Arc<Db>, book: &Arc<Book>) -> Gateway {
+pub fn gateway_on(db: Arc<Db>, book: &Arc<Book>, prompts: Registry) -> Gateway {
     let endpoints: BTreeMap<String, Arc<dyn Endpoint>> = [(
         "main".to_owned(),
         Arc::new(Port(Stored(book.clone()))) as Arc<dyn Endpoint>,
     )]
     .into();
-    Gateway::with_endpoints(db, settings(), registry(), endpoints).expect("the gateway opens")
+    Gateway::with_endpoints(db, settings(), prompts, endpoints).expect("the gateway opens")
 }
 
 pub fn persona(gateway: &Gateway) -> ByGateway<'_> {
