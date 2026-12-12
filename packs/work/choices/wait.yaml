@@ -1,0 +1,5 @@
+choice: work/wait
+for: work/project
+about: do nothing for now
+change: nothing
+opens: [work/lands_by-v1, work/slip_days-v1]

@@ -1,0 +1,10 @@
+# The same export, the view of overdue work: one row is a project whose date passed and
+# that is not done. Its date, the Due column, is when the miss is recorded, so the days
+# of slip count from the date the tracker gives.
+source: work/tracker_overdue
+about: one row a project past its date and not done, as the tracker's export writes it; its date passed on its Due date
+event: work/missed
+at: {column: Due, format: "%Y-%m-%d", zone: UTC}
+entities:
+  - {column: Key}
+key: [Key, Due]

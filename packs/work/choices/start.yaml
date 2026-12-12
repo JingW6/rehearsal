@@ -1,0 +1,7 @@
+# Starting a project opens "does it land by its date?": an observed start, read from the
+# tracker, stands where this choice would have put it.
+choice: work/start
+for: work/project
+about: start it now, on the plan it has
+change: {inject: [{event: work/started}]}
+opens: [work/lands_by-v1]

@@ -1,0 +1,9 @@
+# The same export, the view of finished work: one row is a project that landed, at the
+# time in its Resolved column, written as 2026-11-12 16:00.
+source: work/tracker_done
+about: one row a finished project, as the tracker's export writes it; it landed at its Resolved time
+event: work/landed
+at: {column: Resolved, format: "%Y-%m-%d %H:%M", zone: UTC}
+entities:
+  - {column: Key}
+key: [Key, Resolved]

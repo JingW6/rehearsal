@@ -1,0 +1,44 @@
+# Each case reads one question over the world's observed events as of `now`, with every
+# source read up to `read_to`, and names the reading it must give.
+# Harbor landed before any record of its date passing: by its date.
+- question: work/lands_by-v1
+  subject: harbor
+  opened: 2025-09-01T09:00:00Z
+  now: 2025-10-16T09:00:00Z
+  read_to: 2025-10-16T09:00:00Z
+  expect: {value: "yes"}
+# Beacon's date passed without it before it landed.
+- question: work/lands_by-v1
+  subject: beacon
+  opened: 2025-08-04T09:00:00Z
+  now: 2025-09-20T09:00:00Z
+  read_to: 2025-09-20T09:00:00Z
+  expect: {value: "no"}
+# Lumen has started, and nothing has shown yet.
+- question: work/lands_by-v1
+  subject: lumen
+  opened: 2026-02-16T09:00:00Z
+  now: 2026-03-02T09:00:00Z
+  read_to: 2026-03-02T09:00:00Z
+  expect: not_yet
+# Onyx was dropped before its date: the question's own void condition.
+- question: work/lands_by-v1
+  subject: onyx
+  opened: 2025-08-04T10:00:00Z
+  now: 2025-09-20T09:00:00Z
+  read_to: 2025-09-20T09:00:00Z
+  expect: {void: {condition: work/cancelled}}
+# Beacon landed two days and fifteen hours after its date.
+- question: work/slip_days-v1
+  subject: beacon
+  opened: 2025-09-15T00:00:00Z
+  now: 2025-09-20T09:00:00Z
+  read_to: 2025-09-20T09:00:00Z
+  expect: {value: 2.625}
+# Fjord's date has passed and it has not landed yet.
+- question: work/slip_days-v1
+  subject: fjord
+  opened: 2026-01-12T00:00:00Z
+  now: 2026-01-20T09:00:00Z
+  read_to: 2026-01-20T09:00:00Z
+  expect: not_yet

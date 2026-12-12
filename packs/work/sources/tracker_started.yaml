@@ -1,0 +1,11 @@
+# A tracker's export: one row a project, with the columns Key, Summary, Status, Started,
+# Due and Resolved, dates written as 2026-10-05. This mapping reads the view of work in
+# progress: one row is a project that started, on the day in its Started column. The
+# Key column holds the project's id in the app.
+source: work/tracker_started
+about: one row a project in progress, as the tracker's export writes it; it started on its Started date
+event: work/started
+at: {column: Started, format: "%Y-%m-%d", zone: UTC}
+entities:
+  - {column: Key}
+key: [Key, Started]

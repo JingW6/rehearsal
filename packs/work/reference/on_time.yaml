@@ -1,0 +1,10 @@
+# Where to start before your own projects have settled: the share of people who
+# finished a piece of work by the date they predicted for it. It is the chance of the
+# first outcome, "yes", of work/lands_by-v1. Grounded as assumed and pinned; replaced
+# when your own settled projects beat it in a backtest (learn, reference data).
+name: work/on_time
+origin: "Buehler, Griffin and Ross 1994, Exploring the planning fallacy: why people underestimate their task completion times, Journal of Personality and Social Psychology 67(3), 366-381; study 1"
+date: "1994"
+population: 37 psychology honours students predicting when they would finish their theses; about 30% finished by the time they predicted
+licence: a single figure quoted from a published paper, with its citation; no text of the paper is copied
+rates: {work/lands_by-v1: 0.3}

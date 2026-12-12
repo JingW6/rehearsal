@@ -1,0 +1,23 @@
+# The work pack: the second field, built through the same door as people (§03 "What a
+# pack is"). Data only. A project is rules for dates plus a fitted model of slip: its
+# date comes by rule from the plan, and whether it misses that date and by how many days
+# are fitted on finished projects. Its team, its owner and the meeting that reviews it
+# are the people pack's kinds, which this pack uses.
+pack: work
+version: 0.1.0
+kernel: ">=0.1 <0.2"
+purpose: forecast whether a project lands by its date, and by how many days it slips when it does not, from the record of finished projects
+not_modelled: [scope, budget, effort or story points, who works on what, how a slip in one project moves another, why a project slips]
+uses: [people]
+adds:
+  kinds: [work/project]
+  behaviours: [work/date_by_plan-v1, work/misses-v1, work/slip-v1]
+  questions: [work/lands_by-v1, work/slip_days-v1]
+  choices: [work/start, work/ask_owner, work/hold_scope, work/wait]
+  triggers: [work/date_at_risk-v1]
+  sources: [work/tracker_started, work/tracker_overdue, work/tracker_done]
+  reference: [work/on_time]
+  intake: [work/project]
+permissions: {network: none, model: none}
+code: none
+settles_per_month: about 6

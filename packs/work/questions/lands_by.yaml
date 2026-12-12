@@ -1,0 +1,12 @@
+# Does it land by its date? Opened when it starts. It settles "no" on a record that its
+# date passed without it, and "yes" on its landing first. A project whose date never
+# shows as passed reads "yes" once every source is read a year on: the overdue view of
+# the tracker must be among what you import, or a late landing reads as on time.
+question: work/lands_by-v1
+about: work/project
+text: does it land by its date?
+answer: {outcomes: ["yes", "no"]}
+horizon: 365d
+settle: {first_of: {events: {"yes": work/landed, "no": work/missed}, otherwise: "yes"}}
+void_if: [{event: work/cancelled}]
+controlled_by: both

@@ -1,0 +1,5 @@
+choice: work/ask_owner
+for: work/project
+about: ask its owner where it stands before deciding
+change: {inject: [{event: work/question}]}
+opens: [work/slip_days-v1]

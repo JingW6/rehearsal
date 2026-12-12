@@ -1,0 +1,14 @@
+# Whether its date passes without it: the share of finished projects that missed their
+# date. Fitted on the finished projects in fixtures/world.yaml (6 of 10); the weekly
+# refit puts the share of your own finished projects here.
+behaviour: work/misses-v1
+kind: work/project
+about: when its date arrives, it has not landed with the chance that finished projects missed theirs
+governs: {event: work/missed}
+form: base_rate
+form_version: "1"
+grounding: fitted
+backtest: fitted on the 10 finished projects of the fixtures; the weekly refit backtests it on your own settled projects
+on: [work/due]
+emits: [work/missed]
+params: {rate: 0.6}
