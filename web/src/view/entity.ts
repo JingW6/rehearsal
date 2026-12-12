@@ -2,6 +2,8 @@ import type { Figure, Grounding, Item, Panel, Percent, ScreenBase, StateBadge, T
 
 /** A belief, written as situation and behaviour. No type labels and no trait scores. */
 export interface Belief {
+  id?: Text;
+  citations?: Text[];
   when: Text;
   then: Text;
   /**
@@ -21,7 +23,7 @@ export interface Beliefs {
   quote?: { text: Text; source: Text };
   footnote: Text;
   /** Forecasts that stopped you from asking, so there is no result to score. */
-  untested: {
+  untested?: {
     /**
      * @minimum 0
      * @TJS-type integer

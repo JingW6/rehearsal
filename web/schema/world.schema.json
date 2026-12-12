@@ -316,6 +316,34 @@
     "Kind": {
       "type": "object",
       "properties": {
+        "about": {
+          "type": "string"
+        },
+        "attributes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "label",
+              "value"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Text"
+          }
+        },
         "name": {
           "$ref": "#/definitions/Text"
         },
@@ -469,6 +497,9 @@
     "Proposal": {
       "type": "object",
       "properties": {
+        "id": {
+          "$ref": "#/definitions/Text"
+        },
         "name": {
           "$ref": "#/definitions/Text"
         },
@@ -620,6 +651,58 @@
     "Intake": {
       "type": "object",
       "properties": {
+        "folder": {
+          "$ref": "#/definitions/Text"
+        },
+        "prompts": {
+          "type": "object",
+          "properties": {
+            "thing": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/Text"
+              }
+            },
+            "kind": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/Text"
+              }
+            },
+            "number": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/Text"
+              }
+            },
+            "person": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/Text"
+              }
+            },
+            "link": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/Text"
+              }
+            }
+          },
+          "required": [
+            "thing",
+            "kind",
+            "number",
+            "person",
+            "link"
+          ],
+          "additionalProperties": false
+        },
+        "pending": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/PendingDraft"
+          }
+        },
         "messages": {
           "type": "array",
           "items": {
@@ -643,6 +726,83 @@
         "footnote"
       ],
       "additionalProperties": false
+    },
+    "PendingDraft": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/Text"
+        },
+        "input": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "$ref": "#/definitions/Text"
+            },
+            "sentence": {
+              "$ref": "#/definitions/Text"
+            },
+            "mode": {
+              "$ref": "#/definitions/InterviewMode"
+            },
+            "kind": {
+              "type": "string"
+            },
+            "answers": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/Text"
+              }
+            },
+            "from": {
+              "type": "string"
+            },
+            "to": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "sentence",
+            "mode",
+            "kind",
+            "answers",
+            "from",
+            "to"
+          ],
+          "additionalProperties": false
+        },
+        "count": {
+          "type": "number"
+        },
+        "unclassified": {
+          "type": "boolean"
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "input",
+        "count",
+        "unclassified",
+        "sources"
+      ],
+      "additionalProperties": false
+    },
+    "InterviewMode": {
+      "type": "string",
+      "enum": [
+        "thing",
+        "kind",
+        "number",
+        "person",
+        "link"
+      ]
     },
     "IntakeMessage": {
       "type": "object",

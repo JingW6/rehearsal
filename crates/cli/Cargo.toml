@@ -11,6 +11,9 @@ name = "rehearsal"
 path = "src/main.rs"
 
 [dependencies]
+reqwest = { version = "0.13.5", default-features = false, features = ["blocking"] }
+intake = { path = "../intake" }
+anyhow = "1"
 kernel = { path = "../kernel" }
 store = { path = "../store" }
 schedule = { path = "../schedule" }

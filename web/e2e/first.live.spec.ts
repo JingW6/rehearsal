@@ -90,11 +90,11 @@ async function firstScreen(page: Page) {
   await expect(page.getByRole("button", { name: "Add a source" })).toBeEnabled();
   // Nothing offered that does nothing yet.
   await expect(page.getByRole("button", { name: /everything/ })).toHaveCount(0);
-  await expect(nav(page)).toHaveText(["Ledger", "Sources"]);
+  await expect(nav(page)).toHaveText(["World", "Ledger", "Sources"]);
   await expect(nav(page).filter({ hasText: "Sources" })).toHaveAttribute("aria-current", "page");
   // No live link names an example situation, run or entity.
   const hrefs = await page.locator("a[href]").evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""));
-  expect(hrefs.filter((h) => /^\/(today|s|chat|world)(\/|$)/.test(h))).toEqual([]);
+  expect(hrefs.filter((h) => h !== "/world" && /^\/(today|s|chat|world)(\/|$)/.test(h))).toEqual([]);
 }
 
 test("the link up prints opens Sources on an empty folder, with its first action, and survives a reload", async ({ page, up, seen }) => {
@@ -124,7 +124,7 @@ test("the sidebar works by keyboard, holds only screens that work, and a reload 
     if (at === null) break;
     reached.push(at);
   }
-  expect(reached).toEqual(["Rehearsal", "Ledger", "Sources"]);
+  expect(reached).toEqual(["Rehearsal", "World", "Ledger", "Sources"]);
 
   await nav(page).filter({ hasText: "Ledger" }).focus();
   await page.keyboard.press("Enter");
@@ -155,8 +155,6 @@ test("a link to a screen this version does not fill explains once and leads back
     ["/s/q3-plan", "Compare"],
     ["/s/q3-plan/runs/1", "Runs"],
     ["/chat/someone", "Rehearse"],
-    ["/world", "World"],
-    ["/world/person/someone", "Entity card"],
   ] as const;
   for (const [path, name] of LINKS) {
     await page.goto(path);
@@ -164,11 +162,11 @@ test("a link to a screen this version does not fill explains once and leads back
     const main = page.locator("main");
     await expect(page.getByRole("heading", { level: 1 }), path).toHaveText(name);
     await expect(main.getByText("Not available yet"), path).toHaveCount(1);
-    await expect(main, path).toContainText("this version fills Ledger and Sources from your records");
+    await expect(main, path).toContainText("this version fills World, Entity card, Ledger and Sources from your records");
     await expect(main, path).not.toContainText("Could not load");
     await expect(main.locator("[data-panel]"), path).toHaveCount(0);
     await expect(main.locator("button, .btn"), path).toHaveCount(0);
-    await expect(nav(page)).toHaveText(["Ledger", "Sources"]);
+    await expect(nav(page)).toHaveText(["World", "Ledger", "Sources"]);
   }
 
   await page.goto("/today");

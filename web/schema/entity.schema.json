@@ -271,14 +271,22 @@
       "required": [
         "note",
         "rows",
-        "footnote",
-        "untested"
+        "footnote"
       ],
       "additionalProperties": false
     },
     "Belief": {
       "type": "object",
       "properties": {
+        "id": {
+          "$ref": "#/definitions/Text"
+        },
+        "citations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Text"
+          }
+        },
         "when": {
           "$ref": "#/definitions/Text"
         },

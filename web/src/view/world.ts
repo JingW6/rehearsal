@@ -43,6 +43,9 @@ export interface Modelled {
 }
 
 export interface Kind {
+  about?: string;
+  attributes?: Array<{ label: string; value: string }>;
+  notes?: Text[];
   name: Text;
   /**
    * @minimum 0
@@ -58,6 +61,7 @@ export interface Kinds {
 }
 
 export interface Proposal {
+  id?: Text;
   name: Text;
   kind?: Text;
   detail: Text;
@@ -100,7 +104,28 @@ export interface DraftRow {
   sub?: Text;
 }
 
+export type InterviewMode = "thing" | "kind" | "number" | "person" | "link";
+
+export interface PendingDraft {
+  id: Text;
+  input: {
+    name: Text;
+    sentence: Text;
+    mode: InterviewMode;
+    kind: string;
+    answers: Text[];
+    from: string;
+    to: string;
+  };
+  count: number;
+  unclassified: boolean;
+  sources: string[];
+}
+
 export interface Intake {
+  folder?: Text;
+  prompts?: Record<InterviewMode, Text[]>;
+  pending?: PendingDraft[];
   messages: IntakeMessage[];
   /** The draft shown before anything is saved. */
   draft: DraftRow[];

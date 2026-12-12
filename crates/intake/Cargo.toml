@@ -1,0 +1,21 @@
+[package]
+name = "intake"
+description = "Interviews, record proposals, identity links and versioned definitions"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+kernel = { path = "../kernel" }
+store = { path = "../store" }
+ingest = { path = "../ingest" }
+privacy = { path = "../privacy" }
+memory = { path = "../memory" }
+gateway = { path = "../gateway" }
+schemars = "1"
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde-saphyr = "3"
+tempfile = "3"
