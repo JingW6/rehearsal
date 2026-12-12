@@ -1,0 +1,173 @@
+//! Reading later records for open items (Build 9). Whether a promise was kept settles by
+//! rule where a record shows it: a promise only to write back is kept when its owner
+//! writes in the thread. Otherwise the judge of 3.3 reads each later message of the
+//! thread against the rubric this package writes. With no rubric, or one the judge will
+//! not read with, nothing is read: the judge never guesses.
+
+use judge::{Rubric, Verdict};
+use kernel::nouns::{Event, Time};
+use serde::Serialize;
+use store::rusqlite::params;
+
+use crate::item::{self, Item, Mark, ShowsAs, State};
+use crate::records::{self, Record, for_item, promise_of, sent_to, wrote};
+use crate::{Commitments, Result};
+
+/// The judge and the rubric it reads later records against.
+#[derive(Clone, Copy)]
+pub struct Reader<'a> {
+    pub rubric: &'a Rubric,
+    pub verdict: &'a dyn Verdict,
+}
+
+/// What a pass of reading did.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Read {
+    pub by_rule: usize,
+    pub by_judge: usize,
+    /// Records the judge could not read: no rubric, a stopped one, or no verdict.
+    pub unread: usize,
+    pub done: usize,
+    pub released: usize,
+}
+
+/// The later records an item's outcome would show in, up to `until`: the messages of
+/// its thread, or for an item with no thread, those between its owner and the person it
+/// was promised to. Records that state it are not among them.
+pub(crate) fn later(c: &Commitments<'_>, item: &Item, until: Time) -> Result<Vec<Record>> {
+    let found = match &item.thread {
+        Some(thread) => records::in_thread(c.db, thread, item.found_at, until)?,
+        None => records::exchanged(c.db, &item.owner, &item.to, item.found_at, until)?,
+    };
+    let mentions: Vec<String> = c.db.read_sql(|c| {
+        let mut q = c.prepare("SELECT record FROM commitments_mentions WHERE item = ?1")?;
+        let rows = q.query_map([&item.id], |r| r.get(0))?;
+        rows.collect()
+    })?;
+    Ok(found
+        .into_iter()
+        .filter(|r| !mentions.iter().any(|m| m == r.id().as_str()))
+        .collect())
+}
+
+/// The rule's reading: a promise only to write back is done when its owner writes.
+fn by_rule(item: &Item, r: &Record) -> bool {
+    item.shows_as == ShowsAs::Reply
+        && wrote(r, &item.owner)
+        && (item.thread.is_some() || sent_to(r, &item.to))
+}
+
+impl Commitments<'_> {
+    /// Read the later records of every open item that have not been read for it, by rule
+    /// first and then, if a rubric is given, by the judge.
+    pub fn read(&self, reader: Option<Reader<'_>>, now: Time) -> Result<Read> {
+        let mut done = Read::default();
+        let open = self
+            .db
+            .read_sql(|c| item::query(c, "i.state = 'open'", &[]))?;
+        for item in open {
+            let until = item.end().map_or(now, |end| end.min(now));
+            let read: Vec<String> = self.db.read_sql(|c| {
+                let mut q = c.prepare("SELECT record FROM commitments_readings WHERE item = ?1")?;
+                let rows = q.query_map([&item.id], |r| r.get(0))?;
+                rows.collect()
+            })?;
+            let promise = records::one(self.db, &item.record)?;
+            for r in later(self, &item, until)? {
+                if read.iter().any(|id| id == r.id().as_str()) {
+                    continue;
+                }
+                let (outcome, by) = if by_rule(&item, &r) {
+                    done.by_rule += 1;
+                    ("done".to_owned(), "rule")
+                } else if let Some(reader) = reader {
+                    let reply = Event {
+                        id: for_item(r.id(), &item.id),
+                        ..r.event.clone()
+                    };
+                    let asked = promise.as_ref().map(|p| Event {
+                        id: promise_of(&item.record, &item.id),
+                        ..p.event.clone()
+                    });
+                    match reader
+                        .verdict
+                        .verdict(reader.rubric, &reply, asked.as_ref(), now)
+                    {
+                        Some(o) if ["done", "released", "neither"].contains(&o.as_str()) => {
+                            done.by_judge += 1;
+                            (o, "judge")
+                        }
+                        _ => {
+                            done.unread += 1;
+                            continue;
+                        }
+                    }
+                } else {
+                    done.unread += 1;
+                    continue;
+                };
+                let ends = self.keep_reading(&item, &r, &outcome, by, now)?;
+                match (ends, outcome.as_str()) {
+                    (true, "done") => done.done += 1,
+                    (true, "released") => done.released += 1,
+                    _ => {}
+                }
+                if ends {
+                    break;
+                }
+            }
+        }
+        Ok(done)
+    }
+
+    /// Keep one reading, and end the item if it shows it done or let go. True if it
+    /// ended the item.
+    fn keep_reading(
+        &self,
+        item: &Item,
+        r: &Record,
+        outcome: &str,
+        by: &str,
+        now: Time,
+    ) -> Result<bool> {
+        let release_ends = !self.wording.move_as_new;
+        Ok(self.db.write_sql(|tx| {
+            tx.execute(
+                "INSERT OR IGNORE INTO commitments_readings (item, record, at, outcome, by)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![item.id, r.id().as_str(), r.at().0, outcome, by],
+            )?;
+            let ends = match outcome {
+                "done" => {
+                    let kept = item.due.map(|due| r.at() <= due);
+                    item::end(tx, &item.id, State::Done, kept, r.at())?;
+                    true
+                }
+                "released" if release_ends => {
+                    item::end(tx, &item.id, State::Released, None, r.at())?;
+                    true
+                }
+                _ => false,
+            };
+            if ends {
+                let mark = Mark::new(outcome, r.at(), Some(r.id()), by);
+                item::put_mark(tx, &item.id, &mark, now)?;
+            }
+            Ok(ends)
+        })?)
+    }
+
+    /// Whether every later record of an item up to `until` has been read for it.
+    pub(crate) fn all_read(&self, item: &Item, until: Time) -> Result<bool> {
+        let later = later(self, item, until)?;
+        let read: Vec<String> = self.db.read_sql(|c| {
+            let mut q = c.prepare("SELECT record FROM commitments_readings WHERE item = ?1")?;
+            let rows = q.query_map([&item.id], |r| r.get(0))?;
+            rows.collect()
+        })?;
+        Ok(later.iter().all(|r| {
+            read.iter().any(|id| id == r.id().as_str())
+                || (item.shows_as == ShowsAs::Reply && !wrote(r, &item.owner))
+        }))
+    }
+}

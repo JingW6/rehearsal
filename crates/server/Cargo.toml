@@ -29,6 +29,8 @@ judge = { path = "../judge" }
 memory = { path = "../memory" }
 # Package 3.5: the fidelity gate, asked through /fidelity.
 learn = { path = "../learn" }
+# Package 4.4: the routes of `rehearsal items`.
+commitments = { path = "../commitments" }
 jiff = { version = "0.2", default-features = false, features = ["std", "tz-system", "tzdb-bundle-always"] }
 # The `uses` of a pack's manifest, read as the kernel reads it.
 serde-saphyr = "3.0.0"
