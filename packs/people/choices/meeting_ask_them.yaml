@@ -1,0 +1,5 @@
+choice: people/meeting_ask_them
+for: people/meeting
+about: ask the people who attend what they think before the meeting
+change: {inject: [{event: people/question}]}
+opens: [people/meeting_decision-v1]

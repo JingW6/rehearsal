@@ -1,0 +1,4 @@
+# Stored judge replies: what the judge said for each reply record under each rubric
+# version. The judge's check replays these; no check reaches a model.
+- {rubric: people/stance, version: 1, record: ev-02, reply: '{"outcome":"5"}'}
+- {rubric: people/stance, version: 1, record: ev-13, reply: '{"outcome":"2"}'}

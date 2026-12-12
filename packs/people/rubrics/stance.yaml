@@ -1,0 +1,16 @@
+# The stance rubric: the data half of the observer the judge runs (§03, "A stance rubric
+# is the data half of an observer"). The judge reads one reply against it and names one
+# outcome; it reads what the reply says about what you asked, never character, tone,
+# sincerity or feelings. A revision is a new version, and the judge settles with a
+# version only while it agrees with your spot checks 85% of the time or more.
+rubric: people/stance
+version: 1
+about: the stance a reply takes toward what you asked, read from the reply and the message it answers
+reads: people/replied
+asked: [people/message, people/question]
+outcomes:
+  - {outcome: "1", means: "refuses, or argues against what was asked"}
+  - {outcome: "2", means: "doubts it, or sets a condition that blocks it"}
+  - {outcome: "3", means: "neither for nor against: asks something back, or only acknowledges"}
+  - {outcome: "4", means: "leans toward it, with a small condition"}
+  - {outcome: "5", means: "agrees, or does what was asked"}

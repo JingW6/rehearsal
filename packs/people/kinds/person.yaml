@@ -1,0 +1,63 @@
+# A person, as the app records them: what they did, counted and dated, never a type or
+# a trait (design §02 "What is recorded about a person"). Three attributes are context
+# variables: the situation a message reaches them in, stated for each situation.
+kind: people/person
+version: 1
+about: someone you exchange messages with, such as a colleague you write to most weeks
+keys: [email, handle]
+attributes:
+  replies:
+    type: number
+    unit: count
+    about: how many times they have replied to you, counted from their replies, such as 41
+    observer: {count: {event: people/replied}}
+  load:
+    type: number
+    unit: messages
+    about: messages they had to deal with on the day a message reaches them, such as 30; a context variable, stated for the situation
+  off_hours:
+    type: number
+    unit: flag
+    about: 1 when a message reaches them outside their working hours, 0 inside, such as 1 for 21:00; a context variable
+  weekend:
+    type: number
+    unit: flag
+    about: 1 when a message reaches them on a Saturday or Sunday where they are, 0 otherwise; a context variable
+events:
+  people/message:
+    version: 1
+    about: a message you sent them, such as an email asking for a review
+    fields:
+      hour: {type: number, unit: hours}
+      weekday: {type: number, unit: days}
+      load: {type: number, unit: messages}
+  people/question:
+    version: 1
+    about: you asked them directly what they think, such as whether they would back a cut in scope
+  people/replied:
+    version: 1
+    about: they replied to a message of yours
+  people/asked_you:
+    version: 1
+    about: they asked you for something, such as a review or a decision
+  people/answered:
+    version: 1
+    about: you answered something they asked
+  people/away:
+    version: 1
+    about: they are away and not reading, such as an out-of-office reply or leave you stated
+relations:
+  people/reports_to:
+    version: 1
+    about: their manager, such as the person who approves their leave
+    to: people/person
+  people/member_of:
+    version: 1
+    about: a team they belong to; they hear what it decides
+    to: people/team
+    carries: [people/decided]
+  people/attends:
+    version: 1
+    about: a meeting they attend; they hear what it decides
+    to: people/meeting
+    carries: [people/meeting_decided]

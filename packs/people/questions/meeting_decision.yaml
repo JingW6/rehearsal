@@ -1,0 +1,9 @@
+# "No decision" is a valid result of a meeting (Cohen 1972).
+question: people/meeting_decision-v1
+about: people/meeting
+text: is the item decided within two weeks, or carried over?
+answer: {outcomes: ["decided", "deferred", "no decision"]}
+horizon: 14d
+settle: {first_of: {events: {decided: people/meeting_decided, deferred: people/deferred}, otherwise: no decision}}
+void_if: [{event: people/cancelled}]
+controlled_by: both
