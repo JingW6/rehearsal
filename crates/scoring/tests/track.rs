@@ -15,10 +15,10 @@ use kernel::ledger::{
     BehaviourKey, Forecast, Origin, Resolution, Resolved, Rule, Score, SettledBy, SetupKey, brier,
 };
 use kernel::nouns::{
-    BehaviourId, EntityId, Event, EventId, EventType, QuestionTemplateId, Time, Value,
+    BehaviourId, EntityId, Event, EventId, EventType, KindId, QuestionTemplateId, Time, Value,
 };
 use kernel::questions::Question;
-use kernel::schema::{Grounding, Target};
+use kernel::schema::{BehaviourDef, Grounding, Target};
 use scoring::calendar::{Calendars, Window, WorkingHours};
 use scoring::ledger::Ledger;
 use scoring::select::{Tier, badge, select};
@@ -117,6 +117,84 @@ fn a_change_of_form_model_prompt_set_or_template_starts_a_new_track_record_and_a
     assert_eq!(l.track_record(&setups[0]).unwrap().forecasts, 2);
 }
 
+const REPLIES: &str = "test/reply-v1";
+
+/// A behaviour that answers a message with a message, as a pack's reply behaviour such as
+/// the fx pack's `fx/reply-v1` does.
+fn reply_behaviour() -> BehaviourDef {
+    BehaviourDef {
+        behaviour: BehaviourId::new(REPLIES),
+        kind: KindId::new(PERSON),
+        about: "answers a message six times in ten, an hour later".into(),
+        governs: Target::Event(EventType::new("message")),
+        form: "base_rate".into(),
+        form_version: "1".into(),
+        grounding: Grounding::Fitted,
+        on: vec![EventType::new("message")],
+        reads: Vec::new(),
+        emits: vec![EventType::new("message")],
+        settable: Vec::new(),
+        params: BTreeMap::from([("rate".to_owned(), Value::Number(0.6))]),
+        assumed: None,
+        backtest: Some("fixtures only".into()),
+        active: true,
+    }
+}
+
+#[test]
+fn a_reply_template_settled_by_the_reply_observer_starts_a_new_track_record_when_its_behaviour_s_form_changes()
+ {
+    let mut installed = world();
+    installed
+        .schema
+        .behaviours
+        .insert(BehaviourId::new(REPLIES), reply_behaviour());
+    let changed = |change: &dyn Fn(&mut BehaviourDef)| {
+        let mut w = installed.clone();
+        change(
+            w.schema
+                .behaviours
+                .get_mut(&BehaviourId::new(REPLIES))
+                .unwrap(),
+        );
+        w
+    };
+    let refit = changed(&|b| {
+        b.params.insert("rate".into(), Value::Number(0.7));
+    });
+    let new_form = changed(&|b| b.form = "timing".into());
+    let new_form_version = changed(&|b| b.form_version = "2".into());
+    let new_class = changed(&|b| b.grounding = Grounding::Voice);
+
+    let db = Folder::new("reply-setup-key");
+    let stub = Stub::saying(0.6);
+    let mut setups = Vec::new();
+    for (day, world) in [&installed, &refit, &new_form, &new_form_version, &new_class]
+        .into_iter()
+        .enumerate()
+    {
+        let s = scoring(world);
+        let at = mon("09:00").plus(days(day as i64));
+        let (opened, _) = deliver(
+            &db,
+            &s,
+            &stub,
+            &sent(&format!("m{day}"), at, "chat", MAYA),
+            at,
+        );
+        assert_eq!(opened[0].forecast.question.template.as_str(), CHAT_REPLY);
+        setups.push(opened[0].forecast.frame.setup.digest());
+    }
+
+    assert_eq!(setups[0], setups[1], "a refit keeps the track record");
+    for (i, other) in setups.iter().enumerate().skip(2) {
+        assert_ne!(&setups[0], other, "change {i} starts a new track record");
+    }
+    let l = Ledger::read(&db.db, Time::LATEST).unwrap();
+    assert_eq!(l.track_records().len(), 4);
+    assert_eq!(l.track_record(&setups[0]).unwrap().forecasts, 2);
+}
+
 // ---------------------------------------------------------------------------
 // Calibration and the display threshold
 
@@ -188,6 +266,32 @@ fn calibration_waits_for_50_scored_forecasts_and_what_is_committed_is_what_is_di
     assert_eq!(p_yes(&opened[0].forecast.distribution), 0.9);
 
     let (db, ps, ys) = a_week_of("calibration-50", 50);
+    // Late evidence on the first of the 50 changes neither the sample nor its order.
+    let before = Ledger::read(&db.db, Time::LATEST).unwrap();
+    let first = &before.forecasts()[0];
+    let setup = first.frame.setup.digest();
+    deliver(
+        &db,
+        &s,
+        &Stub::default(),
+        &received("earlier", mon("09:05"), "chat", MAYA),
+        t("2026-03-08T12:00:00Z"),
+    );
+    let revised = Ledger::read(&db.db, Time::LATEST).unwrap();
+    assert_eq!(
+        revised.current(&first.id).unwrap().cites,
+        [EventId::new("earlier")]
+    );
+    assert_eq!(
+        scoring::calibrate::calibration(&revised, &setup, monday)
+            .unwrap()
+            .fitted_on,
+        50
+    );
+    assert_eq!(
+        scoring::calibrate::display(&revised, &setup, monday),
+        scoring::calibrate::display(&before, &setup, monday)
+    );
     let (opened, _) = deliver(
         &db,
         &s,

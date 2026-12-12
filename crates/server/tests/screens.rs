@@ -16,6 +16,7 @@ use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use kernel::api::Store;
 use kernel::engine::Frame;
 use kernel::nouns::{Entity, EntityId, Event, KindId, Time};
 use kernel::questions::{Distribution, Question};
@@ -665,4 +666,116 @@ fn a_dropped_file_is_kept_in_the_inbox_read_and_announced() {
     );
     assert_eq!(code, 415);
     assert!(!root.join("inbox/notes.txt").exists());
+}
+
+#[path = "fixtures/history.rs"]
+mod history;
+
+#[test]
+fn ledger_pages_keep_groups_ties_citations_and_whole_history_scores() {
+    let root = world_folder("ledger-pages");
+    let clock = clock();
+    let running = screens_server(&root, &clock);
+    let now = running.shared().now();
+    let db = running.shared().db();
+    history::populate(db, now, 103);
+    let file = running.info();
+    let first = view(file, "ledger");
+    for bad in ["0", "not-a-number", "3&through=12"] {
+        assert_eq!(get(file, &format!("/view/ledger?through={bad}")).0, 400);
+    }
+    let top = rows(&first);
+    assert_eq!(top.len(), 51, "50 forecasts plus the superseded resolution");
+    assert_eq!(top[0]["outcome"], "Yes", "the erased citation has no delay");
+    assert_eq!(top[1]["outcome"], "Yes, 3 m");
+    assert_eq!(top[2]["outcome"], "Yes, 2 m");
+    assert_eq!(top[49]["correction"], true);
+    assert_eq!(top[50]["superseded"], true);
+    assert_eq!(top[50]["result"], "silent");
+    let page = &first["panels"]["forecasts"]["data"]["page"];
+    assert_eq!(
+        page,
+        &serde_json::json!({"total":103, "through":103, "size":50})
+    );
+    let read = |through| {
+        let (code, body) = get(file, &format!("/view/ledger?through={through}"));
+        assert_eq!(code, 200);
+        serde_json::from_str::<serde_json::Value>(&body).unwrap()
+    };
+    let middle = read(53);
+    let end = read(3);
+    for v in [&first, &middle, &end] {
+        assert_eq!(tile(v, "Scored, last 30 days")["value"], "102");
+        assert_eq!(tile(v, "Brier score")["value"], "0.125");
+        assert_eq!(tile(v, "Calibration error")["value"], "0.25");
+        let bins = &v["panels"]["reliability"]["data"]["bins"];
+        assert_eq!(
+            bins[0],
+            serde_json::json!({"n":103,"stated":75.0,"observed":100.0})
+        );
+    }
+    let all: Vec<_> = top
+        .into_iter()
+        .chain(rows(&middle))
+        .chain(rows(&end))
+        .collect();
+    let order = (1..=103)
+        .rev()
+        .flat_map(|i| std::iter::repeat_n(i, if i == 54 { 2 } else { 1 }));
+    let expected: Vec<_> = order
+        .map(|i| format!("Reader{i}: replies within a working day"))
+        .collect();
+    let questions = |rows: &[serde_json::Value]| {
+        rows.iter()
+            .map(|r| r["text"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(questions(&all), expected);
+    let (code, csv) = get(file, "/export/ledger.csv");
+    assert_eq!(code, 200);
+    let csv_rows: Vec<_> = csv.lines().skip(1).collect();
+    assert_eq!(
+        csv_rows
+            .iter()
+            .map(|l| l.split(',').nth(1).unwrap())
+            .collect::<Vec<_>>(),
+        expected
+    );
+    assert!(csv_rows[0].contains(",resolved,yes,Yes,0.125,"));
+    assert!(csv_rows[49].contains(",correction,yes,"));
+    assert!(csv_rows[50].contains(",superseded,silent,"));
+    // The original scoring view is the oracle for visibility at each commit.
+    let ledger = scoring::ledger::Ledger::read(db, now).unwrap();
+    for (row, forecast) in all
+        .iter()
+        .filter(|r| r["superseded"] != true)
+        .zip(ledger.rows().into_iter().filter(|r| r.live))
+    {
+        assert_eq!(row["context"].is_null(), forecast.shown, "{}", row["text"]);
+    }
+    assert!(all[0]["context"].is_null());
+    assert!(all.last().unwrap()["context"].is_string());
+    // A second connection can append a future row. At the cut the snapshot
+    // must advance even without a further write on the server connection.
+    let later = now.plus(kernel::nouns::Span(30));
+    history::newest(&Db::open(&root).unwrap(), later);
+    assert_eq!(tile(&read(53), "Open forecasts")["value"], "0");
+    clock.set(later);
+    assert_eq!(tile(&read(53), "Open forecasts")["value"], "1");
+    // The same anchored page still has the same rows after a tied append.
+    let mut extra = ledger.forecasts()[0].clone();
+    extra.id = "extra".into();
+    extra.committed_at = later;
+    db.append(
+        kernel::api::LogId::Ledger,
+        later,
+        &[kernel::api::Row::Forecast(extra)],
+        None,
+    )
+    .unwrap();
+    let refreshed = read(53);
+    assert_eq!(rows(&refreshed), rows(&middle));
+    assert_eq!(tile(&refreshed, "Open forecasts")["value"], "2");
+    clock.set(now.plus(kernel::nouns::Span(30 * 86_400)));
+    assert_eq!(tile(&read(53), "Scored, last 30 days")["value"], "0");
 }

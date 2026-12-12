@@ -8,9 +8,8 @@
 //! belief has never been surprised the same way outside that reading; then the belief
 //! does not move. Otherwise it moves, and the change says which reading was tested.
 //!
-//! A correction row reverses the step the row it replaces caused, with a compensating
-//! step whose evidence is the correction. The record is then spent: the correction does
-//! not step again.
+//! A change of answer reverses the original step with a compensating step whose
+//! evidence is the correction. A change of citation alone leaves that step standing.
 
 use std::collections::BTreeMap;
 
@@ -475,7 +474,7 @@ impl Memory<'_> {
     }
 
     /// Walk the ledger as stored by `now`: each resolution of a cited forecast steps the
-    /// beliefs it cites, and each correction reverses the steps of the row it replaces.
+    /// beliefs it cites, and a change of answer reverses the steps it caused.
     /// Settling again changes nothing.
     pub fn settle(&self, now: Time) -> Result<Settled> {
         let w = self.lock();
@@ -511,12 +510,15 @@ impl Memory<'_> {
         }
         let ledger = self.db.read(LogId::Ledger, &Cut { recorded_at: now })?.rows;
         let mut forecasts = BTreeMap::new();
+        // Follow evidence-only revisions back to the resolution that moved confidence.
+        let mut originals = BTreeMap::new();
         for row in &ledger {
             match row {
                 Row::Forecast(f) => {
                     forecasts.insert(f.id.clone(), f);
                 }
                 Row::Resolution(r) => {
+                    originals.insert(&r.id, r);
                     let (Some(cs), Some(f), Resolved::Value(found)) = (
                         cited.get(r.forecast.as_str()),
                         forecasts.get(&r.forecast),
@@ -547,7 +549,13 @@ impl Memory<'_> {
                     }
                 }
                 Row::Correction(c) => {
-                    done.reversed += self.reverse_row(&c.replaces, &c.id, now)?;
+                    if let Some(original) = originals.remove(&c.replaces) {
+                        if c.found == original.found {
+                            originals.insert(&c.id, original);
+                        } else {
+                            done.reversed += self.reverse_row(&original.id, &c.id, now)?;
+                        }
+                    }
                 }
                 _ => {}
             }
