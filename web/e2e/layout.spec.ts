@@ -43,3 +43,16 @@ for (const { width, height = 900, scale = 1 } of [
     }
   });
 }
+
+test("narrow screens do not direct readers to a nonexistent left column", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, "/missing");
+  await expect(page.locator("main")).not.toContainText("on the left");
+  await page.getByRole("link", { name: "Open Today" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Today");
+
+  await open(page, "/s/atlas-slip/runs/0417", "empty");
+  const run = page.locator('[data-panel="runs.run"]');
+  await expect(run).toContainText("No run is selected");
+  await expect(run).not.toContainText("on the left");
+});
