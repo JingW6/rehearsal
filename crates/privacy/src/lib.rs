@@ -212,6 +212,12 @@ fn from_self(e: &Event) -> bool {
 }
 
 impl SourceScope {
+    /// A whole archive includes unparsed items as well as the records we
+    /// recognise. Only an unrestricted source can keep the original bytes.
+    pub fn may_keep_archive(&self) -> bool {
+        self.enabled && self.block.is_empty() && self.allow.iter().any(|r| r.on == On::All)
+    }
+
     /// Block rules first, and they always win; then the allow-list.
     pub fn judge(&self, record: &Event) -> Verdict {
         let author = author(record);
@@ -293,6 +299,14 @@ impl<'a> Book<'a> {
         Ok(Book { db })
     }
 
+    /// Read the current rules without initializing or changing an older store.
+    pub fn stored(db: &'a Db) -> Result<Vec<SourceScope>, StoreError> {
+        if !db.read_sql(|c| c.table_exists(None, "privacy_sources"))? {
+            return Ok(Vec::new());
+        }
+        Book { db }.list()
+    }
+
     /// Add a source with its marks. A work source starts off; any other starts on. A
     /// source already in the book is left as it is.
     pub fn add(&self, source: &SourceId, marks: Marks, now: Time) -> Result<(), StoreError> {
@@ -309,6 +323,26 @@ impl<'a> Book<'a> {
                 ],
             )?;
             Ok(())
+        })
+    }
+
+    /// The first export opts a new source into the whole file. Make that
+    /// choice atomically, so a concurrent scope edit cannot be widened.
+    pub fn add_export(&self, source: &SourceId, now: Time) -> Result<bool, StoreError> {
+        self.db.write_sql(|tx| {
+            let added = tx.execute(
+                "INSERT INTO privacy_sources (source, work, sensitive, enabled, added_at)
+                 VALUES (?1, 0, 0, 1, ?2) ON CONFLICT (source) DO NOTHING",
+                params![source.as_str(), now.0],
+            )?;
+            if added == 0 {
+                return Ok(false);
+            }
+            tx.execute(
+                "INSERT INTO privacy_rules (source, effect, rule_on, value) VALUES (?1, 'allow', 'all', '')",
+                [source.as_str()],
+            )?;
+            Ok(true)
         })
     }
 
