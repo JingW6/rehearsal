@@ -9,6 +9,7 @@ use sha2::{Digest, Sha256};
 use crate::engine::Frame;
 use crate::nouns::{BehaviourId, EventId, EventType, ForecastId, QuestionTemplateId, Time, Value};
 use crate::questions::{Distribution, Quantile, Question, VoidReason};
+use crate::schema::records::MESSAGE;
 use crate::schema::{Grounding, Schema};
 
 /// The hex SHA-256 of a value's canonical JSON. Ids of ledger rows and set-up keys.
@@ -43,7 +44,7 @@ pub struct SetupKey {
 /// The event types a named observer reads, for each one the kernel knows: the library's
 /// reply observer counts messages (§08 "Settling silence"). A template settled by a named
 /// observer has no predicate to follow, so its set-up key follows these.
-const OBSERVER_READS: &[(&str, &[&str])] = &[("scoring/reply", &["message"])];
+const OBSERVER_READS: &[(&str, &[&str])] = &[("scoring/reply", &[MESSAGE])];
 
 impl SetupKey {
     /// The set-up of a question template: every active behaviour its answer can depend

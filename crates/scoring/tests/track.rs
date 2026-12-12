@@ -119,9 +119,8 @@ fn a_change_of_form_model_prompt_set_or_template_starts_a_new_track_record_and_a
 
 const REPLIES: &str = "test/reply-v1";
 
-/// A behaviour that answers a message with a message, as a pack's reply behaviour does.
-/// Written in code, because a pack loaded from a folder can name `message` only once the
-/// kernel declares the record types (issue #49).
+/// A behaviour that answers a message with a message, as a pack's reply behaviour such as
+/// the fx pack's `fx/reply-v1` does.
 fn reply_behaviour() -> BehaviourDef {
     BehaviourDef {
         behaviour: BehaviourId::new(REPLIES),
