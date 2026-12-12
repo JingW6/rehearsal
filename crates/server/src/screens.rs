@@ -2,8 +2,11 @@
 //! and 5):
 //!
 //! - Every screen's address (`/today`, `/ledger`, `/sources`, …) serves the page built
-//!   by `web/`, from inside the binary, marked to read live data. `/assets/…` serves its
-//!   scripts, styles and fonts. Nothing is read from beside the binary.
+//!   by `web/`, from inside the binary, marked to read live data and naming the view
+//!   models this server fills (issue 54): the page links only to those screens, asks for
+//!   no other view, and opens `/` on Today once a module serves `/view/today`, on
+//!   Sources until then. `/assets/…` serves its scripts, styles and fonts. Nothing is
+//!   read from beside the binary.
 //! - A page opened with `?token=<token>`, the link `rehearsal up` prints, sets this
 //!   server's cookie and is sent on to the same address without the token.
 //! - `GET /view/ledger` and `GET /view/sources`: the view models, filled from the store.
@@ -16,6 +19,7 @@
 //! "Sync now" is `POST /sync` of package 2.1. Each change is published on the event
 //! stream, and both screens fetch their view again when one arrives.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use ::sources::files::{Format, Options};
@@ -114,6 +118,23 @@ fn without_token(uri: &Uri) -> String {
     }
 }
 
+/// The views this server fills, as the page names them: `ledger sources`. Each is the
+/// first part after `/view/` of a GET route, whichever module registered it.
+fn views(shared: &Shared) -> String {
+    let names: BTreeSet<&str> = shared
+        .gets()
+        .iter()
+        .filter_map(|path| path.strip_prefix("/view/")?.split('/').next())
+        .filter(|name| {
+            !name.is_empty()
+                && name
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        })
+        .collect();
+    names.into_iter().collect::<Vec<_>>().join(" ")
+}
+
 /// A screen: the built page, marked live. Opened with `?token=`, the cookie instead.
 async fn page(State(shared): State<Shared>, uri: Uri) -> Response {
     if guard::query_token(&uri).is_some() {
@@ -142,7 +163,12 @@ async fn page(State(shared): State<Shared>, uri: Uri) -> Response {
              then build the binary again",
         ));
     };
-    let html = String::from_utf8_lossy(index).replacen("<head>", &format!("<head>\n{LIVE}"), 1);
+    let named = format!(
+        r#"<meta name="rehearsal-views" content="{}">"#,
+        views(&shared)
+    );
+    let html =
+        String::from_utf8_lossy(index).replacen("<head>", &format!("<head>\n{LIVE}\n{named}"), 1);
     let mut r = html.into_response();
     r.headers_mut().insert(
         header::CONTENT_TYPE,

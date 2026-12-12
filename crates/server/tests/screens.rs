@@ -287,6 +287,51 @@ fn every_screen_and_its_files_are_served_from_inside_the_binary() {
     assert_eq!(get(&file, "/assets/none.js").0, 404);
 }
 
+/// The `rehearsal-views` line of the page at `/`.
+fn views_named(file: &ServerFile) -> String {
+    let (code, _, body) = exchange(file.port, "GET /", &good(file), b"");
+    let body = String::from_utf8(body).unwrap();
+    assert_eq!(code, 200, "{body}");
+    body.lines()
+        .find(|l| l.contains(r#"name="rehearsal-views""#))
+        .unwrap_or_else(|| panic!("the page names no views: {body}"))
+        .trim()
+        .to_owned()
+}
+
+/// Issue 54: the page names the views this server fills, so the screens link only to
+/// those and open on one that works. A view a later package registers is named too.
+#[test]
+fn the_page_names_the_views_this_server_fills_and_no_others() {
+    let root = folder("screens-views");
+    let running = start_with(&root, vec![server::screens::routes::<W>()], vec![]);
+    assert_eq!(
+        views_named(running.info()),
+        r#"<meta name="rehearsal-views" content="ledger sources">"#
+    );
+    drop(running);
+
+    // A later package registers Today and Compare in its own module.
+    async fn empty() -> &'static str {
+        "{}"
+    }
+    let later = server::RouteModule {
+        name: "later",
+        routes: vec![
+            server::Route::get("/view/today", empty),
+            server::Route::get("/view/compare/{situation}", empty),
+            server::Route::get("/view/{anything}/raw", empty),
+            server::Route::get("/viewer", empty),
+        ],
+    };
+    let root = folder("screens-views-later");
+    let running = start_with(&root, vec![server::screens::routes::<W>(), later], vec![]);
+    assert_eq!(
+        views_named(running.info()),
+        r#"<meta name="rehearsal-views" content="compare ledger sources today">"#
+    );
+}
+
 // ---------------------------------------------------------------------------
 // The browser's door: the link `up` prints becomes a cookie.
 

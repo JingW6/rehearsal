@@ -2,7 +2,8 @@
 // is a fixture file under /fixtures. Served by the app's own server (package 2.4), the
 // page carries <meta name="rehearsal-data" content="live">: each view model is read from
 // /view/<name>, and is read again when the server's event stream says something changed.
-// A screen whose view the server does not serve yet shows its failed state.
+// The page also names the views the server fills, <meta name="rehearsal-views"
+// content="ledger sources">: a screen whose view is not among them is not asked for.
 import { useEffect, useState } from "react";
 import type { Panel } from "../view";
 
@@ -11,6 +12,14 @@ export type ViewState<V> = { status: "loading" } | { status: "failed"; error: st
 /** Whether the page was served by the app's server, which fills the views from the store. */
 export function isLive(): boolean {
   return typeof document !== "undefined" && document.querySelector('meta[name="rehearsal-data"]')?.getAttribute("content") === "live";
+}
+
+/** Whether there is a view model to read for `view`. Built alone, every view has its
+ * fixture. Served by the app's server, only the views the page names. */
+export function served(view: string): boolean {
+  if (!isLive()) return true;
+  const names = document.querySelector('meta[name="rehearsal-views"]')?.getAttribute("content") ?? "";
+  return names.split(/\s+/).includes(view);
 }
 
 /** The events after which a view may read differently: records in, scope, settings, jobs. */
@@ -59,9 +68,11 @@ export async function loadView<V>(view: string, key?: string, which = variant())
   return (await res.json()) as V;
 }
 
-export function useView<V>(view: string, key?: string, which = variant()): ViewState<V> {
+/** The view model `view`, read when `wanted`. Unwanted, nothing is asked and it stays loading. */
+export function useView<V>(view: string, key?: string, which = variant(), wanted = true): ViewState<V> {
   const [state, setState] = useState<ViewState<V>>({ status: "loading" });
   useEffect(() => {
+    if (!wanted) return;
     let current = true;
     // Only the latest read lands: an earlier one that answers late is dropped.
     let latest = 0;
@@ -82,7 +93,7 @@ export function useView<V>(view: string, key?: string, which = variant()): ViewS
       current = false;
       stop();
     };
-  }, [view, key, which]);
+  }, [view, key, which, wanted]);
   return state;
 }
 

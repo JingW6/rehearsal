@@ -150,14 +150,19 @@ test("the ledger exports its rows as CSV, and its settings link to the server's 
 test("served live, no screen shows the example data the screens were built with", async ({ page, live }) => {
   const asked: string[] = [];
   page.on("request", (r) => asked.push(new URL(r.url()).pathname));
-  await enter(page, live, "/today");
-  // Every view is asked of the server, none of the built-in examples.
-  expect(asked).toContain("/view/today");
-  expect(asked).toContain("/view/shell");
+  await enter(page, live, "/ledger");
+  // Every view is asked of the server, none of the built-in examples, and only the
+  // views it fills (issue 54): it serves no sidebar view and no Today yet.
+  expect(asked).toContain("/view/ledger");
   expect(asked.filter((p) => p.startsWith("/fixtures/"))).toEqual([]);
-  // Today is not filled from the store yet (package 3.4): it says so, and shows no
-  // invented situation.
-  await expect(page.locator("main")).toContainText("Could not load this screen. No such route.");
+  expect(asked).not.toContain("/view/shell");
+  // Today is not filled from the store yet (package 4.5): it says so once, and shows
+  // no invented situation.
+  await page.goto("/today");
+  await expect(page.locator("main[data-ready='true']")).toBeVisible();
+  await expect(page.locator("main")).toContainText("Not available yet");
+  await expect(page.locator("main")).not.toContainText("Atlas");
+  expect(asked).not.toContain("/view/today");
   await expect(page.locator(".side")).not.toContainText(/\d/);
   const fixture = await page.request.get("/fixtures/ledger/filled.json");
   expect(fixture.status()).toBe(404);

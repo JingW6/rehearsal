@@ -1,9 +1,9 @@
 import { useEffect, type ReactNode } from "react";
 import type { NavEntry, ScreenId, ShellView } from "../view";
-import { useView, variant, type ViewState } from "../data/source";
+import { isLive, served, useView, variant, type ViewState } from "../data/source";
 import { TipProvider } from "../parts/Tip";
 import { Link } from "./Link";
-import { match, useLocation, type Route } from "./router";
+import { landing, match, useLocation, type Route } from "./router";
 import { SettingsLinks } from "./common";
 import { Today } from "../screens/Today";
 import { Compare } from "../screens/Compare";
@@ -15,6 +15,7 @@ import { Ledger } from "../screens/Ledger";
 import { Sources } from "../screens/Sources";
 import type { SettingLine } from "../view";
 
+/** The eight screens, as the mock-up links them on its invented example. */
 const DEFAULT_NAV: NavEntry[] = [
   { screen: "today", label: "Today", href: "/today" },
   { screen: "compare", label: "Compare", href: "/s/atlas-slip" },
@@ -26,12 +27,30 @@ const DEFAULT_NAV: NavEntry[] = [
   { screen: "sources", label: "Sources", href: "/sources" },
 ];
 
+/**
+ * Served live, until the server fills the sidebar: the screens it fills that open
+ * without naming a situation, run or entity. No live link carries an example's name.
+ */
+export function liveNav(): NavEntry[] {
+  return DEFAULT_NAV.filter((n) => served(n.screen) && match(n.href).key === undefined);
+}
+
+/** A screen's name, as the sidebar gives it. */
+function nameOf(screen: ScreenId): string {
+  return DEFAULT_NAV.find((n) => n.screen === screen)!.label;
+}
+
+/** "Ledger and Sources"; "Today, Ledger and Sources". */
+function and(names: string[]): string {
+  return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
 function Side({ shell, current }: { shell: ViewState<ShellView>; current: ScreenId | "missing" }) {
-  const nav = shell.status === "ready" ? shell.view.nav : DEFAULT_NAV;
+  const nav = shell.status === "ready" ? shell.view.nav : isLive() ? liveNav() : DEFAULT_NAV;
   const foot = shell.status === "ready" ? shell.view.foot : ["Local only"];
   return (
     <div className="side">
-      <Link className="brand" href="/today">
+      <Link className="brand" href={landing()}>
         Rehearsal
       </Link>
       <nav aria-label="Screens">
@@ -73,6 +92,12 @@ export function Frame({ vs, title, settings, children }: { vs: ViewState<unknown
   );
 }
 
+/** The way back to a screen that works. */
+function Home() {
+  const home = landing();
+  return <Link href={home}>Open {nameOf(match(home).screen as ScreenId)}</Link>;
+}
+
 function Missing() {
   return (
     <main className="screen" data-ready="true">
@@ -80,7 +105,28 @@ function Missing() {
         <div>
           <h1 tabIndex={-1}>No such screen</h1>
           <p>
-            There are eight screens, listed on the left. <Link href="/today">Open Today</Link>.
+            The screens are listed on the left. <Home />.
+          </p>
+        </div>
+      </div>
+    </main>
+  );
+}
+
+/** A screen the server does not fill yet: one explanation, and the way to one that works. */
+function Unavailable({ screen }: { screen: ScreenId }) {
+  const name = nameOf(screen);
+  useEffect(() => {
+    document.title = `${name} · Rehearsal`;
+  }, [name]);
+  const working = DEFAULT_NAV.filter((n) => served(n.screen)).map((n) => n.label);
+  return (
+    <main className="screen" data-ready="true" data-unavailable={screen}>
+      <div className="head">
+        <div>
+          <h1 tabIndex={-1}>{name}</h1>
+          <p>
+            Not available yet: this version fills {and(working)} from your records. <Home />.
           </p>
         </div>
       </div>
@@ -89,6 +135,7 @@ function Missing() {
 }
 
 function Screen({ route, which }: { route: Route; which: string }) {
+  if (route.screen !== "missing" && !served(route.screen)) return <Unavailable screen={route.screen} />;
   switch (route.screen) {
     case "today":
       return <Today which={which} />;
@@ -114,7 +161,7 @@ function Screen({ route, which }: { route: Route; which: string }) {
 export function App() {
   const loc = useLocation();
   const route = match(loc.pathname);
-  const shell = useView<ShellView>("shell", undefined, "filled");
+  const shell = useView<ShellView>("shell", undefined, "filled", served("shell"));
   const which = variant(loc.search);
   return (
     <TipProvider>
