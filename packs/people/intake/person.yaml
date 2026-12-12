@@ -1,0 +1,12 @@
+# Intake about a person asks for one recent episode, your account first, then specific
+# questions (§02, Memon 2010). Five questions at most; answers become drafts only.
+intake: people/person
+for: people/person
+about: a new person you exchange messages with
+questions:
+  - {ask: "Tell me about one recent exchange with them, in your own words: what you asked, and what they did.", answer: account}
+  - {ask: "When was it, and in which channel?", answer: date}
+  - {ask: "How long did they take to reply, if they did?", answer: number}
+  - {ask: "Where are their messages to you: which mail, chat or export?", answer: source}
+  - {ask: "Do they lead a team or report to someone you write to?", answer: relation}
+counts: [people/message, people/replied, people/asked_you]

@@ -1,0 +1,5 @@
+choice: people/team_propose
+for: people/team
+about: put the proposal to the team now
+change: {inject: [{event: people/proposal}]}
+opens: [people/team_decision-v1]

@@ -4,7 +4,8 @@
 //!
 //! [`Scoring::open`] is the first of the two hooks of a sync (package 2.1, "per record:
 //! commit the forecasts it opens, make it visible, settle what it answers"): it runs
-//! before the record is stored. For each question the record opens it
+//! before the record is stored. For each question the record opens, and the ledger does
+//! not already hold for the same record (issue #53), it
 //!
 //! 1. fills the question: its due time in working time; its carriers, the sources that
 //!    carried a record from the subject in the 90 days before the stimulus; the record
@@ -23,7 +24,7 @@ use kernel::api::{self, Cut, KernelError, LogId, ObserverFor, Row, Store};
 use kernel::engine::{self, Forms, Frame, View, World};
 use kernel::ledger::{Forecast, Origin, SetupKey, digest};
 use kernel::nouns::{
-    Belief, Change, Choice, ChoiceTemplateId, EntityId, Event, EventType, Inject,
+    Belief, Change, Choice, ChoiceTemplateId, EntityId, Event, EventId, EventType, Inject,
     QuestionTemplateId, SourceId, Span, Time, Value,
 };
 use kernel::questions::{Distribution, Question};
@@ -205,12 +206,14 @@ impl<'w> Scoring<'w> {
         let observers = self.observers();
         // Each stored record's line back, read once, and only for a stimulus in a thread.
         let mut lines: Option<Lines> = None;
-        let mut held: BTreeSet<(QuestionTemplateId, EntityId, Time)> = BTreeSet::new();
+        let mut held: BTreeSet<(QuestionTemplateId, EntityId, EventId)> = BTreeSet::new();
         let mut opened = Vec::new();
         for (rule, subject, stimulus) in self.stimuli(record, &events, &ledger) {
             let template = &self.world.schema.questions[&rule.opens];
-            let key = (template.question.clone(), subject.clone(), stimulus.at);
-            if ledger.holds(&key.0, &key.1, key.2) || !held.insert(key) {
+            let versions = versions(&stimulus, &events);
+            let first = versions.last().unwrap_or(&stimulus.id).clone();
+            let key = (template.question.clone(), subject.clone(), first);
+            if ledger.holds(&key.0, &key.1, &versions, stimulus.at) || !held.insert(key) {
                 continue;
             }
             let s = stimulus.at;
@@ -345,7 +348,9 @@ impl<'w> Scoring<'w> {
                         .filter(|e| {
                             self.matches(rule, e) && self.targets(rule, e).contains(&subject.id)
                         })
-                        .filter(|e| !ledger.holds(&rule.opens, &subject.id, e.at))
+                        .filter(|e| {
+                            !ledger.holds(&rule.opens, &subject.id, &versions(e, stored), e.at)
+                        })
                         .max_by_key(|e| e.at);
                     if let Some(e) = answered {
                         out.push((rule, subject.id.clone(), e.clone()));
@@ -393,6 +398,25 @@ impl<'w> Scoring<'w> {
             })
             .collect()
     }
+}
+
+/// A stimulus's id and the ids of the versions it replaces, newest first, back to its
+/// first version: one request whatever route or format it came by, since its id is the
+/// hash of its content key (§10), and whatever edits it had at its source. The versions
+/// it replaces are followed through `stored`.
+fn versions(stimulus: &Event, stored: &[Event]) -> Vec<EventId> {
+    let mut out = vec![stimulus.id.clone()];
+    let mut replaces = stimulus.supersedes.as_ref();
+    while let Some(id) = replaces
+        && !out.contains(id)
+    {
+        out.push(id.clone());
+        replaces = stored
+            .iter()
+            .find(|e| e.id == *id)
+            .and_then(|e| e.supersedes.as_ref());
+    }
+    out
 }
 
 /// A frame's seed, from the stimulus and the template, so the same question gives the

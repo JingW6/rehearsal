@@ -1,0 +1,12 @@
+# The pack's seeded run: a message is sent to Maya now, twelve times over, one seed
+# each, with the assumed reply behaviour active. It must reproduce `expected` byte for
+# byte.
+frame:
+  as_of: 2026-03-16T09:00:00Z
+  recorded_at: 2026-03-16T09:00:00Z
+  horizon: 2026-03-18T09:00:00Z
+  seed: 20261211
+question: people/replies_within-v1
+choice: {template: people/person_send_now, subject: maya}
+runs: 12
+expected: expected-run.json

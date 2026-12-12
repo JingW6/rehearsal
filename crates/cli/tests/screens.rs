@@ -116,18 +116,28 @@ fn the_binary_alone_serves_every_screen_and_up_prints_the_link_that_opens_them()
         .unwrap_or_else(|| panic!("no link in {out:?}"))
         .to_owned();
     let file = folder::read_server_file(&folder.root).unwrap();
-    assert_eq!(link, format!("{}today?token={}", file.url, file.token));
+    // The link opens the first screen, not a screen by name (issue 54): the page picks
+    // Today once the server fills it, and Sources until then.
+    assert_eq!(link, format!("{}?token={}", file.url, file.token));
     // Again, with the server running: the same link.
     let again = ok(run(&exe, &folder.root, &["up"]));
     assert!(again.contains(&link), "{again}");
 
     // The link sets the cookie, and the cookie opens every screen.
-    let (code, head, _) = get(file.port, &format!("/today?token={}", file.token), &[]);
+    let (code, head, _) = get(file.port, &format!("/?token={}", file.token), &[]);
     assert_eq!(code, 303);
-    assert_eq!(header(&head, "location"), Some("/today"));
+    assert_eq!(header(&head, "location"), Some("/"));
     let cookie = header(&head, "set-cookie").unwrap();
     let cookie = cookie.split(';').next().unwrap().to_owned();
     let jar = [("Cookie", cookie)];
+    // The binary fills Ledger and Sources, and the page says so: Today is not filled yet.
+    let (_, _, home) = get(file.port, "/", &jar);
+    assert!(
+        String::from_utf8_lossy(&home)
+            .contains(r#"<meta name="rehearsal-views" content="ledger sources">"#),
+        "{}",
+        String::from_utf8_lossy(&home)
+    );
     for path in [
         "/",
         "/today",

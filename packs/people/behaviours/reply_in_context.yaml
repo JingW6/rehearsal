@@ -1,0 +1,17 @@
+# Whether a reply comes, by the situation the message reaches them in: outside their
+# working hours, at the weekend, and under load (Yang 2017; Kooti 2015: the reply share
+# falls from 25% to under 5% near 100 emails a day). A candidate beside the timing
+# curve; the refit sets the coefficients on your own history.
+behaviour: people/reply_in_context-v1
+kind: people/person
+about: a message or a question is answered less often outside working hours, at the weekend and under load
+governs: {event: people/replied}
+form: regression
+form_version: "1"
+grounding: fitted
+backtest: the weekly refit on your history; shipped coefficients are a starting point until it passes
+active: false
+on: [people/message, people/question]
+reads: [load, off_hours, weekend]
+emits: [people/replied]
+params: {intercept: 0.6, coef.load: -0.03, coef.off_hours: -1.2, coef.weekend: -1.5, after: 1, unit: hours}

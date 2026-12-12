@@ -26,3 +26,4 @@ schemars = "1.2.3"
 # The tests turn the first-wording switches on; the app never does.
 memory = { path = ".", features = ["first-wording"] }
 spec = { path = "../../spec" }
+proptest = "1.12.0"

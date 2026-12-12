@@ -100,9 +100,10 @@ fn up(ctx: &Context, args: &[String]) -> ExitCode {
 }
 
 /// The link that opens the screens in a browser (package 2.4): it carries the token once,
-/// and the server swaps it for a cookie and sends the browser on to `/today`.
+/// and the server swaps it for a cookie and sends the browser on to `/`, the first screen
+/// that works: Today once the server fills it, Sources until then (issue 54).
 fn screens_link(file: &server::ServerFile) {
-    println!("Open the screens: {}today?token={}", file.url, file.token);
+    println!("Open the screens: {}?token={}", file.url, file.token);
 }
 
 enum Launch {
