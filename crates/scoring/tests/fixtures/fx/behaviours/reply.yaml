@@ -1,0 +1,11 @@
+behaviour: fx/reply-v1
+kind: fx/person
+about: answers a message six times in ten, an hour later
+governs: {event: message}
+form: base_rate
+form_version: "1"
+grounding: fitted
+backtest: fixtures only
+on: [message]
+emits: [message]
+params: {rate: 0.6, after: 1, unit: hours}
