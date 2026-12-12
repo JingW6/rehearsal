@@ -167,10 +167,15 @@ fn intake_point(pack: &Pack, _: &Fixtures) -> Vec<String> {
             out.push(format!("{at}: is not about a kind this pack adds"));
         }
         if i.questions.is_empty() || i.questions.len() > 5 {
-            out.push(format!("{at}: asks {} questions; one to five", i.questions.len()));
+            out.push(format!(
+                "{at}: asks {} questions; one to five",
+                i.questions.len()
+            ));
         }
         if i.questions.first().is_none_or(|q| q.answer != "account") {
-            out.push(format!("{at}: does not start with your own account of one episode"));
+            out.push(format!(
+                "{at}: does not start with your own account of one episode"
+            ));
         }
         if i.questions.iter().any(|q| q.ask.trim().is_empty()) {
             out.push(format!("{at}: a question asks nothing"));
@@ -230,9 +235,10 @@ fn reference_point(pack: &Pack, _: &Fixtures) -> Vec<String> {
             if !(0.0..=1.0).contains(rate) {
                 out.push(format!("{file}: rate {key} is {rate}, not between 0 and 1"));
             }
-            let named = pack.schema.questions.iter().any(|(q, t)| {
-                q.as_str() == key && matches!(t.answer, AnswerShape::Outcomes(_))
-            });
+            let named =
+                pack.schema.questions.iter().any(|(q, t)| {
+                    q.as_str() == key && matches!(t.answer, AnswerShape::Outcomes(_))
+                });
             if !named {
                 out.push(format!(
                     "{file}: rate {key} is not a question of this pack with named outcomes"
@@ -312,7 +318,10 @@ fn a_project_is_its_own_kind_and_team_and_meeting_come_from_the_people_pack() {
         .map(|r| r.to.as_str())
         .collect();
     for kind in ["people/team", "people/meeting", "people/person"] {
-        assert!(reaches.contains(kind), "no relation reaches {kind}: {reaches:?}");
+        assert!(
+            reaches.contains(kind),
+            "no relation reaches {kind}: {reaches:?}"
+        );
         assert!(!pack.schema.kinds.contains_key(&KindId::new(kind)));
     }
 }
@@ -327,7 +336,10 @@ fn a_project_is_its_own_kind_and_team_and_meeting_come_from_the_people_pack() {
 fn a_projects_date_comes_by_rule_in_working_days_and_it_lands_only_after_a_miss() {
     let pack = work();
     let rule = behaviour(&pack, "work/date_by_plan-v1");
-    assert_eq!((rule.form.as_str(), rule.grounding), ("schedule", Grounding::Rule));
+    assert_eq!(
+        (rule.form.as_str(), rule.grounding),
+        ("schedule", Grounding::Rule)
+    );
     let runs = seeded_run();
     let (mut missed, mut landed) = (0, 0);
     for run in &runs {
@@ -338,8 +350,18 @@ fn a_projects_date_comes_by_rule_in_working_days_and_it_lands_only_after_a_miss(
                 .map(|e| e.at)
                 .collect()
         };
-        assert_eq!(at("work/started"), vec![t("2026-03-02T09:00:00Z")], "run {}", run.run);
-        assert_eq!(at("work/due"), vec![t("2026-04-13T09:00:00Z")], "run {}", run.run);
+        assert_eq!(
+            at("work/started"),
+            vec![t("2026-03-02T09:00:00Z")],
+            "run {}",
+            run.run
+        );
+        assert_eq!(
+            at("work/due"),
+            vec![t("2026-04-13T09:00:00Z")],
+            "run {}",
+            run.run
+        );
         let miss = at("work/missed");
         let land = at("work/landed");
         assert!(miss.is_empty() || miss == at("work/due"), "run {}", run.run);
@@ -378,9 +400,18 @@ fn slip_is_fitted_on_the_finished_projects_in_its_fixtures() {
     let missed = first_of(&fixtures.events, "work/missed");
     let slips: Vec<f64> = landed
         .iter()
-        .filter_map(|(p, l)| missed.get(p).filter(|m| *m < l).map(|m| l.since(*m).0 as f64 / DAY))
+        .filter_map(|(p, l)| {
+            missed
+                .get(p)
+                .filter(|m| *m < l)
+                .map(|m| l.since(*m).0 as f64 / DAY)
+        })
         .collect();
-    assert!(landed.len() >= 8, "fitted on {} finished projects", landed.len());
+    assert!(
+        landed.len() >= 8,
+        "fitted on {} finished projects",
+        landed.len()
+    );
     assert!(!slips.is_empty() && slips.len() < landed.len());
 
     let misses = behaviour(&pack, "work/misses-v1");
@@ -485,7 +516,11 @@ fn the_pack_holds_data_only() {
 #[test]
 #[ignore = "writes fixtures/expected-run.json; run it only when the pack's run is meant to change"]
 fn write_the_expected_run() {
-    fs::write(dir().join("fixtures/expected-run.json"), log_bytes(&seeded_run())).unwrap();
+    fs::write(
+        dir().join("fixtures/expected-run.json"),
+        log_bytes(&seeded_run()),
+    )
+    .unwrap();
 }
 
 // ---------------------------------------------------------------------------
@@ -606,9 +641,16 @@ fn forecast(l: &Ledger, template: &str, subject: &str) -> Forecast {
     let found: Vec<_> = l
         .forecasts()
         .iter()
-        .filter(|f| f.question.template.as_str() == template && f.question.subject.as_str() == subject)
+        .filter(|f| {
+            f.question.template.as_str() == template && f.question.subject.as_str() == subject
+        })
         .collect();
-    assert_eq!(found.len(), 1, "{template} of {subject}: {:#?}", l.forecasts());
+    assert_eq!(
+        found.len(),
+        1,
+        "{template} of {subject}: {:#?}",
+        l.forecasts()
+    );
     found[0].clone()
 }
 
@@ -645,27 +687,44 @@ fn a_date_question_opens_from_a_tracker_export_and_settles_from_the_next() {
     assert_eq!(l.forecasts().len(), 2, "{:#?}", l.forecasts());
     let atlas = forecast(&l, "work/lands_by-v1", "ATL-7");
     let beacon = forecast(&l, "work/lands_by-v1", "BCN-3");
-    assert_eq!(atlas.question.opened, t("2026-10-05T00:00:00Z"), "at its start");
+    assert_eq!(
+        atlas.question.opened,
+        t("2026-10-05T00:00:00Z"),
+        "at its start"
+    );
     assert_eq!(atlas.question.due, t("2027-10-05T00:00:00Z"), "a year on");
     // The forecast is the pack's: a date by rule, a fitted chance of missing it.
     let p_yes = match &atlas.distribution {
         Distribution::Outcomes(p) => p["yes"],
         other => panic!("not named outcomes: {other:?}"),
     };
-    assert!((0.1..0.9).contains(&p_yes), "p(lands by its date) = {p_yes}");
+    assert!(
+        (0.1..0.9).contains(&p_yes),
+        "p(lands by its date) = {p_yes}"
+    );
     assert!(l.current(&atlas.id).is_none() && l.current(&beacon.id).is_none());
 
     let overdue = add(
         &file,
-        &export("overdue", &["BCN-3,Beacon cutover,In progress,2026-10-12,2026-11-09,"]),
+        &export(
+            "overdue",
+            &["BCN-3,Beacon cutover,In progress,2026-10-12,2026-11-09,"],
+        ),
         "work/tracker_overdue",
         "tracker-overdue",
     );
     assert_eq!(overdue["counts"]["added"], 1, "{overdue}");
     let l = ledger(&db);
-    assert_eq!(found(&l, &beacon), Resolved::Value(Value::Text("no".into())));
+    assert_eq!(
+        found(&l, &beacon),
+        Resolved::Value(Value::Text("no".into()))
+    );
     let slip = forecast(&l, "work/slip_days-v1", "BCN-3");
-    assert_eq!(slip.question.opened, t("2026-11-09T00:00:00Z"), "at its date");
+    assert_eq!(
+        slip.question.opened,
+        t("2026-11-09T00:00:00Z"),
+        "at its date"
+    );
     assert!(l.current(&atlas.id).is_none(), "Atlas is still open");
 
     let done = add(
@@ -682,11 +741,20 @@ fn a_date_question_opens_from_a_tracker_export_and_settles_from_the_next() {
     );
     assert_eq!(done["counts"]["added"], 2, "{done}");
     let l = ledger(&db);
-    assert_eq!(found(&l, &atlas), Resolved::Value(Value::Text("yes".into())));
-    // Eleven days and eleven hours after Beacon's date.
-    assert_eq!(found(&l, &slip), Resolved::Value(Value::Number(11.0 + 11.0 / 24.0)));
     assert_eq!(
-        observed(&db).iter().filter(|e| e.kind.as_str().starts_with("work/")).count(),
+        found(&l, &atlas),
+        Resolved::Value(Value::Text("yes".into()))
+    );
+    // Eleven days and eleven hours after Beacon's date.
+    assert_eq!(
+        found(&l, &slip),
+        Resolved::Value(Value::Number(11.0 + 11.0 / 24.0))
+    );
+    assert_eq!(
+        observed(&db)
+            .iter()
+            .filter(|e| e.kind.as_str().starts_with("work/"))
+            .count(),
         5,
         "two starts, one miss, two landings"
     );
