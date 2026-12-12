@@ -424,3 +424,23 @@ button.chip[aria-pressed="true"] { border-color: var(--accent); background: var(
 .live-beliefs td[colspan] { position: static; }
 .live-beliefs :is(td, .pill) { overflow-wrap: anywhere; white-space: normal; }
 .relation-list { display: flex; flex-wrap: wrap; gap: var(--sp-5) var(--sp-8); justify-content: center; }
+
+/* Decision and method forms share the intake controls. */
+.interview textarea, .composer select, .head select {
+  min-width: 0;
+  max-width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--rule-2);
+  border-radius: var(--r);
+  color: var(--ink);
+  padding: var(--sp-4);
+  font: inherit;
+}
+.interview textarea { resize: vertical; }
+.decision-line, .method { padding: var(--sp-6) 0; border-top: 1px solid var(--rule); font-size: var(--t-sm); }
+.decision-line:first-child, .method:first-child { border-top: 0; padding-top: 0; }
+.decision-line { display: flex; flex-wrap: wrap; gap: var(--sp-5); align-items: center; justify-content: space-between; }
+.decision-line > div:first-child { flex: 1 1 240px; min-width: 0; }
+.decision-line label { display: block; }
+.method p, .decision-line p { margin: var(--sp-2) 0; }
+.method .interview { margin: var(--sp-5) 0; }

@@ -157,7 +157,10 @@ pub struct Reliability {
 
 /// How your choice was detected: decision forecasts come with package 4.2.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
-pub struct Detection {}
+pub struct Detection {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+}
 
 /// The judge's spot check comes with package 4.5.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
@@ -388,6 +391,8 @@ fn lines(
     };
     let ledger = &history.ledger;
     let times = citation_times(db, ledger, groups)?;
+    let changes =
+        crate::decision::feedback::changes(db, ledger, groups, now).map_err(|e| e.to_string())?;
     let mut out = Vec::with_capacity(groups.len());
     for &index in groups.iter().rev() {
         let f = &ledger.forecasts()[index];
@@ -489,6 +494,12 @@ fn lines(
                             row.changed = Some("kept, no longer scored".into());
                         }
                         _ => row.changed = Some("none".into()),
+                    }
+                    if let Some(change) = changes.get(&s.id) {
+                        row.changed = Some(match row.changed.as_deref() {
+                            Some("none") | None => change.clone(),
+                            Some(note) => format!("{note} · {change}"),
+                        });
                     }
                     out.push(line(row, kind, score.map(|s| s.value.clone()), best));
                 }
@@ -673,7 +684,11 @@ impl Cache {
             page,
             rows: lines.into_iter().map(|l| l.row).collect(),
         };
-        Ok(render(&history, forecasts, db, now, stale))
+        let mut view = render(&history, forecasts, db, now, stale);
+        view.panels.detection = Panel::ready(Detection {
+            text: crate::decision::feedback::detection(db, now).map_err(|e| e.to_string())?,
+        });
+        Ok(view)
     }
 }
 

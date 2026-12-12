@@ -1,0 +1,214 @@
+import { test as base, expect as check, type Page } from "@playwright/test";
+import { spawn } from "node:child_process";
+import { createInterface } from "node:readline";
+import { join } from "node:path";
+
+const expect = check.configure({ timeout: 15000 });
+const test = base.extend<{ change: (step: string) => Promise<number> }>({
+  change: async ({ page }, use) => {
+    const server = spawn("cargo", ["test", "--locked", "-p", "server", "--test", "decision_browser", "--", "--ignored", "--nocapture"], {
+      cwd: join(import.meta.dirname, "../.."),
+      stdio: ["pipe", "pipe", "inherit"],
+    });
+    const lines = createInterface({ input: server.stdout })[Symbol.asyncIterator]();
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(String(error)));
+    async function change(step: string) {
+      if (step) server.stdin.write(step + "\n");
+      for (;;) {
+        const { value, done } = await lines.next();
+        if (done) throw new Error("decision server exited");
+        if (!value.startsWith("ready ")) continue;
+        const [, url, token, calls] = value.split(" ");
+        if (!step || step === "restart") await page.goto(new URL("/?token=" + token, url).href);
+        return Number(calls);
+      }
+    }
+    try {
+      await change("");
+      await use(change);
+      expect(errors).toEqual([]);
+    } finally {
+      server.stdin.end();
+    }
+  },
+});
+test.describe.configure({ timeout: 480_000 });
+async function capture(page: Page, name: string) {
+  if (!process.env.DECISION_SHOTS) return;
+  await page.evaluate(() => document.fonts.ready);
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await page.screenshot({
+      path: join(import.meta.dirname, "../shots/live/decision-" + name + "-" + colorScheme + ".png"),
+      fullPage: true,
+      animations: "disabled",
+    });
+  }
+}
+const button = (p: Page, name: string) => p.getByRole("button", { name, exact: true });
+const link = (p: Page, name: string) => p.getByRole("link", { name, exact: true });
+const draft = "Can we move the launch by two weeks?";
+const forbidden = /Stored reply|"predictions"|"spread"|"stance"|"samples"|Re-run 20 samples/;
+async function practise(page: Page, person: string) {
+  await page.goto(new URL("/chat/" + person, page.url()).href);
+  await page.getByLabel("Your draft").fill(draft);
+  await button(page, "Practise draft").click();
+  await expect(page.getByText(draft, { exact: true })).toBeVisible();
+}
+async function closed(page: Page) {
+  await expect(page.getByText(draft, { exact: true })).toBeVisible();
+  await expect(page.locator("main")).not.toContainText(forbidden);
+  await expect(page.locator("main")).toContainText(/practice/i);
+}
+test("299 replies, failure, pass and rollback on saved turns, Runs, history and forks", async ({ page, change }) => {
+  for (const who of ["dee", "cal"]) {
+    await practise(page, who);
+    await closed(page);
+    const savedId = new URL(page.url()).searchParams.get("id");
+    for (const path of ["/view/rehearse/" + who + "/" + savedId, "/view/runs/" + savedId + "/1"]) {
+      const response = await page.request.get(new URL(path, page.url()).href);
+      expect(response.ok()).toBeTruthy();
+      const raw = await response.text();
+      expect(raw).toContain(draft);
+      expect(raw).not.toMatch(forbidden);
+    }
+    await link(page, "Open in Runs").click();
+    await closed(page);
+    await button(page, "Fork from a step").click();
+    await expect(page).toHaveURL(/\/chat\//);
+    await closed(page);
+  }
+  await practise(page, "ann");
+  await expect(page.locator("main")).toContainText("Stored reply");
+  await capture(page, "rehearse");
+  await button(page, "Ask about ann").click();
+  await page.getByLabel("Question about past records").fill("Which week?");
+  await button(page, "Ask").click();
+  await expect(page.locator("main")).toContainText("ann-1");
+  await button(page, "Talk to ann").click();
+  await button(page, "Edit draft").click();
+  await expect(page.getByLabel("Your draft")).toHaveValue(draft);
+  await button(page, "Re-run 20 samples").click();
+  await expect(page.locator("main")).toContainText("Draw 2");
+  const saved = new URL(page.url());
+  const id = saved.searchParams.get("id")!;
+  await link(page, "Open in Runs").click();
+  const run = new URL(page.url());
+  await expect(page.locator("main")).toContainText("Stored reply");
+  for (const path of ["/view/rehearse/ann/" + id, "/view/runs/" + id + "/1"]) {
+    const response = await page.request.get(new URL(path, page.url()).href);
+    const { turns } = await response.json();
+    const predictions = turns[0].reply.predictions;
+    expect(predictions.samples).toBe(20);
+    await expect(page.locator("main")).toContainText(predictions.shown.says);
+  }
+  await button(page, "Fork from a step").click();
+  await expect(page).toHaveURL(/\/chat\/ann/);
+  await expect(page.locator("main")).toContainText("Stored reply");
+  await expect(page).not.toHaveURL(saved.href);
+  for (const step of ["B", "C", "A", "restart", "before"]) {
+    expect(await change(step)).toBe(40);
+    if (step === "B") await closed(page);
+    for (const url of [saved, run]) {
+      await page.goto(new URL(url.pathname + url.search, page.url()).href);
+      await closed(page);
+    }
+    await button(page, "Fork from a step").click();
+    await expect(page).toHaveURL(/\/chat\//);
+    await closed(page);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/runs\/1/);
+    await closed(page);
+    for (const path of ["/rehearse/" + id, "/rehearse/" + id + "/turns/1", "/view/runs/" + id + "/1", "/view/rehearse/ann/" + id]) {
+      const res = await page.request.get(new URL(path, page.url()).href);
+      expect(res.ok(), path).toBeTruthy();
+      const text = await res.text();
+      expect(text).toContain(draft);
+      expect(text).not.toMatch(forbidden);
+    }
+    const res = await page.request.post(new URL("/rehearse/" + id + "/resample", page.url()).href, { data: {} });
+    expect(res.status()).toBe(409);
+  }
+  expect(await change("pass")).toBe(40);
+  await page.reload();
+  await expect(page.getByText(draft, { exact: true })).toBeVisible();
+  await expect(page.locator("main")).not.toContainText("Stored reply");
+  await practise(page, "ann");
+  await expect(page.locator("main")).toContainText("Stored reply");
+});
+test("Today to Compare, a simulation, a taken choice and its Ledger entry", async ({ page, change }) => {
+  await button(page, "Describe a situation").click();
+  await page.getByLabel("Situation in your words").fill("Ann needs a new launch date");
+  await page.getByLabel("About whom").selectOption("ann");
+  await button(page, "Add situation").click();
+  await expect(page.locator("main")).toContainText("Ann needs a new launch date");
+  await capture(page, "today");
+  await link(page, "Compare choices").first().click();
+  await expect(page.locator("main")).toContainText("80% interval", { timeout: 180000 });
+  await expect(page.locator("main")).toContainText("untested", { timeout: 180000 });
+  await capture(page, "compare");
+  // Add a cached line to the pack's timing run. Both are replayed. Neither
+  // opening Runs nor forking it is allowed to draw another sample.
+  expect(await change("line")).toBe(0);
+  await link(page, "Open the runs").first().click();
+  await expect(page.locator("main")).toContainText("Where the runs went");
+  expect(new URL(page.url()).searchParams.get("job")).toBeTruthy();
+  const run = new URL(page.url());
+  await expect(page.locator("[data-grounded]")).toContainText("ann-1");
+  await expect(page.locator("main")).toContainText("The later date works.");
+  await page.getByLabel("Through step").selectOption("2");
+  await capture(page, "runs");
+  await button(page, "Fork from a step").click();
+  await expect(page).toHaveURL(/chat\/ann/);
+  const fork = page.url();
+  await expect(page.locator("[data-state-line]")).toHaveCount(1);
+  await expect(page.locator("[data-grounded]")).toContainText("ann-1");
+  await expect(page.locator("main")).toContainText("The later date works.");
+  await page.goBack();
+  await page.goBack();
+  await button(page, "I’m taking this").first().click();
+  await expect(page).toHaveURL(/\/ledger$/);
+  await expect(page.locator('[data-panel="ledger.forecasts"] tbody')).toContainText(/ann/i);
+  await expect(page.locator('[data-panel="ledger.detection"]')).toContainText("in the app");
+  const judge = page.locator('[data-panel="ledger.judge"]');
+  await expect(judge).toContainText("Yes, I will take it this week.");
+  await capture(page, "ledger");
+  await judge.getByRole("button", { name: "5", exact: true }).click();
+  await expect(judge).toContainText("No judged result");
+  // Ann still passes, but a second speaker in the job does not.
+  expect(await change("second speaker")).toBe(0);
+  for (const url of [run.href, fork]) {
+    await page.goto(url);
+    await expect(page.locator("main")).toContainText("dee");
+    await expect(page.locator("main")).not.toContainText("The later date works.");
+  }
+  const [, , situation, , seed] = run.pathname.split("/");
+  const raw = await page.request.get(new URL("/view/runs/" + situation + "/" + seed + run.search, run).href);
+  expect(raw.ok()).toBeTruthy();
+  expect(await raw.text()).not.toMatch(/The later date works|"(steps|paths)"/);
+  const denied = await page.request.post(new URL("/runs/" + situation + "/" + seed + "/fork", run).href, {
+    data: { step: 2, job: run.searchParams.get("job") },
+  });
+  expect(denied.status()).toBe(400);
+});
+test("World reviews recalled statements as drafts before use", async ({ page, change }) => {
+  void change;
+  await link(page, "World").click();
+  await button(page, "Add a method").click();
+  await page.getByLabel("Method name").fill("An invented guide");
+  await page.getByLabel("Source of guidance").selectOption("named");
+  await page.getByLabel("Text or recalled guidance").fill("Claim: Date ranges help.\nMove: Offer two dates.");
+  await button(page, "Draft statements").click();
+  const methods = page.locator('[data-panel="world.methods"]');
+  await expect(methods).toContainText(/recalled/);
+  await methods.getByRole("button", { name: "Accept", exact: true }).first().click();
+  await expect(methods).toContainText("Assumed belief");
+  await page.reload();
+  await expect(methods).toContainText("Assumed belief");
+  await expect(methods).toContainText("Helped 0");
+  await capture(page, "world");
+  await page.goto(new URL("/world/person/ann", page.url()).href);
+  await expect(page.locator("main")).toContainText("0 untested");
+  await capture(page, "entity");
+});

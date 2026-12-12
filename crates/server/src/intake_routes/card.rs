@@ -205,6 +205,12 @@ fn base(s: &Shared, i: &Intake, p: &Profile, items: ContextItems) -> Result<Valu
     let kind = kind_name(p.entity.kind.as_str());
     let memory = Memory::open(db)?;
     let mut rows = vec![];
+    let untested = if advisor::situations::present(db)? {
+        advisor::situations::untested_beliefs(db, now)?
+    } else {
+        vec![]
+    };
+    let mut untested_count = 0;
     let mut changes = vec![];
     let cards = memory.cards(id)?;
     let version = cards.last().map_or(0, |c| c.version);
@@ -271,6 +277,9 @@ fn base(s: &Shared, i: &Intake, p: &Profile, items: ContextItems) -> Result<Valu
         } else {
             format!("{} for, {} against", b.support, b.against)
         };
+        if untested.contains(&belief.id) {
+            untested_count += 1;
+        }
         rows.push(json!({"id":belief.id,"when":b.claim.situation,"then":b.claim.behaviour,"confidence":belief.confidence,
             "state":{"text":state,"tone":tone},"evidence":evidence,"citations":citations,"lastSeen":day(b.last_seen.unwrap_or(belief.valid_from))}));
     }
@@ -344,7 +353,7 @@ fn base(s: &Shared, i: &Intake, p: &Profile, items: ContextItems) -> Result<Valu
     };
     Ok(
         json!({"screen":"entity","name":p.name,"initials":initials,"kind":kind,"summary":summary,"settings":[],"modelled":modelled,"panels":{
-            "beliefs":Panel::ready(json!({"note":format!("Card v{version} · confidence and evidence"),"rows":rows,"footnote":"Edits are kept as your statements. Deleting closes the row and preserves its history."})),
+            "beliefs":Panel::ready(json!({"note":format!("Card v{version} · confidence and evidence"),"rows":rows,"untested":{"count":untested_count,"text":"A choice you passed over cited these rows. Nothing has settled against them since."},"footnote":"Edits are kept as your statements. Deleting closes the row and preserves its history."})),
             "goals":Panel::ready(json!({"items":goals})),
             "changes":Panel::ready(json!({"items":changes})),
             "communicates":Panel::ready(json!({"figures":figures,"hours":hours})),

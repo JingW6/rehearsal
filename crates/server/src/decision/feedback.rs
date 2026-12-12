@@ -1,0 +1,145 @@
+//! Attribute changes by the settlement, forecast or cited evidence that
+//! actually moved a row. Sharing a subject or date is insufficient.
+use super::*;
+use std::collections::BTreeMap;
+use store::{
+    Db,
+    rusqlite::{OptionalExtension, params},
+};
+
+fn present(db: &Db, table: &str) -> Result<bool> {
+    Ok(db.read_sql(|c| {
+        c.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name=?)",
+            [table],
+            |r| r.get(0),
+        )
+    })?)
+}
+
+pub(crate) fn detection(db: &Db, now: Time) -> Result<Option<String>> {
+    if !situations::present(db)? {
+        return Ok(None);
+    }
+    let last: Option<(Option<String>, String, Option<String>, i64)> = db.read_sql(|c| {
+        c.query_row("SELECT choice,by,record,at FROM advisor_decisions WHERE at<=? ORDER BY at DESC,rowid DESC LIMIT 1", [now.0], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+        })
+        .optional()
+    })?;
+    Ok(last.map(|(choice, by, record, at)| {
+        let why = match by.as_str() {
+            "message" => format!("Your sent message matched exactly one choice at 80% confidence or higher in this thread before the deadline. Record {}", record.unwrap_or_default()),
+            "deadline" => "The deadline passed without a match, so the choice was do nothing.".into(),
+            _ => "You confirmed this choice in the app.".into(),
+        };
+        format!("{} · {}. {why}", format::moment(Time(at), now), choice.unwrap_or_else(|| "Other".into()).replace('_', " "))
+    }))
+}
+
+pub(crate) fn changes(
+    db: &Db,
+    ledger: &Ledger,
+    groups: &[usize],
+    now: Time,
+) -> Result<BTreeMap<String, String>> {
+    let mut changes = BTreeMap::<String, Vec<String>>::new();
+    let mut settlements = vec![];
+    let mut forecast_rows = BTreeMap::new();
+    for &i in groups {
+        let f = &ledger.forecasts()[i];
+        settlements.extend(ledger.settlements(&f.id).iter().map(|s| s.id.as_str()));
+        if let Some(s) = ledger.current(&f.id) {
+            forecast_rows.insert(f.id.as_str(), s.id.as_str());
+        }
+    }
+    if settlements.is_empty() {
+        return Ok(BTreeMap::new());
+    }
+    if present(db, "memory_steps")? {
+        let ids = serde_json::to_string(&settlements)?;
+        let edits = present(db, "learn_edits")?;
+        let rows: Vec<(String, String, String, u32, String, Option<u32>)> = db.read_sql(|c| {
+            let extra = if edits {
+                "(SELECT e.version FROM learn_edits e,json_each(e.evidence) j
+                    WHERE e.belief=m.belief AND j.value=m.record
+                      AND e.version IS NOT NULL AND e.at<=?2
+                    ORDER BY e.at LIMIT 1)"
+            } else {
+                "NULL"
+            };
+            let mut q = c.prepare(&format!(
+                "SELECT m.row,a.about,a.behaviour,m.version,m.kind,{extra}
+                FROM memory_steps m JOIN memory_claims a USING(belief)
+                WHERE m.row IN (SELECT value FROM json_each(?1)) AND m.kind!='explained' AND m.recorded_at<=?2"
+            ))?;
+            q.query_map(params![ids, now.0], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))?.collect()
+        })?;
+        for (row, about, text, v, kind, card) in rows {
+            let items = changes.entry(row).or_default();
+            let action = if kind == "compensate" {
+                "reversed"
+            } else {
+                "updated"
+            };
+            items.push(format!("{about} · {action} belief v{v} · {text}"));
+            if let Some(n) = card {
+                items.push(format!("Card v{n}"));
+            }
+        }
+    }
+    if present(db, "learn_assumed_proposals")? {
+        let rows: Vec<(String, String, String)> = db.read_sql(|c| {
+            let mut q = c.prepare(
+                "SELECT json_extract(j.value,'$.forecast'),p.entity,p.behaviour
+                FROM learn_assumed_proposals p,json_each(p.misses) j
+                WHERE p.state='accepted' AND p.decided_at<=?",
+            )?;
+            q.query_map([now.0], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+                .collect()
+        })?;
+        for (forecast, entity, behaviour) in rows {
+            if let Some(&row) = forecast_rows.get(forecast.as_str()) {
+                changes
+                    .entry(row.into())
+                    .or_default()
+                    .push(format!("{entity} · prior for {behaviour}"));
+            }
+        }
+    }
+    Ok(changes
+        .into_iter()
+        .map(|(id, parts)| (id, parts.join(" · ")))
+        .collect())
+}
+
+pub(super) fn week(db: &Db, ledger: &Ledger, now: Time) -> Result<Vec<String>> {
+    let from = now.0 - 7 * 86400;
+    let mut changes: Vec<String> = db.read_sql(|c| {
+        let mut q = c.prepare(
+            "SELECT a.about || ' · ' || a.behaviour || ' · ' || m.why
+            FROM memory_changes m JOIN memory_claims a USING(belief)
+            WHERE m.recorded_at BETWEEN ? AND ? ORDER BY m.recorded_at DESC",
+        )?;
+        q.query_map(params![from, now.0], |r| r.get(0))?.collect()
+    })?;
+    for correction in ledger
+        .corrections()
+        .iter()
+        .filter(|c| c.recorded_at.0 >= from)
+    {
+        if let Some(f) = ledger
+            .forecasts()
+            .iter()
+            .find(|f| f.id == correction.forecast)
+        {
+            changes.push(format!(
+                "{} · {} · corrected {}",
+                f.question.subject,
+                f.question.template,
+                format::moment(correction.recorded_at, now)
+            ));
+        }
+    }
+    Ok(changes)
+}

@@ -23,7 +23,13 @@ export function match(pathname: string): Route {
   if (p === "/today") return { screen: "today" };
   if ((m = p.match(/^\/s\/([\w-]+)$/))) return { screen: "compare", key: m[1] };
   if ((m = p.match(/^\/s\/([\w-]+)\/runs\/([\w-]+)$/))) return { screen: "runs", key: m[1], run: m[2] };
-  if ((m = p.match(/^\/chat\/([\w-]+)$/))) return { screen: "rehearse", key: m[1] };
+  if ((m = p.match(/^\/chat\/((?:[\w.-]|%[a-fA-F0-9]{2})+)$/))) {
+    try {
+      return { screen: "rehearse", key: decodeURIComponent(m[1]) };
+    } catch {
+      return { screen: "missing" };
+    }
+  }
   if (p === "/world") return { screen: "world" };
   if ((m = p.match(/^\/world\/([\w-]+)\/([\w-]+)$/))) return { screen: "entity", key: m[2] };
   if (p === "/ledger") return { screen: "ledger" };

@@ -1,3 +1,4 @@
+import { served } from "../data/source";
 import { useState, type CSSProperties } from "react";
 import type { EntityView, Panel as PanelState } from "../view";
 import { useIntake } from "./intake";
@@ -40,6 +41,7 @@ export function Entity({ which, entity }: { which: string; entity: string }) {
         )}
         actions={
           <>
+            {live && served("rehearse") && v?.kind === "person" && <Btn action={{ label: "Rehearse", href: "/chat/" + encodeURIComponent(entity) }} />}
             {live ? <button type="button" className="btn" disabled={busy || !v} onClick={() => act("rebuild", { entity })}>Rebuild card</button> : <>
               <Btn action={{ label: "Rebuild card" }} />
               <Btn action={{ label: "Forget this person" }} />

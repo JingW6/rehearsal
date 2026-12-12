@@ -4,6 +4,7 @@
 
 mod files;
 mod interview;
+pub mod methods;
 pub mod packs;
 mod records;
 
