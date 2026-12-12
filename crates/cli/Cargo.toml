@@ -30,3 +30,9 @@ serde_json = "1.0.149"
 jiff = { version = "0.2", default-features = false, features = ["std"] }
 # The remember test imports the server's invented mbox, as `add` does.
 sources = { path = "../sources" }
+# The answer test keeps a plan with a choice taken before the server starts (package 4.6).
+# The rehearse test wires stored persona replies into a server in the process, after
+# package 2.3's check has run on them (package 4.3).
+advisor = { path = "../advisor" }
+gateway = { path = "../gateway" }
+evals = { path = "../../evals" }

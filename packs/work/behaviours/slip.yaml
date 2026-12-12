@@ -1,0 +1,14 @@
+# The slip: how long after a missed date a project lands, as the timing fit on finished
+# projects that missed theirs, over the days-of-slip question's window of 90 days. The
+# knots are the fit on the six late projects in fixtures/world.yaml, in days.
+behaviour: work/slip-v1
+kind: work/project
+about: after its date passes without it, it lands after a delay drawn from how late finished projects landed
+governs: {event: work/landed}
+form: timing
+form_version: "1"
+grounding: fitted
+backtest: fitted on the 6 finished projects of the fixtures that missed their date; no refit of the timing form on your own projects yet
+on: [work/missed]
+emits: [work/landed]
+params: {reply: 1, q0: 2.625, q10: 2.625, q25: 4.5, q50: 7.375, q75: 15.5, q90: 25.666666666666668, q100: 25.666666666666668, unit: days}

@@ -1,0 +1,12 @@
+# The pack's seeded run: Atlas starts now, twelve times over, one seed each. Its date
+# comes 30 working days later by rule; it misses that date at the fitted chance, and
+# lands after the fitted slip. It must reproduce `expected` byte for byte.
+frame:
+  as_of: 2026-03-02T09:00:00Z
+  recorded_at: 2026-03-02T09:00:00Z
+  horizon: 2026-06-30T09:00:00Z
+  seed: 20261211
+question: work/lands_by-v1
+choice: {template: work/start, subject: atlas}
+runs: 12
+expected: expected-run.json

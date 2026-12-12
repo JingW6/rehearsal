@@ -1,0 +1,77 @@
+# An invented world: a storage team, its weekly project review, two people, and the
+# projects they ran from August 2025 to March 2026. Ten have finished: four by their
+# date, six after it. Atlas has a plan and has not started. Every name, key and date
+# here is made up.
+entities:
+  - {id: maya, kind: people/person, keys: {email: maya@example.invalid}}
+  - {id: daniel, kind: people/person, keys: {email: daniel@example.invalid}}
+  - {id: storage, kind: people/team, keys: {name: storage}}
+  - {id: review, kind: people/meeting, keys: {series: weekly project review}}
+  - {id: atlas, kind: work/project, keys: {tracker_id: ATL-7, name: Atlas migration}, stated: {planned_days: 30}}
+  - {id: lumen, kind: work/project, keys: {tracker_id: LMN-2, name: Lumen dashboard}, stated: {planned_days: 25}}
+  - {id: beacon, kind: work/project, keys: {tracker_id: BCN-3, name: Beacon cutover}}
+  - {id: cobalt, kind: work/project, keys: {tracker_id: CBL-2, name: Cobalt backups}}
+  - {id: delta, kind: work/project, keys: {tracker_id: DLT-5, name: Delta index rebuild}}
+  - {id: ember, kind: work/project, keys: {tracker_id: EMB-1, name: Ember quota service}}
+  - {id: fjord, kind: work/project, keys: {tracker_id: FJD-4, name: Fjord replication}}
+  - {id: garnet, kind: work/project, keys: {tracker_id: GRN-6, name: Garnet audit log}}
+  - {id: harbor, kind: work/project, keys: {tracker_id: HBR-2, name: Harbor alerts}}
+  - {id: iris, kind: work/project, keys: {tracker_id: IRS-9, name: Iris cache tier}}
+  - {id: juniper, kind: work/project, keys: {tracker_id: JNP-3, name: Juniper retention}}
+  - {id: kestrel, kind: work/project, keys: {tracker_id: KST-8, name: Kestrel snapshots}}
+  - {id: onyx, kind: work/project, keys: {tracker_id: ONX-1, name: Onyx archive}}
+relations:
+  - {type: people/member_of, from: maya, to: storage, since: 2025-06-02T00:00:00Z}
+  - {type: people/member_of, from: daniel, to: storage, since: 2025-06-02T00:00:00Z}
+  - {type: people/attends, from: maya, to: review, since: 2025-06-02T00:00:00Z}
+  - {type: work/owned_by, from: atlas, to: maya, since: 2026-02-23T00:00:00Z}
+  - {type: work/staffed_by, from: atlas, to: storage, since: 2026-02-23T00:00:00Z}
+  - {type: work/reviewed_at, from: atlas, to: review, since: 2026-02-23T00:00:00Z}
+  - {type: work/owned_by, from: lumen, to: daniel, since: 2026-02-09T00:00:00Z}
+  - {type: work/depends_on, from: lumen, to: atlas, since: 2026-02-09T00:00:00Z}
+# The observed log, as a tracker's exports record it. A start and a landing carry the
+# time the tracker gives; a missed date is recorded at the start of the day it was due.
+# `recorded_at` is when the app learned of each event.
+events:
+  # Beacon: due 15 September, landed two days and fifteen hours later.
+  - {id: ev-01, type: work/started, at: 2025-08-04T09:00:00Z, recorded_at: 2025-08-04T09:05:00Z, entities: [beacon]}
+  - {id: ev-02, type: work/missed, at: 2025-09-15T00:00:00Z, recorded_at: 2025-09-15T08:00:00Z, entities: [beacon]}
+  - {id: ev-03, type: work/landed, at: 2025-09-17T15:00:00Z, recorded_at: 2025-09-17T15:30:00Z, entities: [beacon]}
+  # Onyx: dropped before its date.
+  - {id: ev-04, type: work/started, at: 2025-08-04T10:00:00Z, recorded_at: 2025-08-04T10:05:00Z, entities: [onyx]}
+  - {id: ev-05, type: work/cancelled, at: 2025-09-01T10:00:00Z, recorded_at: 2025-09-01T10:30:00Z, entities: [onyx]}
+  # Cobalt: due 6 October, landed four and a half days later.
+  - {id: ev-06, type: work/started, at: 2025-08-25T09:00:00Z, recorded_at: 2025-08-25T09:05:00Z, entities: [cobalt]}
+  - {id: ev-07, type: work/missed, at: 2025-10-06T00:00:00Z, recorded_at: 2025-10-06T08:00:00Z, entities: [cobalt]}
+  - {id: ev-08, type: work/landed, at: 2025-10-10T12:00:00Z, recorded_at: 2025-10-10T12:30:00Z, entities: [cobalt]}
+  # Harbor: its date moved, and it landed the next morning, by the new date.
+  - {id: ev-09, type: work/started, at: 2025-09-01T09:00:00Z, recorded_at: 2025-09-01T09:05:00Z, entities: [harbor]}
+  - {id: ev-10, type: work/slipped, at: 2025-10-14T10:00:00Z, recorded_at: 2025-10-14T10:05:00Z, entities: [harbor]}
+  - {id: ev-11, type: work/landed, at: 2025-10-15T09:00:00Z, recorded_at: 2025-10-15T09:30:00Z, entities: [harbor]}
+  # Delta: due 3 November, landed a week and nine hours later.
+  - {id: ev-12, type: work/started, at: 2025-09-22T09:00:00Z, recorded_at: 2025-09-22T09:05:00Z, entities: [delta]}
+  - {id: ev-13, type: work/missed, at: 2025-11-03T00:00:00Z, recorded_at: 2025-11-03T08:00:00Z, entities: [delta]}
+  - {id: ev-14, type: work/landed, at: 2025-11-10T09:00:00Z, recorded_at: 2025-11-10T09:30:00Z, entities: [delta]}
+  # Iris and Juniper: by their dates.
+  - {id: ev-15, type: work/started, at: 2025-10-06T09:00:00Z, recorded_at: 2025-10-06T09:05:00Z, entities: [iris]}
+  - {id: ev-16, type: work/landed, at: 2025-11-12T14:00:00Z, recorded_at: 2025-11-12T14:30:00Z, entities: [iris]}
+  - {id: ev-17, type: work/started, at: 2025-11-03T09:00:00Z, recorded_at: 2025-11-03T09:05:00Z, entities: [juniper]}
+  - {id: ev-18, type: work/landed, at: 2025-12-18T10:00:00Z, recorded_at: 2025-12-18T10:30:00Z, entities: [juniper]}
+  # Ember: its date moved a week before it was due, and it landed ten days late.
+  - {id: ev-19, type: work/started, at: 2025-10-13T09:00:00Z, recorded_at: 2025-10-13T09:05:00Z, entities: [ember]}
+  - {id: ev-20, type: work/slipped, at: 2025-11-24T10:00:00Z, recorded_at: 2025-11-24T10:05:00Z, entities: [ember]}
+  - {id: ev-21, type: work/missed, at: 2025-12-01T00:00:00Z, recorded_at: 2025-12-01T08:00:00Z, entities: [ember]}
+  - {id: ev-22, type: work/landed, at: 2025-12-11T15:00:00Z, recorded_at: 2025-12-11T15:30:00Z, entities: [ember]}
+  # Fjord: due 12 January, landed fifteen and a half days later.
+  - {id: ev-23, type: work/started, at: 2025-11-17T09:00:00Z, recorded_at: 2025-11-17T09:05:00Z, entities: [fjord]}
+  - {id: ev-24, type: work/missed, at: 2026-01-12T00:00:00Z, recorded_at: 2026-01-12T08:00:00Z, entities: [fjord]}
+  - {id: ev-25, type: work/landed, at: 2026-01-27T12:00:00Z, recorded_at: 2026-01-27T12:30:00Z, entities: [fjord]}
+  # Garnet: due 2 February, landed nearly four weeks later.
+  - {id: ev-26, type: work/started, at: 2025-12-08T09:00:00Z, recorded_at: 2025-12-08T09:05:00Z, entities: [garnet]}
+  - {id: ev-27, type: work/missed, at: 2026-02-02T00:00:00Z, recorded_at: 2026-02-02T08:00:00Z, entities: [garnet]}
+  - {id: ev-28, type: work/landed, at: 2026-02-27T16:00:00Z, recorded_at: 2026-02-27T16:30:00Z, entities: [garnet]}
+  # Kestrel: by its date.
+  - {id: ev-29, type: work/started, at: 2026-01-05T09:00:00Z, recorded_at: 2026-01-05T09:05:00Z, entities: [kestrel]}
+  - {id: ev-30, type: work/landed, at: 2026-02-11T15:00:00Z, recorded_at: 2026-02-11T15:30:00Z, entities: [kestrel]}
+  # Lumen: started, not landed yet.
+  - {id: ev-31, type: work/started, at: 2026-02-16T09:00:00Z, recorded_at: 2026-02-16T09:05:00Z, entities: [lumen]}

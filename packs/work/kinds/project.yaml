@@ -1,0 +1,54 @@
+# A project: a piece of work with a date, as a tracker records it. Its date comes by
+# rule from the plan; whether it misses that date, and when it lands after, are read
+# from what finished projects did (design §03, "A kind you define: project").
+kind: work/project
+version: 1
+about: a piece of work with a date, such as an invented storage migration
+keys: [tracker_id, name]
+attributes:
+  planned_days:
+    type: number
+    unit: days
+    about: the working days its plan gives it from its start to its date, such as 30; stated for each project
+events:
+  work/started:
+    version: 1
+    about: work on it began, such as the tracker moving it to in progress
+  work/due:
+    version: 1
+    about: its date arrives, as its plan sets it; the date rule's event, not read from a record
+  work/missed:
+    version: 1
+    about: its date passed and it had not landed, such as a row in the tracker's view of overdue work
+  work/landed:
+    version: 1
+    about: it finished, such as the tracker marking it done
+  work/slipped:
+    version: 1
+    about: its date was moved later in the tracker
+  work/question:
+    version: 1
+    about: you asked its owner where it stands
+  work/cancelled:
+    version: 1
+    about: it was dropped before it landed
+relations:
+  work/owned_by:
+    version: 1
+    about: the person who owns it, such as the engineer who answers for its date
+    to: people/person
+  work/staffed_by:
+    version: 1
+    about: the team that does the work; the project hears what the team decides
+    to: people/team
+    carries: [people/decided]
+  work/reviewed_at:
+    version: 1
+    about: the meeting where its date is reviewed; the project hears what it decides
+    to: people/meeting
+    carries: [people/meeting_decided]
+  work/depends_on:
+    version: 1
+    about: a project it needs first; it hears when that one's date is moved
+    to: work/project
+    carries: [work/slipped]

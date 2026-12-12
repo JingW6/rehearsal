@@ -13,12 +13,16 @@ name = "advisor"
 version = "0.1.0"
 dependencies = [
  "advisor",
+ "commitments",
+ "evals",
  "forms",
  "gateway",
+ "jiff",
  "kernel",
  "learn",
  "memory",
  "schedule",
+ "schemars",
  "scoring",
  "serde",
  "serde-saphyr",
@@ -460,8 +464,11 @@ dependencies = [
 name = "cli"
 version = "0.1.0"
 dependencies = [
+ "advisor",
  "anyhow",
  "commitments",
+ "evals",
+ "gateway",
  "ingest",
  "intake",
  "jiff",

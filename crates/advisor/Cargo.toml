@@ -1,14 +1,14 @@
 [package]
 name = "advisor"
-description = "What the app advises from runs: run sets of a choice played forward many times, with early stopping, an interval, shrinking, path clustering and sensitivity runs (package 4.1); situations and choices, and a pick only when earned (package 4.2)."
+description = "What the app advises from runs: run sets of a choice played forward many times, with early stopping, an interval, shrinking, path clustering and sensitivity runs (package 4.1); situations and choices, and a pick only when earned (package 4.2); rehearsal, practising the conversation (package 4.3); check-ins and delivery (package 4.6)."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
 [features]
-# The rules as first worded, one switch per flaw, for the property tests of [Job] and
-# [Situation].
+# The rules as first worded, one switch per flaw, for the property tests of [Job],
+# [Situation] and [Nudge].
 # Never on in the app.
 first-wording = ["schedule/first-wording"]
 
@@ -31,8 +31,17 @@ learn = { path = "../learn" }
 serde-saphyr = "3.0.0"
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.149"
+# Delivery: batch times, dates and working days in the machine's time zone (package 4.6).
+jiff = { version = "0.2", default-features = false, features = ["std", "tz-system", "tzdb-bundle-always"] }
+# The first step of a choice you took becomes an action item; a late one raises a
+# situation (package 4.6).
+commitments = { path = "../commitments" }
+# The persona reply's schema, as the gateway checks it (package 4.3).
+schemars = "1.2.3"
 
 [dev-dependencies]
 # The tests turn the first-wording switches on; the app never does.
 advisor = { path = ".", features = ["first-wording"] }
 spec = { path = "../../spec" }
+# Rehearsal's tests run package 3.5's fidelity test first, on stored persona replies.
+evals = { path = "../../evals" }

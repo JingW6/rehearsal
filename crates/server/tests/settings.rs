@@ -9,7 +9,7 @@ use std::fs;
 use std::io::Write;
 
 use server::folder;
-use server::settings::{self, ClockTime, SetError, Settings, Usd, Weekday};
+use server::settings::{self, ClockTime, Review, SetError, Settings, Usd, Weekday};
 use support::*;
 
 #[test]
@@ -19,10 +19,18 @@ fn the_defaults_hold_every_setting_the_issue_names() {
     assert_eq!(
         s.advisor.batch_times,
         vec![
-            ClockTime::hm(9, 0),
+            ClockTime::hm(8, 30),
             ClockTime::hm(13, 0),
-            ClockTime::hm(17, 0)
+            ClockTime::hm(17, 30)
         ]
+    );
+    assert_eq!(
+        s.advisor.review,
+        Review::At {
+            day: Weekday::Mon,
+            time: ClockTime::hm(9, 0)
+        },
+        "the weekly review: Monday at 09:00"
     );
     assert!(
         !s.notifications.enabled,
@@ -90,6 +98,7 @@ fn a_file_with_an_unknown_key_or_a_wrong_value_is_refused_with_the_key_named() {
             "[working_hours]\ndays = [\"someday\"]\n",
             "working_hours.days",
         ),
+        ("[advisor]\nreview = \"mondays\"\n", "advisor.review"),
         ("[budget]\ndaily_usd = 1.005\n", "budget.daily_usd"),
         (
             "[notifications]\nenabled = \"yes\"\n",
@@ -116,6 +125,7 @@ fn set_writes_one_key_and_keeps_every_other_line() {
     settings::set(&root, "advisor.batch_times", "08:30, 12:00").unwrap();
     settings::set(&root, "budget.daily_usd", "2.5").unwrap();
     settings::set(&root, "endpoints.gmail", "hosted").unwrap();
+    settings::set(&root, "advisor.review", "wed 10:00").unwrap();
 
     let after = fs::read_to_string(&path).unwrap();
     assert!(
@@ -132,6 +142,15 @@ fn set_writes_one_key_and_keeps_every_other_line() {
     assert_eq!(s.budget.daily_usd, Usd::cents(250));
     assert_eq!(s.endpoints["gmail"], "hosted");
     assert_eq!(s.endpoints["work"], "local");
+    assert_eq!(
+        s.advisor.review,
+        Review::At {
+            day: Weekday::Wed,
+            time: ClockTime::hm(10, 0)
+        }
+    );
+    settings::set(&root, "advisor.review", "off").unwrap();
+    assert_eq!(settings::read(&root).unwrap().advisor.review, Review::Off);
 
     #[cfg(unix)]
     {

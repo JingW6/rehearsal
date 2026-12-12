@@ -1,0 +1,217 @@
+//! Permitted timing (Build 1): whether a reply or silence is expected, and after how
+//! long. It is the timing layer's, not a behavioural prediction, so it is shown in either
+//! mode: the person's active behaviours are played by the engine, in code, on your
+//! message put on the clock at the turn's time, one run per stream of the turn's seed.
+//! No model is asked, and no voice behaviour is built: only what a rule, a fitted curve
+//! or a stated assumption decides. What is shown is one line, reply or silence and a
+//! delay, labelled with the behaviour and how it is grounded; never the runs' counts.
+
+use std::collections::BTreeMap;
+
+use kernel::engine::{Frame, World, simulate_run};
+use kernel::nouns::{BehaviourId, Change, Choice, ChoiceTemplateId, EntityId, Event, Span, Time};
+use kernel::schema::Grounding;
+use serde::Serialize;
+
+use crate::situations::choices::asks_first;
+
+/// Runs the timing layer is played for.
+pub const RUNS: u64 = 20;
+/// The window when no question the message opens names one.
+pub const WINDOW: Span = Span(2 * 86_400);
+
+/// What is expected of the reply to one message.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Expect {
+    Reply,
+    Silence,
+}
+
+/// Timing, as a turn shows it.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Timing {
+    /// Reply or silence within the window; none when nothing answers the message.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expect: Option<Expect>,
+    /// The window, in words.
+    pub within: String,
+    /// When a reply is expected: after about how long.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub delay: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub delay_seconds: Option<i64>,
+    /// The behaviour that decides it, and how it is grounded.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub behaviour: Option<BehaviourId>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub grounding: Option<Grounding>,
+    /// What it is drawn from, in words: the timing layer, never a persona.
+    pub basis: String,
+}
+
+impl Timing {
+    fn none(within: Span, why: String) -> Timing {
+        Timing {
+            expect: None,
+            within: span_words(within),
+            delay: None,
+            delay_seconds: None,
+            behaviour: None,
+            grounding: None,
+            basis: why,
+        }
+    }
+}
+
+/// A span in words: about 50 min, about 3 h, about 2 days.
+pub fn span_words(span: Span) -> String {
+    let s = span.0.max(0);
+    if s < 90 * 60 {
+        format!("about {} min", ((s + 30) / 60).max(1))
+    } else if s < 36 * 3_600 {
+        format!("about {} h", (s + 1_800) / 3_600)
+    } else {
+        format!("about {} days", (s + 43_200) / 86_400)
+    }
+}
+
+/// The message a rehearsal turn is: the choice given, when it puts an event on the clock
+/// for one of the person's kind; else the first of the kind's choices that sends one, not
+/// counting one that asks first. `None` when nothing of the kind sends a message.
+pub fn message(
+    world: &World,
+    person: &EntityId,
+    choice: Option<&ChoiceTemplateId>,
+) -> Option<Choice> {
+    let kind = &world.entities.get(person)?.kind;
+    let sends = |c: &&kernel::schema::ChoiceTemplate| {
+        c.for_kind == *kind && matches!(&c.change, Change::Inject(i) if !i.is_empty())
+    };
+    let given = choice
+        .and_then(|id| world.schema.choices.get(id))
+        .filter(|c| sends(c));
+    let template = given
+        .or_else(|| {
+            world
+                .schema
+                .choices
+                .values()
+                .find(|c| sends(c) && !asks_first(c))
+        })
+        .or_else(|| world.schema.choices.values().find(|c| sends(c)))?;
+    Some(template.fill(person.clone()))
+}
+
+/// The window a message's reply is read over: when the questions it opens that a
+/// predicate settles are due, else [`WINDOW`].
+pub fn window(world: &World, choice: &Choice, at: Time) -> Span {
+    let Some(template) = world.schema.choices.get(&choice.template) else {
+        return WINDOW;
+    };
+    template
+        .opens
+        .iter()
+        .filter_map(|q| world.schema.questions.get(q))
+        .map(|q| q.fill(choice.subject.clone(), at, Vec::new()))
+        .filter(|q| q.predicate_observer().is_some())
+        .map(|q| q.due.since(at))
+        .max()
+        .unwrap_or(WINDOW)
+}
+
+/// Play the timing layer on a message to `person`, on the streams of `frame`'s seed.
+pub fn timing(world: &World, history: &[Event], choice: Option<&Choice>, frame: &Frame) -> Timing {
+    let within = frame.horizon.since(frame.as_of);
+    let Some(choice) = choice else {
+        return Timing::none(
+            within,
+            "no choice of this kind sends a message, so no timing is played".into(),
+        );
+    };
+    let Change::Inject(injects) = &choice.change else {
+        return Timing::none(within, "the choice sends nothing".into());
+    };
+    let person = &choice.subject;
+    let Some(entity) = world.entities.get(person) else {
+        return Timing::none(within, format!("{person} is not in the world"));
+    };
+    // The person alone, and their behaviours that are not a voice: timing is code.
+    let mut schema = world.schema.clone();
+    schema
+        .behaviours
+        .retain(|_, b| b.grounding != Grounding::Voice);
+    let alone = World {
+        schema,
+        entities: BTreeMap::from([(person.clone(), entity.clone())]),
+        relations: Vec::new(),
+    };
+    let sent: Vec<_> = injects.iter().map(|i| i.event.clone()).collect();
+    let answering = alone
+        .schema
+        .behaviours_of(&entity.kind)
+        .find(|b| b.on.iter().any(|e| sent.contains(e)) && !b.emits.is_empty());
+    let Some(answering) = answering else {
+        return Timing::none(
+            within,
+            format!("no active behaviour of {} answers the message", entity.kind),
+        );
+    };
+    let forms = forms::all();
+    let sent_at = frame.as_of.plus(injects[0].after);
+    let mut delays = Vec::new();
+    for run in 0..RUNS {
+        let played = match simulate_run(&alone, &forms, history, frame, choice, run) {
+            Ok(r) => r,
+            Err(e) => return Timing::none(within, format!("the timing layer did not play: {e}")),
+        };
+        if let Some(reply) = played
+            .events
+            .iter()
+            .find(|e| !sent.contains(&e.kind) && e.touches(person))
+        {
+            delays.push(reply.at.since(sent_at).0);
+        }
+    }
+    let replies = delays.len() as u64;
+    let basis = match answering.grounding {
+        Grounding::Assumed => format!(
+            "the timing layer: {}, on figures you or the pack stated, not yet scored on your \
+             record",
+            answering.behaviour
+        ),
+        Grounding::Fitted => format!(
+            "the timing layer: {}, fitted on your history with them",
+            answering.behaviour
+        ),
+        _ => format!("the timing layer: {}", answering.behaviour),
+    };
+    let (expect, delay) = if replies * 2 >= RUNS {
+        delays.sort_unstable();
+        (Expect::Reply, Some(delays[delays.len() / 2]))
+    } else {
+        (Expect::Silence, None)
+    };
+    Timing {
+        expect: Some(expect),
+        within: span_words(within),
+        delay: delay.map(|d| span_words(Span(d))),
+        delay_seconds: delay,
+        behaviour: Some(answering.behaviour.clone()),
+        grounding: Some(answering.grounding),
+        basis,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn spans_in_words() {
+        assert_eq!(span_words(Span(50 * 60)), "about 50 min");
+        assert_eq!(span_words(Span(20)), "about 1 min");
+        assert_eq!(span_words(Span(3 * 3_600 + 1_000)), "about 3 h");
+        assert_eq!(span_words(Span(2 * 86_400)), "about 2 days");
+    }
+}
