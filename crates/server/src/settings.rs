@@ -1,8 +1,8 @@
 //! Settings: `settings.toml` in the data folder (design §09, row "Settings"; §11, `set`).
-//! It holds the daily limit, batch times, endpoints per source, budget, working hours and
-//! notifications. There is no settings screen: the file is edited by hand or with
-//! `rehearsal set <key> <value>`, and the server reads it at start and whenever it
-//! changes.
+//! It holds the daily limit, batch times, the weekly review's time, endpoints per source,
+//! budget, working hours and notifications. There is no settings screen: the file is
+//! edited by hand or with `rehearsal set <key> <value>`, and the server reads it at start
+//! and whenever it changes.
 //!
 //! Every key is known here. A file with a key this list does not have is refused, with
 //! the key named, and the server keeps the last good settings. `set` writes one key,
@@ -27,8 +27,10 @@ pub const DEFAULT_FILE: &str = r#"# Rehearsal settings. Edit by hand, or with `r
 [advisor]
 # New situations a day. Anything due within a day comes anyway.
 daily_limit = 3
-# When nudges and check-ins are delivered.
-batch_times = ["09:00", "13:00", "17:00"]
+# When nudges and check-ins are delivered, in this machine's time zone.
+batch_times = ["08:30", "13:00", "17:30"]
+# The weekly review: a day and a time, such as "mon 09:00", or "off".
+review = "mon 09:00"
 
 [notifications]
 # A local notification for anything due soon. Off unless you turn it on.
@@ -66,6 +68,45 @@ pub struct Settings {
 pub struct Advisor {
     pub daily_limit: u32,
     pub batch_times: Vec<ClockTime>,
+    pub review: Review,
+}
+
+/// When the weekly review runs: a day and a time, or off.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Review {
+    Off,
+    At { day: Weekday, time: ClockTime },
+}
+
+impl Review {
+    /// `mon 09:00`, or `off`.
+    pub fn parse(text: &str) -> Result<Review, String> {
+        let text = text.trim();
+        if text == "off" {
+            return Ok(Review::Off);
+        }
+        let bad = || format!("`{text}` is not a day and a time such as \"mon 09:00\", or \"off\"");
+        let (day, time) = text.split_once(' ').ok_or_else(bad)?;
+        Ok(Review::At {
+            day: Weekday::parse(day.trim()).map_err(|_| bad())?,
+            time: ClockTime::parse(time.trim()).map_err(|_| bad())?,
+        })
+    }
+}
+
+impl fmt::Display for Review {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Review::Off => f.write_str("off"),
+            Review::At { day, time } => write!(f, "{} {time}", day.name()),
+        }
+    }
+}
+
+impl Serialize for Review {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_str(self)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -93,7 +134,11 @@ impl Default for Settings {
         Settings {
             advisor: Advisor {
                 daily_limit: 3,
-                batch_times: vec![hm(9, 0), hm(13, 0), hm(17, 0)],
+                batch_times: vec![hm(8, 30), hm(13, 0), hm(17, 30)],
+                review: Review::At {
+                    day: Weekday::Mon,
+                    time: hm(9, 0),
+                },
             },
             notifications: Notifications {
                 enabled: false,
@@ -147,6 +192,11 @@ impl ClockTime {
         }
         Ok(ClockTime(h * 60 + m))
     }
+
+    /// Minutes after midnight.
+    pub fn minutes(self) -> u32 {
+        u32::from(self.0)
+    }
 }
 
 impl fmt::Display for ClockTime {
@@ -190,6 +240,14 @@ impl Weekday {
             .find(|(name, _)| *name == text)
             .map(|(_, day)| *day)
             .ok_or_else(|| format!("`{text}` is not a day: mon, tue, wed, thu, fri, sat or sun"))
+    }
+
+    /// Monday is 0.
+    pub fn monday_zero(self) -> usize {
+        Weekday::ALL
+            .iter()
+            .position(|(_, day)| *day == self)
+            .expect("every day is listed")
     }
 
     fn name(self) -> &'static str {
@@ -263,6 +321,7 @@ enum Kind {
     Times,
     Time,
     Days,
+    Review,
     Dollars,
     Endpoint,
 }
@@ -271,6 +330,7 @@ enum Kind {
 const KEYS: &[(&str, &str, Kind)] = &[
     ("advisor", "daily_limit", Kind::Count),
     ("advisor", "batch_times", Kind::Times),
+    ("advisor", "review", Kind::Review),
     ("notifications", "enabled", Kind::Switch),
     ("notifications", "due_within_hours", Kind::Count),
     ("working_hours", "days", Kind::Days),
@@ -362,6 +422,7 @@ fn apply(s: &mut Settings, section: &str, key: &str, kind: Kind, v: &Value) -> R
     match (section, key) {
         ("advisor", "daily_limit") => s.advisor.daily_limit = count(v)?,
         ("advisor", "batch_times") => s.advisor.batch_times = times(v)?,
+        ("advisor", "review") => s.advisor.review = review(v)?,
         ("notifications", "enabled") => s.notifications.enabled = switch(v)?,
         ("notifications", "due_within_hours") => s.notifications.due_within_hours = count(v)?,
         ("working_hours", "days") => s.working_hours.days = days(v)?,
@@ -394,6 +455,16 @@ fn time(v: &Value) -> Result<ClockTime, String> {
         .as_str()
         .ok_or_else(|| format!("must be a time such as \"09:00\", not {}", shown(v)))?;
     ClockTime::parse(text).map_err(|e| format!("must be a time of day: {e}"))
+}
+
+fn review(v: &Value) -> Result<Review, String> {
+    let text = v.as_str().ok_or_else(|| {
+        format!(
+            "must be a day and a time such as \"mon 09:00\", or \"off\", not {}",
+            shown(v)
+        )
+    })?;
+    Review::parse(text).map_err(|e| format!("must be a day and a time, or off: {e}"))
 }
 
 fn strings(v: &Value) -> Result<Vec<&str>, String> {
@@ -532,6 +603,7 @@ fn value_of(kind: Kind, text: &str) -> Result<Value, String> {
             _ => return Err(format!("must be on or off, not `{text}`")),
         }),
         Kind::Time => Value::from(ClockTime::parse(text)?.to_string()),
+        Kind::Review => Value::from(Review::parse(text)?.to_string()),
         Kind::Times => {
             let mut array = Array::new();
             for t in list() {

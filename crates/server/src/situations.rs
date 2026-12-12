@@ -136,7 +136,7 @@ fn setup(db: &Db) -> Result<(World, Vec<triggers::Template>), String> {
 static WRITING: Mutex<BTreeMap<PathBuf, Arc<Mutex<()>>>> = Mutex::new(BTreeMap::new());
 
 /// The lock for this data folder's situations.
-fn writing(root: &FolderPath) -> Arc<Mutex<()>> {
+pub(crate) fn writing(root: &FolderPath) -> Arc<Mutex<()>> {
     WRITING
         .lock()
         .unwrap_or_else(|p| p.into_inner())

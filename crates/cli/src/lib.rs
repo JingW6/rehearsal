@@ -1,11 +1,12 @@
 //! The `rehearsal` binary's parts: the three registries' lists ([`modules`]) and the
 //! server shell's commands ([`shell`]: `up`, `down`, `status`, `set`), and the commands
 //! of records in ([`records`]: `sync`, `add`, `ingest --stdin`, `scope`), and the
-//! Ledger in the terminal ([`ledger`]), choices played forward ([`simulate`]), and
-//! action items in the terminal ([`items`]).
+//! Ledger in the terminal ([`ledger`]), choices played forward ([`simulate`]), action
+//! items in the terminal ([`items`]), and the check-in questions ([`answer`]).
 
 #![forbid(unsafe_code)]
 
+pub mod answer;
 pub mod items;
 pub mod intake;
 pub mod ledger;

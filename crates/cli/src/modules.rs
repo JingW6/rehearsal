@@ -36,6 +36,8 @@ pub fn routes() -> Vec<RouteModule> {
         // 4.2 · situations: /recommend, /situations, take, dismiss, weights, plan,
         // /triggers.
         server::situations::routes::<server::wire::Scored>(),
+        // 4.6 · check-ins and delivery: /delivery, /checkins, answer a check-in.
+        server::delivery::routes(),
     ]
 }
 
@@ -57,6 +59,8 @@ pub fn commands() -> Vec<CommandModule> {
         crate::items::module(),
         // 4.2 · situations: recommend, take, dismiss.
         crate::recommend::module(),
+        // 4.6 · check-ins and delivery: answer.
+        crate::answer::module(),
     ]
 }
 
@@ -84,5 +88,8 @@ pub fn jobs() -> Vec<JobModule> {
         server::simulate::jobs(),
         // 4.4 · commitments: the daily review of action items.
         commitments::job::module(),
+        // 4.6 · check-ins and delivery: items linked to situations, check-ins, and a
+        // batch at each batch time, every 5 minutes after settle.
+        server::delivery::jobs::<server::delivery::Desktop>(),
     ]
 }
