@@ -23,3 +23,5 @@ serde_json = "1.0.149"
 scoring = { path = ".", features = ["first-wording"] }
 spec = { path = "../../spec" }
 store = { path = "../store" }
+# The shipped forms, for the engine test of issue #49.
+forms = { path = "../forms" }

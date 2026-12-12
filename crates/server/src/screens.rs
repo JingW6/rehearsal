@@ -7,7 +7,7 @@
 //! - A page opened with `?token=<token>`, the link `rehearsal up` prints, sets this
 //!   server's cookie and is sent on to the same address without the token.
 //! - `GET /view/ledger` and `GET /view/sources`: the view models, filled from the store.
-//! - `GET /export/ledger.csv`: the Ledger's rows as CSV.
+//! - `GET /export/ledger.csv` and `GET /export/ledger.json`: all rows, in screen order.
 //! - `GET /settings.toml`: the settings file the screens' setting lines link to.
 //! - `POST /drop?name=<file>`: a file dropped on Sources. It is kept in `inbox/` in the
 //!   data folder and read by the importer its extension names, as `rehearsal add`
@@ -46,6 +46,9 @@ const LIVE: &str = r#"<meta name="rehearsal-data" content="live">"#;
 
 /// The routes, with what `W` wires into a dropped file's forecast hooks.
 pub fn routes<W: Wire + 'static>() -> RouteModule {
+    let pages = ledger::Cache::default();
+    let export = pages.clone();
+    let csv = pages.clone();
     RouteModule {
         name: "screens",
         routes: vec![
@@ -59,9 +62,14 @@ pub fn routes<W: Wire + 'static>() -> RouteModule {
             Route::get("/ledger", page),
             Route::get("/sources", page),
             Route::get("/assets/{file}", asset),
-            Route::get("/view/ledger", ledger_view),
+            Route::get("/view/ledger", move |state, uri| {
+                ledger_view(state, uri, pages)
+            }),
+            Route::get("/export/ledger.json", move |state| {
+                ledger_response(state, export, ledger::Selection::All)
+            }),
             Route::get("/view/sources", sources_view),
-            Route::get("/export/ledger.csv", ledger_csv),
+            Route::get("/export/ledger.csv", move |state| ledger_csv(state, csv)),
             Route::get("/settings.toml", settings_file),
             Route::post("/drop", drop::<W>),
         ],
@@ -204,12 +212,34 @@ fn failed(why: String) -> Response {
     refused(StatusCode::INTERNAL_SERVER_ERROR, why)
 }
 
-/// `GET /view/ledger`.
-async fn ledger_view(State(shared): State<Shared>) -> Response {
-    blocking(shared, |shared| {
+/// `through` counts from the oldest forecast, so an append never shifts a page.
+async fn ledger_view(state: State<Shared>, uri: Uri, cache: ledger::Cache) -> Response {
+    let values = params(&uri, "through");
+    let through = if values.is_empty() {
+        None
+    } else if let [value] = values.as_slice()
+        && let Ok(n) = value.parse::<usize>()
+        && n > 0
+    {
+        Some(n)
+    } else {
+        return refused(
+            StatusCode::BAD_REQUEST,
+            "through must be a positive forecast number",
+        );
+    };
+    ledger_response(state, cache, ledger::Selection::Page(through)).await
+}
+
+async fn ledger_response(
+    State(shared): State<Shared>,
+    cache: ledger::Cache,
+    selection: ledger::Selection,
+) -> Response {
+    blocking(shared, move |shared| {
         let (db, now) = (shared.db(), shared.now());
         let stale = sources::stale(db, now).map_err(failed)?;
-        let view = ledger::view(db, now, &stale).map_err(failed)?;
+        let view = cache.view(db, now, &stale, selection).map_err(failed)?;
         Ok(Json(view).into_response())
     })
     .await
@@ -225,9 +255,9 @@ async fn sources_view(State(shared): State<Shared>) -> Response {
 }
 
 /// `GET /export/ledger.csv`.
-async fn ledger_csv(State(shared): State<Shared>) -> Response {
-    blocking(shared, |shared| {
-        let csv = ledger::csv(shared.db(), shared.now()).map_err(failed)?;
+async fn ledger_csv(State(shared): State<Shared>, cache: ledger::Cache) -> Response {
+    blocking(shared, move |shared| {
+        let csv = cache.csv(shared.db(), shared.now()).map_err(failed)?;
         let mut r = csv.into_response();
         let h = r.headers_mut();
         h.insert(

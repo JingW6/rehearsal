@@ -22,6 +22,7 @@ sources = { path = "../sources" }
 # Package 2.4: the scoring hooks of a sync, the engine's forms, and the Ledger and
 # Sources screens' times in your time zone.
 scoring = { path = "../scoring" }
+stats = { path = "../stats" }
 forms = { path = "../forms" }
 # Package 3.3: the judge's spot checks, and the reply text memory holds for each.
 judge = { path = "../judge" }
