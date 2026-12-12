@@ -401,6 +401,82 @@ fn the_link_from_up_becomes_a_cookie_that_opens_the_screens_and_nothing_else_doe
 // Sentences 2, 3, 5; done when 1 and 2.
 
 #[test]
+fn empty_ledger_checks_the_actual_recipients_and_does_not_guess_why_a_forecast_is_missing() {
+    let root = world_folder("ledger-guidance");
+    let clock = clock();
+    clock.set(t("2026-12-07T10:30:00Z"));
+    let running = screens_server(&root, &clock);
+    let file = running.info();
+    let guidance = || {
+        let ledger = view(file, "ledger");
+        assert!(rows(&ledger).is_empty());
+        ledger["panels"]["forecasts"]["data"]["guidance"].clone()
+    };
+
+    // These messages are to someone other than either person in the pack.
+    let mut headers = good(file);
+    headers.push(("X-Rehearsal-Me", "pat@example.net".into()));
+    let (code, _, _) = exchange(
+        file.port,
+        "POST /drop?name=mailbox.mbox",
+        &headers,
+        &fs::read(fixture("mail/mailbox.mbox")).unwrap(),
+    );
+    assert_eq!(code, 200);
+    assert_eq!(guidance()["setup"], "noRecipient");
+
+    // No scoring rule at import. Restoring it cannot turn a previous send
+    // into a live forecast, even though the recipients now match.
+    let pack = root.join("packs/fx");
+    let away = root.join("away");
+    fs::rename(&pack, &away).unwrap();
+    add(file, "mail/first.mbox", "custom-source");
+    assert_eq!(guidance()["setup"], "noPack");
+    fs::rename(&away, &pack).unwrap();
+    assert_eq!(
+        guidance(),
+        serde_json::json!({"state":"empty", "messages":"sent", "setup":"available"})
+    );
+
+    // A pack that cannot be read is not evidence that the pack is absent.
+    fs::write(pack.join("pack.yaml"), "invalid: [").unwrap();
+    assert_eq!(guidance()["setup"], "unknown");
+}
+
+#[test]
+fn empty_ledger_uses_only_stored_messages_and_keeps_scope_and_mail_out_of_diagnostics() {
+    let root = folder("ledger-scope");
+    let running = screens_server(&root, &clock());
+    let file = running.info();
+    for change in [
+        serde_json::json!({"action":"add","source":"mail"}),
+        serde_json::json!({"action":"allow","source":"mail","on":"all","value":""}),
+        serde_json::json!({"action":"block","source":"mail","on":"person","value":"dan@example.org"}),
+    ] {
+        let (code, body) = send_json(file, "POST", "/scope", &change);
+        assert_eq!(code, 200, "{body}");
+    }
+    let added = add(file, "mail/first.mbox", "mail");
+    assert_eq!(added["counts"]["blocked"], 1, "{added}");
+    let ledger = view(file, "ledger");
+    assert_eq!(
+        ledger["panels"]["forecasts"]["data"]["guidance"],
+        serde_json::json!({"state":"empty", "messages":"unrecognized", "setup":"noPack"})
+    );
+    let text = ledger.to_string();
+    for private in [
+        "@",
+        "Dan",
+        "Maya",
+        "river survey",
+        "shared folder",
+        "section two",
+    ] {
+        assert!(!text.contains(private), "{text}");
+    }
+}
+
+#[test]
 fn forecasts_open_on_one_archive_and_settle_on_a_later_one() {
     let root = world_folder("screens-loop");
     let clock = clock();
@@ -426,6 +502,10 @@ fn forecasts_open_on_one_archive_and_settle_on_a_later_one() {
     assert_eq!(maya["text"], "Maya: replies within a working day");
     assert_eq!(maya["result"], "open");
     assert_eq!(dan["result"], "open");
+    assert_eq!(
+        ledger["panels"]["forecasts"]["data"]["guidance"]["state"],
+        "awaitingReply"
+    );
     assert_eq!(tile(&ledger, "Open forecasts")["value"], "2");
 
     // The probability on the screen is the one committed.
@@ -467,6 +547,11 @@ fn forecasts_open_on_one_archive_and_settle_on_a_later_one() {
     assert_eq!(dan["score"], "0.07");
     assert_eq!(maya["baseline"], "best baseline 0.25 (global base rate)");
     assert_eq!(tile(&ledger, "Open forecasts")["value"], "0");
+    assert!(
+        ledger["panels"]["forecasts"]["data"]
+            .get("guidance")
+            .is_none()
+    );
     let brier = tile(&ledger, "Brier score");
     assert_eq!(brier["value"], "0.109");
     assert_eq!(

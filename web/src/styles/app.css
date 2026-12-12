@@ -347,6 +347,7 @@ button.chip[aria-pressed="true"] { border-color: var(--accent); background: var(
 .forecast-pages:last-child { border-top: 1px solid var(--rule); border-bottom: 0; }
 .forecast-pages .actions { gap: var(--sp-3); }
 .forecast-pages [aria-disabled="true"] { color: var(--ink-3); border-color: var(--rule); cursor: default; }
+[data-panel="ledger.forecasts"] .state-empty { white-space: pre-line; }
 .led { width: 100%; min-width: 760px; border-collapse: collapse; font-size: var(--t-sm); }
 .led th, .led td { padding: var(--sp-4) var(--sp-5); vertical-align: middle; text-align: left; border-bottom: 1px solid var(--rule); }
 .led tbody tr:last-child td { border-bottom: 0; }
@@ -387,5 +388,11 @@ button.chip[aria-pressed="true"] { border-color: var(--accent); background: var(
 .ask-twice ul { margin: var(--sp-3) 0 var(--sp-6); padding-left: 18px; }
 .done-note { margin: var(--sp-5) 0 0; font-size: var(--t-sm); color: var(--ink-2); }
 /* Sources: the inbox takes a dropped file (package 2.4). */
+[data-note] { margin-bottom: var(--sp-6); overflow-wrap: anywhere; }
+.inbox-import { font-size: var(--t-sm); }
+.inbox-import p { margin: 0 0 var(--sp-5); }
+.inbox-import label { font-weight: 600; }
+.inbox-import input { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--rule-2); border-radius: var(--r); padding: var(--sp-3) var(--sp-4); width: min(100%, 240px); }
+.inbox-import input::placeholder, .inbox-import span { color: var(--ink-2); }
 .drop.over > .panel { outline: 2px dashed var(--accent); outline-offset: 2px; }
 .note { margin: var(--sp-5) 0 0; font-size: var(--t-sm); color: var(--ink-2); }

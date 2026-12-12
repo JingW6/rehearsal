@@ -14,6 +14,7 @@
 //! - `GET /settings.toml`: the settings file the screens' setting lines link to.
 //! - `POST /drop?name=<file>`: a file dropped on Sources. Only unrestricted sources
 //!   keep the original in `inbox/` after import.
+//!   For mail, X-Rehearsal-Me lists your addresses, separated by commas.
 //!
 //! "Sync now" is `POST /sync` of package 2.1. Each change is published on the event
 //! stream, and both screens fetch their view again when one arrives.
@@ -418,6 +419,19 @@ async fn drop<W: Wire + 'static>(
         .into_iter()
         .find(|s| !s.trim().is_empty())
         .unwrap_or_else(|| default_source.to_owned());
+    let mut options = Options::default();
+    if matches!(format, Format::Mbox | Format::Pst) {
+        options.me = request
+            .headers()
+            .get("x-rehearsal-me")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or_default()
+            .split(',')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(String::from)
+            .collect();
+    }
     let source = SourceId::new(source);
     let prepare = shared.clone();
     let id = source.clone();
@@ -447,13 +461,13 @@ async fn drop<W: Wire + 'static>(
     }
     blocking(shared, move |shared| {
         let db = shared.db();
+        if matches!(format, Format::Mbox | Format::Pst) && options.me.is_empty() {
+            options.me = me(db).map_err(failed)?;
+        }
         let add = AddFile {
             path: upload.path.clone(),
             format,
-            options: Options {
-                me: me(db).map_err(failed)?,
-                ..Options::default()
-            },
+            options,
             source,
         };
         let hooks = W::hooks(db);
