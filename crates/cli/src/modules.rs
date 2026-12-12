@@ -10,7 +10,8 @@ use server::context_items::ContextItems;
 
 /// #67: 3.4 passes this to its Entity and context routes. 4.4 registers its own
 /// reader here with `ContextItems::Registered`, whichever package lands first.
-pub const CONTEXT_ITEMS: ContextItems = ContextItems::Absent;
+/// 4.4 · commitments: what you owe an entity and what it owes you.
+pub const CONTEXT_ITEMS: ContextItems = ContextItems::Registered(crate::items::context_items);
 
 /// Every HTTP route module.
 pub fn routes() -> Vec<RouteModule> {
@@ -24,6 +25,8 @@ pub fn routes() -> Vec<RouteModule> {
         server::screens::routes::<server::wire::Scored>(),
         // 3.3 · people pack: the judge's spot checks, /judge/checks.
         server::judge_routes::routes(),
+        // 4.4 · commitments: /items, and confirm, dismiss and correct an item.
+        server::commitments_routes::routes(),
     ]
 }
 
@@ -37,6 +40,8 @@ pub fn commands() -> Vec<CommandModule> {
         crate::retention::module(),
         // 2.4 · screens: ledger.
         crate::ledger::module(),
+        // 4.4 · commitments: items.
+        crate::items::module(),
     ]
 }
 
@@ -53,5 +58,7 @@ pub fn jobs() -> Vec<JobModule> {
         memory::job::module(),
         // 3.2 · learn: refit, calibrate and propose weekly; revise every 30 minutes.
         learn::job::module::<learn::job::Packs>(),
+        // 4.4 · commitments: the daily review of action items.
+        commitments::job::module(),
     ]
 }
