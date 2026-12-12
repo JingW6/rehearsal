@@ -1,0 +1,71 @@
+# Connecting a live source
+
+In **Sources**, choose a source type, then **Add a source**. Use a separate
+name for each account and container. Choose the narrowest scope you need.
+The server applies your allow and block rules before storing records. A
+provider can return a wider page than the records that pass those rules.
+
+Work sources start off. Choose **Local only** or the endpoint your employer
+approved in `endpoints.work`, then use **Turn on** when ready. Marking a source
+sensitive blocks agent hand-off. To sign in again, use the same name, account
+and container. Reconnecting preserves existing scope rules.
+
+The server writes one private `live-*.json` file per connection in the data
+folder (mode 0600 on Unix). It can contain tokens, client secrets and access
+URLs in plaintext. Keep that folder and its backups private.
+
+## Direct connections
+
+| Source | What to supply |
+| --- | --- |
+| Gmail or Google Calendar | Your own Cloud project's desktop OAuth client ID and secret. Enable the corresponding API. Use `primary` for your main calendar. |
+| Outlook, Microsoft Calendar or Teams | An Entra public client with a loopback redirect and delegated permission for that source. Choose a mail folder, calendar or chat ID. |
+| Slack | A user token from your workspace's internal app with only `channels:history`, `groups:history`, `im:history` and `mpim:history`. Enter your user ID and one channel ID. |
+| iMessage | On macOS give Rehearsal Full Disk Access. The reader opens `~/Library/Messages/chat.db` read-only and imports rows with a text body. It skips attachment-only and attributed-body-only rows. |
+| SimpleFIN | A read-only access URL from SimpleFIN Bridge. The first request covers 60 days. Subsequent reads are at least an hour apart after a successful sync. |
+| MCP | The Streamable HTTP endpoint and optional bearer token of a trusted server. Select one of the listed tools. It must accept empty arguments and advertise read-only access. Results become untrusted documents. |
+
+Gmail starts with up to 50 messages. Later polls check for new changes
+before reading another page of older mail. A busy poll can defer backfill.
+For a large mailbox, use the Takeout importer to load history sooner.
+
+Google and Microsoft sign-in opens a provider page. The single-use callback
+listens on 127.0.0.1 for five minutes. Return to **Sources** to check the
+result. If a grant expires and cannot be refreshed, reconnect from **Add a
+source**.
+
+### WhatsApp bridge
+
+An unofficial bridge risks an account ban. This option requires explicit
+consent and a bridge you run separately. Enter its base URL (HTTPS or
+loopback HTTP), a chat ID and an optional read token. Rehearsal only requests
+`GET /messages?cursor=<last cursor>&chat=<chat ID>`. The first cursor is empty.
+Return a nonempty cursor and a JSON array of messages with stable IDs and
+timestamps in Unix seconds.
+
+```json
+{
+  "cursor": "42",
+  "messages": [
+    {"id":"42","chat":"example","sender":"ann","timestamp":1767225600,"text":"Lunch at noon?"}
+  ]
+}
+```
+
+## Agent hand-off
+
+An agent can start `rehearsal mcp` over stdio, read `get_scope`, and send
+normalized records to `ingest_records`. Use the returned source, account ID
+and cursor. The server checks each hand-in against the current scope.
+For a one-off document, `ingest_file` takes a file name and base64 data,
+a text note or a public HTTP(S) link. Links must return UTF-8 directly,
+without a redirect, in at most 16 MiB.
+
+For **Sync now**, first install the Rehearsal sync skill and plugin (package
+6.3), sign in to Claude Code and approve the selected read connector there.
+The app runs `claude -p "/rehearsal:sync"` for each eligible hand-off source.
+Each attempt uses your Claude plan and counts toward the limit of one
+attempt per source every 30 minutes, including across restarts.
+
+Scheduled hand-off starts disabled. Use `rehearsal set handoff.unattended on`
+to enable it and `rehearsal set handoff.unattended off` to disable it.

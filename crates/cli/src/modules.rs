@@ -18,11 +18,13 @@ pub fn routes() -> Vec<RouteModule> {
     vec![
         // 1.4 · server shell: /health, /status, /shutdown, /events.
         server::core_routes(),
+        server::live::routes(),
+        server::mcp::routes::<server::rehearse::Unwired>(),
         // 2.1 · records in: /sync, /ingest, /add, /scope. 2.4 wires in scoring.
-        server::ingest_routes::routes::<server::wire::Scored>(),
+        server::ingest_routes::routes::<server::live::Live>(),
         // 2.4 · screens: every screen's page, /view/ledger, /view/sources,
         // /export/ledger.csv, /settings.toml, /drop.
-        server::screens::routes::<server::wire::Scored>(),
+        server::screens::routes::<server::live::Live>(),
         // 3.3 · people pack: the judge's spot checks, /judge/checks.
         server::judge_routes::routes(),
         // 3.4 · World, Entity card and the shared context reply.
@@ -31,16 +33,16 @@ pub fn routes() -> Vec<RouteModule> {
         // 3.5 · fidelity gate: /fidelity, /fidelity/{person}.
         server::fidelity_routes::routes::<learn::fidelity::job::Unwired>(),
         // 4.1 · game master: /simulate, /simulate/{job}, /simulate/{job}/resume.
-        server::simulate::routes::<server::wire::Scored>(),
+        server::simulate::routes::<server::live::Live>(),
         // 4.4 · commitments: /items, and confirm, dismiss and correct an item.
         server::commitments_routes::routes(),
         // 4.2 · situations: /recommend, /situations, take, dismiss, weights, plan,
         // /triggers.
-        server::situations::routes::<server::wire::Scored>(),
+        server::situations::routes::<server::live::Live>(),
         // 4.3 · rehearsal: /rehearse, a rehearsal's turns, forks, variations and re-runs,
         // and /rehearse/ask. No model is wired for persona replies yet, so every rehearsal
         // is practice.
-        server::rehearse::routes::<server::wire::Scored, server::rehearse::Unwired>(),
+        server::rehearse::routes::<server::live::Live, server::rehearse::Unwired>(),
         // 4.6 · check-ins and delivery: /delivery, /checkins, answer a check-in.
         server::delivery::routes(),
         // 4.5 · decision screens and the method library.
@@ -53,6 +55,7 @@ pub fn commands() -> Vec<CommandModule> {
     vec![
         // 1.4 · server shell: up, down, status, set.
         crate::shell::module(),
+        crate::mcp::module(),
         // 2.1 · records in: sync, add, ingest --stdin, scope.
         crate::records::module(),
         crate::retention::module(),
@@ -80,11 +83,12 @@ pub fn jobs() -> Vec<JobModule> {
         // 1.4 · server shell: the daily snapshot.
         schedule::snapshot::module(),
         // 2.1 · records in: sync every 30 minutes. 2.4 wires in scoring.
-        ingest::job::module::<server::wire::Scored>(),
+        ingest::job::module::<server::live::Live>(),
+        server::live::handoff::jobs(),
         // 4.2 · situations: the triggers run right after every sync, before settle.
         server::situations::jobs(),
         // 2.4 · scoring: settle every 30 minutes.
-        server::wire::jobs::<server::wire::Scored>(),
+        server::wire::jobs::<server::live::Live>(),
         // #56 · memory wired in: committed episodes reach memory once; cited beliefs are
         // stepped after scoring's settle. No gateway is set up yet, so extraction waits.
         server::remember::jobs::<server::remember::NoModel>(),

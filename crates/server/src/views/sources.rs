@@ -242,7 +242,7 @@ fn row(db: &Db, scope: &SourceScope, now: Time) -> Result<SourceRow, String> {
             Some(_) => (badge("Synced", "good"), None),
         }
     };
-    Ok(SourceRow {
+    let mut row = SourceRow {
         name: scope.source.to_string(),
         area: (!area.is_empty()).then(|| area.join(" · ")),
         how,
@@ -255,7 +255,9 @@ fn row(db: &Db, scope: &SourceScope, now: Time) -> Result<SourceRow, String> {
             .unwrap_or_else(|| "never".into()),
         state,
         state_note,
-    })
+    };
+    crate::live::describe(db.root(), scope, now, &mut row)?;
+    Ok(row)
 }
 
 fn never(scopes: &[SourceScope]) -> NeverRead {

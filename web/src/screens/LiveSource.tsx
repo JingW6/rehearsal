@@ -1,0 +1,121 @@
+import { useState, type SubmitEvent } from "react";
+
+export const connectors = {
+  file: "Export file", handoff: "Hand-off", gmail: "Gmail", calendar: "Google Calendar",
+  imessage: "iMessage", simplefin: "SimpleFIN", slack: "Slack", graph_mail: "Outlook",
+  graph_calendar: "Microsoft Calendar", teams: "Teams", mcp: "MCP", whatsapp: "WhatsApp bridge",
+};
+
+const containers: Record<string, [string, string]> = {
+  calendar: ["Calendar ID", "primary"], slack: ["Channel ID", ""], graph_mail: ["Folder ID", "inbox"],
+  graph_calendar: ["Calendar ID", ""], teams: ["Chat ID", ""], whatsapp: ["Chat ID", ""],
+};
+const handoffTools = {
+  mcp__gmail__get_message: "Gmail · read a message",
+  mcp__gmail__list_messages: "Gmail · list messages",
+  mcp__slack__slack_get_channel_history: "Slack · read channel history",
+  mcp__slack__conversations_history: "Slack · read conversations",
+  mcp__outlook__list_messages: "Outlook · list messages",
+  mcp__teams__list_chat_messages: "Teams · list messages",
+};
+
+export function LiveSource({ kind, close }: { kind: keyof typeof connectors; close: (note?: string) => void }) {
+  const graph = ["graph_mail", "graph_calendar", "teams"].includes(kind);
+  const google = ["gmail", "calendar"].includes(kind);
+  const corporate = graph || kind === "handoff" || kind === "slack";
+  const [work, mark] = useState(corporate);
+  const [on, allow] = useState("all");
+  const [error, report] = useState("");
+  const [busy, wait] = useState(false);
+  const [authorize, signIn] = useState("");
+  const container = containers[kind];
+  async function save(e: SubmitEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = new FormData(e.currentTarget);
+    const value = (name: string) => String(form.get(name) ?? "").trim();
+    const source = value("source");
+    const config = {
+      kind, account: value("account"), container: value("container"), address: value("address"),
+      token: value("token"), client_id: value("client_id"), client_secret: value("client_secret"),
+      tool: value("tool"), opt_in: form.has("opt_in"),
+    };
+    wait(true);
+    report("");
+    try {
+      const res = await fetch("/live/connect", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ source, config, work, sensitive: form.has("sensitive"), endpoint: value("endpoint"), on, value: value("value") }),
+      });
+      const data = await res.json();
+      if (!res.ok) report(data.error || "Check the account details and try again.");
+      else if (data.authorize) signIn(data.authorize);
+      else close(data.enabled ? `${source} saved. Choose Sync now to read it.` : `${source} saved. Turn it on when you’re ready.`);
+    } catch {
+      report("Could not save the connection. Check that Rehearsal is running.");
+    } finally {
+      wait(false);
+    }
+  }
+  if (authorize) return (
+    <div className="actions">
+      <a className="btn btn-p" href={authorize} target="_blank" rel="noreferrer">Sign in to {connectors[kind]}</a>
+      <span className="src">Allow read access, then check the source above. The link expires in five minutes.</span>
+      <button className="btn" onClick={() => close()}>Done</button>
+    </div>
+  );
+  return (
+    <form className="interview live-source" onSubmit={save} autoComplete="off" aria-label={`Add ${connectors[kind]}`}>
+      <b>{connectors[kind]}</b>
+      <div className="interview-fields">
+        <label>Source name<input name="source" autoFocus required pattern="[a-z0-9_\-]+" maxLength={64} placeholder="e.g. office" /></label>
+        <label>Account<input name="account" required placeholder={kind === "slack" || kind === "teams" ? "Your user ID" : "Your email or account ID"} /></label>
+        {container && <label>{container[0]}<input name="container" required defaultValue={container[1]} /></label>}
+        {kind === "handoff" && <label>Agent read tool<select name="tool">
+          {Object.entries(handoffTools).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+        </select></label>}
+        {kind === "mcp" && <label>Read-only tool<select name="tool">
+          {["list_issues", "list_notes", "list_tasks", "list_projects", "list_pages", "list_documents"].map((id) => <option key={id}>{id}</option>)}
+        </select></label>}
+      </div>
+      <div className="interview-fields">
+        {google || graph ? (
+          <>
+            <label>{google ? "Cloud project" : "Entra"} client ID<input name="client_id" required /></label>
+            {google && <label>Client secret<input name="client_secret" type="password" required /></label>}
+          </>
+        ) : null}
+        {kind === "simplefin" && <label>SimpleFIN access URL<input name="address" required type="password" /></label>}
+        {(kind === "whatsapp" || kind === "mcp") && <label>Server URL<input type="url" name="address" required /></label>}
+        {["slack", "whatsapp", "mcp"].includes(kind) && (
+          <label>{kind === "slack" ? "History-only user token" : "Read token (optional)"}<input name="token" type="password" required={kind === "slack"} /></label>
+        )}
+      </div>
+      {kind === "handoff" && <span className="src">Sign in through Claude Code. Sync now uses your plan for one run per source every 30 minutes at most. Scheduled runs are off by default.</span>}
+      {kind === "imessage" && <span className="src">Allow Full Disk Access on this Mac to read the local Messages database.</span>}
+      {kind === "slack" && <span className="src">Use your workspace’s internal app with channels, groups, im and mpim history scopes only.</span>}
+      {kind === "whatsapp" && <label className="check"><input type="checkbox" name="opt_in" required />I understand an unofficial bridge violates WhatsApp’s terms and may get my account banned.</label>}
+      <div className="interview-fields">
+        <label>Read access<select name="on" value={on} onChange={(e) => allow(e.target.value)}>
+          <option value="all">Entire source</option>
+          {kind !== "simplefin" && kind !== "mcp" && <option value="person">One person</option>}
+          {!["calendar", "graph_calendar", "mcp"].includes(kind) && <option value="channel">{kind === "simplefin" ? "One account" : "One channel or thread"}</option>}
+        </select></label>
+        {on !== "all" && <label>{on === "person" ? "Allowed person" : "Allowed channel or account ID"}<input name="value" required /></label>}
+        <label>Model endpoint<select name="endpoint" key={String(work)}>
+          <option value="local">Local only</option>
+          {work ? <option value="work">Employer-approved work endpoint</option> : <option value="default">Default endpoint</option>}
+        </select></label>
+      </div>
+      <div className="actions">
+        <label className="check"><input type="checkbox" checked={work} disabled={corporate} onChange={(e) => mark(e.target.checked)} />Work (starts off)</label>
+        <label className="check"><input type="checkbox" name="sensitive" />Sensitive (blocks hand-off)</label>
+      </div>
+      <span className="src">To reconnect, use the same name and account. Your existing scope and endpoint stay in place.</span>
+      {error && <span className="intake-note" role="alert">{error}</span>}
+      <div className="actions">
+        <button className="btn btn-p" disabled={busy}>{google || graph ? "Continue to sign-in" : "Save source"}</button>
+        <button className="btn" type="button" disabled={busy} onClick={() => close()}>Cancel</button>
+      </div>
+    </form>
+  );
+}

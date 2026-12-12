@@ -2,7 +2,7 @@
 //! decision as the commands. Only the fields used by these screens leave here.
 pub(crate) mod feedback;
 mod methods;
-mod runs;
+pub(crate) mod runs;
 
 use crate::{Route, RouteModule, Shared, views::format, wire};
 use advisor::{

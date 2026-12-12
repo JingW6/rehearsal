@@ -79,8 +79,22 @@ async fn body<T: serde::de::DeserializeOwned>(request: Request) -> Result<T, Res
 }
 
 /// `POST /sync`.
-async fn sync<W: Wire + 'static>(State(shared): State<Shared>) -> Response {
-    blocking(shared, |shared| {
+async fn sync<W: Wire + 'static>(
+    State(shared): State<Shared>,
+    headers: axum::http::HeaderMap,
+) -> Response {
+    // Both Sync now buttons use this route. The guard checked the page's
+    // origin and its session cookie. A CLI, MCP or automatic sync has neither.
+    let attended = headers.contains_key("origin")
+        && headers.contains_key("cookie")
+        && !headers.contains_key("authorization");
+    blocking(shared, move |shared| {
+        let launches = if attended {
+            crate::live::handoff::run(shared.db(), shared.now(), true)
+                .map_err(|why| refused(StatusCode::INTERNAL_SERVER_ERROR, why))?
+        } else {
+            Vec::new()
+        };
         let report = job::run::<W>(shared.db(), shared.now()).map_err(error)?;
         shared.events().publish(
             "sync",
@@ -91,7 +105,11 @@ async fn sync<W: Wire + 'static>(State(shared): State<Shared>) -> Response {
                 "failed": report.failed.iter().map(|(s, _)| s).collect::<Vec<_>>(),
             }),
         );
-        Ok(Json(report).into_response())
+        let mut data = serde_json::json!(report);
+        if !launches.is_empty() {
+            data["handoff"] = serde_json::json!(launches);
+        }
+        Ok(Json(data).into_response())
     })
     .await
 }
@@ -107,6 +125,15 @@ async fn ingest_page<W: Wire + 'static>(
     };
     blocking(shared, move |shared| {
         let hooks = W::hooks(shared.db());
+        let account =
+            crate::live::handoff::account(shared.root(), &SourceId::new(page.source.as_str()))
+                .map_err(|why| refused(StatusCode::CONFLICT, why))?;
+        if account.is_some_and(|a| a != page.account_id) {
+            return Err(refused(
+                StatusCode::CONFLICT,
+                "Use the account listed in get_scope.",
+            ));
+        }
         let done = hand_in(shared.db(), &page, hooks.as_ref(), shared.now()).map_err(error)?;
         shared.events().publish(
             "ingest",
@@ -220,6 +247,11 @@ fn shown(shared: &Shared, scope: privacy::SourceScope) -> Result<serde_json::Val
     let ingest = Ingest::open(shared.db()).map_err(error)?;
     let cursor = ingest.cursor(&scope.source).map_err(error)?;
     let mut json = serde_json::to_value(&scope).expect("a scope is JSON");
+    match crate::live::handoff::account(shared.root(), &scope.source) {
+        Ok(Some(id)) => json["account_id"] = id.into(),
+        Err(_) => json["direct"] = true.into(),
+        Ok(None) => {}
+    }
     json["allow"] = scope.allow.iter().map(ToString::to_string).collect();
     json["block"] = scope.block.iter().map(ToString::to_string).collect();
     json["added_at"] = scope.added_at.to_string().into();

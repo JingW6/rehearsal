@@ -56,6 +56,7 @@ work = "local"
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Settings {
+    pub handoff_unattended: bool,
     pub advisor: Advisor,
     pub notifications: Notifications,
     pub working_hours: WorkingHours,
@@ -132,6 +133,7 @@ impl Default for Settings {
     fn default() -> Settings {
         let hm = ClockTime::hm;
         Settings {
+            handoff_unattended: false,
             advisor: Advisor {
                 daily_limit: 3,
                 batch_times: vec![hm(8, 30), hm(13, 0), hm(17, 30)],
@@ -331,6 +333,7 @@ const KEYS: &[(&str, &str, Kind)] = &[
     ("advisor", "daily_limit", Kind::Count),
     ("advisor", "batch_times", Kind::Times),
     ("advisor", "review", Kind::Review),
+    ("handoff", "unattended", Kind::Switch),
     ("notifications", "enabled", Kind::Switch),
     ("notifications", "due_within_hours", Kind::Count),
     ("working_hours", "days", Kind::Days),
@@ -423,6 +426,7 @@ fn apply(s: &mut Settings, section: &str, key: &str, kind: Kind, v: &Value) -> R
         ("advisor", "daily_limit") => s.advisor.daily_limit = count(v)?,
         ("advisor", "batch_times") => s.advisor.batch_times = times(v)?,
         ("advisor", "review") => s.advisor.review = review(v)?,
+        ("handoff", "unattended") => s.handoff_unattended = switch(v)?,
         ("notifications", "enabled") => s.notifications.enabled = switch(v)?,
         ("notifications", "due_within_hours") => s.notifications.due_within_hours = count(v)?,
         ("working_hours", "days") => s.working_hours.days = days(v)?,

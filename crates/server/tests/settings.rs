@@ -180,7 +180,7 @@ fn set_with_an_unknown_key_changes_nothing() {
         ("advisor", "5"),
         ("endpoints", "local"),
         ("endpoints.gmail.extra", "local"),
-        ("handoff.unattended", "on"),
+        ("handoff.unknown", "on"),
     ] {
         let err = settings::set(&root, key, value).unwrap_err();
         assert!(matches!(err, SetError::UnknownKey(_)), "{key}: {err:?}");

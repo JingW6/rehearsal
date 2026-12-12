@@ -11,7 +11,7 @@ use serde::Deserialize;
 use std::collections::BTreeSet;
 use store::rusqlite::{OptionalExtension, params};
 
-fn speakers(s: &Shared, job: &str) -> Result<BTreeSet<EntityId>> {
+pub(crate) fn speakers(s: &Shared, job: &str) -> Result<BTreeSet<EntityId>> {
     let names: Vec<String> = s.db().read_sql(|c| {
         let mut q = c.prepare("SELECT DISTINCT json_extract(j.value,'$.entity') FROM advisor_runs r, json_each(r.said) j WHERE r.job=?")?;
         q.query_map([job], |r| r.get(0))?.collect()
@@ -22,7 +22,7 @@ fn speakers(s: &Shared, job: &str) -> Result<BTreeSet<EntityId>> {
 /// A voice run is safe only if every speaker passed before the frame was
 /// frozen under the still-current activation. A later pass cannot unlock it.
 /// Rule-only runs (e.g. reply timing) have no personal speech to release.
-pub(super) fn withheld<V: Wire>(s: &Shared, plan: &Plan, job: &str) -> Result<Option<String>> {
+pub(crate) fn withheld<V: Wire>(s: &Shared, plan: &Plan, job: &str) -> Result<Option<String>> {
     let mut people = speakers(s, job)?;
     if people.is_empty()
         && !plan
@@ -179,7 +179,12 @@ pub(super) async fn saved<V: Wire>(
     super::read(s, move |s| rehearsal::<V>(s, &id, Some(&person), None)).await
 }
 
-fn simulation<V: Wire>(s: &Shared, id: &str, seed: u32, requested: Option<&str>) -> Result<Value> {
+pub(crate) fn simulation<V: Wire>(
+    s: &Shared,
+    id: &str,
+    seed: u32,
+    requested: Option<&str>,
+) -> Result<Value> {
     let w = world(s)?;
     let a = advisor(s, &w)?;
     let sit = a.situation(id)?;
