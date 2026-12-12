@@ -21,7 +21,7 @@ use commitments::view::Way;
 use commitments::{Commitments, State};
 use kernel::api::StoreError;
 use kernel::nouns::EntityId;
-use serde_json::{Value, json};
+use serde_json::Value;
 use server::ServerFile;
 use server::client;
 use server::commands::{Command, CommandModule, Context};
@@ -66,21 +66,26 @@ fn server(ctx: &Context) -> Result<ServerFile, String> {
     client::running_server(&ctx.data).ok_or_else(|| "the server started but does not answer".into())
 }
 
-/// One request to the server with a JSON body. Returns the status and the reply's JSON.
+/// One request to the server with a JSON body, or none for `null`. Returns the status and
+/// the reply's JSON. The request goes out in one write: body bytes the server has not read
+/// when it closes make it reset the connection, and the reset can lose its reply.
 fn call(file: &ServerFile, method: &str, path: &str, body: &Value) -> io::Result<(u16, Value)> {
     let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, file.port));
     let mut stream = TcpStream::connect_timeout(&addr, Duration::from_secs(2))?;
     stream.set_read_timeout(Some(WAIT))?;
-    let body = body.to_string();
-    write!(
-        stream,
+    let body = if body.is_null() {
+        String::new()
+    } else {
+        body.to_string()
+    };
+    let request = format!(
         "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAuthorization: Bearer {token}\r\n\
-         Content-Type: application/json\r\nContent-Length: {len}\r\nConnection: close\r\n\r\n",
+         Content-Type: application/json\r\nContent-Length: {len}\r\nConnection: close\r\n\r\n{body}",
         port = file.port,
         token = file.token,
         len = body.len(),
-    )?;
-    stream.write_all(body.as_bytes())?;
+    );
+    stream.write_all(request.as_bytes())?;
     let mut raw = Vec::new();
     stream.read_to_end(&mut raw)?;
     let bad = || io::Error::new(io::ErrorKind::InvalidData, "not an HTTP reply");
@@ -207,7 +212,7 @@ fn section(title: &str, list: &Value, way: &str) {
 
 /// `rehearsal items [--json]`.
 fn list(ctx: &Context, as_json: bool) -> ExitCode {
-    let lists = match route(ctx, "GET", "/items", &json!({})) {
+    let lists = match route(ctx, "GET", "/items", &Value::Null) {
         Ok(l) => l,
         Err(code) => return code,
     };
