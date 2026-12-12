@@ -68,23 +68,33 @@ export async function loadView<V>(view: string, key?: string, which = variant())
   return (await res.json()) as V;
 }
 
-/** The view model `view`, read when `wanted`. Unwanted, nothing is asked and it stays loading. */
-export function useView<V>(view: string, key?: string, which = variant(), wanted = true): ViewState<V> {
+/**
+ * The view model `view`, read when `wanted`; unwanted, nothing is asked and it stays
+ * loading. A paged view can anchor its next live read to the last response.
+ */
+export function useView<V>(view: string, key?: string, which = variant(), query?: (last?: V) => string, wanted = true): ViewState<V> {
   const [state, setState] = useState<ViewState<V>>({ status: "loading" });
   useEffect(() => {
     if (!wanted) return;
     let current = true;
     // Only the latest read lands: an earlier one that answers late is dropped.
     let latest = 0;
+    let last: V | undefined;
     const read = () => {
       const n = ++latest;
       const mine = () => current && n === latest;
-      loadView<V>(view, key, which).then(
-        (v) => mine() && setState({ status: "ready", view: v }),
+      const suffix = isLive() && query ? query(last) : "";
+      loadView<V>(view + suffix, key, which).then(
+        (v) => {
+          if (!mine()) return;
+          last = v;
+          setState({ status: "ready", view: v });
+        },
         (e: unknown) => mine() && setState({ status: "failed", error: e instanceof Error ? e.message : String(e) }),
       );
     };
-    setState({ status: "loading" });
+    // Keep the table and focused paging control mounted during page changes.
+    if (!query) setState({ status: "loading" });
     read();
     // Read again when the server says something changed, keeping what is shown until
     // the new view arrives.
@@ -93,7 +103,7 @@ export function useView<V>(view: string, key?: string, which = variant(), wanted
       current = false;
       stop();
     };
-  }, [view, key, which, wanted]);
+  }, [view, key, which, query, wanted]);
   return state;
 }
 

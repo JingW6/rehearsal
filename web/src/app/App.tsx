@@ -161,7 +161,7 @@ function Screen({ route, which }: { route: Route; which: string }) {
 export function App() {
   const loc = useLocation();
   const route = match(loc.pathname);
-  const shell = useView<ShellView>("shell", undefined, "filled", served("shell"));
+  const shell = useView<ShellView>("shell", undefined, "filled", undefined, served("shell"));
   const which = variant(loc.search);
   return (
     <TipProvider>

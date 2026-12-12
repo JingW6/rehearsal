@@ -294,3 +294,42 @@ fn a_sync_in_the_binary_opens_forecasts_and_ledger_prints_them() {
             .all(|r| r["result"] == "open")
     );
 }
+
+#[path = "../../server/tests/fixtures/history.rs"]
+mod history;
+
+#[test]
+fn both_ledger_commands_keep_the_entire_history_in_screen_order() {
+    let folder = Folder {
+        root: scratch("ledger-history"),
+        exe: PathBuf::from(env!("CARGO_BIN_EXE_rehearsal")),
+    };
+    let root = &folder.root;
+    let db = Db::create(root).unwrap();
+    let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../server/tests/fixtures/packs/fx");
+    for rel in ["pack.yaml", "kinds/person.yaml", "questions/replies.yaml"] {
+        let to = root.join("packs/fx").join(rel);
+        fs::create_dir_all(to.parent().unwrap()).unwrap();
+        fs::copy(pack.join(rel), to).unwrap();
+    }
+    history::populate(&db, Time(jiff::Timestamp::now().as_second()), 103);
+    drop(db);
+    let json: Vec<serde_json::Value> =
+        serde_json::from_str(&ok(rehearsal(root, &["ledger", "--json"]))).unwrap();
+    let table = ok(rehearsal(root, &["ledger"]));
+    let text: Vec<_> = table.lines().filter(|l| l.starts_with("Reader")).collect();
+    assert_eq!((json.len(), text.len()), (104, 104));
+    for (index, i) in (1..=103)
+        .rev()
+        .flat_map(|i| std::iter::repeat_n(i, if i == 54 { 2 } else { 1 }))
+        .enumerate()
+    {
+        let question = format!("Reader{i}: replies within a working day");
+        assert_eq!(json[index]["text"], question);
+        assert!(text[index].starts_with(&question));
+    }
+    assert_eq!(json[0]["outcome"], "Yes");
+    assert_eq!(json[49]["correction"], true);
+    assert!(text[49].ends_with("correction"));
+    assert!(text[50].ends_with("superseded"));
+}
