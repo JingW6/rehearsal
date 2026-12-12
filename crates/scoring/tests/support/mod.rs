@@ -325,7 +325,7 @@ pub fn yes_no(yes: f64) -> Distribution {
 pub fn p_yes(d: &Distribution) -> f64 {
     match d {
         Distribution::Outcomes(p) => p["yes"],
-        Distribution::Quantiles { .. } => panic!("not a yes or no"),
+        Distribution::Quantiles { .. } | Distribution::Decimal { .. } => panic!("not a yes or no"),
     }
 }
 

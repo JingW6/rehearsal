@@ -346,6 +346,31 @@
           "properties": {
             "shape": {
               "type": "string",
+              "const": "decimal"
+            },
+            "lo": {
+              "$ref": "#/definitions/Text"
+            },
+            "hi": {
+              "$ref": "#/definitions/Text"
+            },
+            "unit": {
+              "$ref": "#/definitions/Text"
+            }
+          },
+          "required": [
+            "shape",
+            "lo",
+            "hi",
+            "unit"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "shape": {
+              "type": "string",
               "const": "number"
             },
             "lo": {

@@ -68,6 +68,7 @@ fn said(row: &Value) -> String {
     let s = &row["said"];
     match text(s, "shape") {
         "outcomes" => format!("{}%", s["p"].as_f64().unwrap_or(0.0)),
+        "decimal" => format!("{}–{} {}", text(s, "lo"), text(s, "hi"), text(s, "unit")),
         _ => format!(
             "{}–{} {}",
             s["lo"].as_f64().unwrap_or(0.0),

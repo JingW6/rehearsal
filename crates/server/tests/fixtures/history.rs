@@ -56,15 +56,15 @@ pub fn populate(db: &Db, now: Time, count: usize) {
         let resolution = format!("result-{i}");
         let by = SettledBy::Observer("scoring/reply".into());
         let yes = Resolved::Value(Value::Text("yes".into()));
-        let score = |of: &str, value| {
+        let score = |of: &str, value: f64| {
             Row::Score(Score {
                 id: format!("score-{of}"),
                 forecast: id.clone(),
                 of: of.into(),
                 rule: Rule::Brier,
-                value,
+                value: kernel::ledger::Loss::Number(value),
                 baselines: ["global_base_rate", "past_frequency", "last_outcome"]
-                    .map(|key| (key.into(), 0.5))
+                    .map(|key| (key.into(), kernel::ledger::Loss::Number(0.5)))
                     .into(),
                 setup: digest.clone(),
                 recorded_at: at,

@@ -289,8 +289,12 @@ fn settle_reads_the_answer_then_scores_it_against_the_baselines() {
         })
         .unwrap();
     assert_eq!(score.rule, Rule::Brier);
-    assert!((score.value - 0.18).abs() < 1e-12, "{}", score.value);
-    assert!((score.baselines["half"] - 0.5).abs() < 1e-12);
+    assert!(
+        (score.value.as_number().unwrap() - 0.18).abs() < 1e-12,
+        "{}",
+        score.value
+    );
+    assert!((score.baselines["half"].as_number().unwrap() - 0.5).abs() < 1e-12);
     assert_eq!(score.setup, f.frame.setup.digest());
 }
 

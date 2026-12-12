@@ -116,7 +116,7 @@ fn a_score_carries_the_three_baselines_from_questions_closed_before_its_stimulus
     assert_eq!(q4.baselines.len(), 3);
     for (name, value) in &want {
         assert!(
-            close(q4.baselines[name], *value),
+            close(q4.baselines[name].as_number().unwrap(), *value),
             "{name}: {} != {value}",
             q4.baselines[name]
         );
@@ -130,7 +130,13 @@ fn a_score_carries_the_three_baselines_from_questions_closed_before_its_stimulus
         .find(|r| r.opened == mon("10:00"))
         .unwrap();
     for name in BASELINES {
-        assert!(close(q1.baselines[name], brier(&p(0.5), "yes")), "{name}");
+        assert!(
+            close(
+                q1.baselines[name].as_number().unwrap(),
+                brier(&p(0.5), "yes")
+            ),
+            "{name}"
+        );
     }
 
     // Every score row in the ledger carries all three.
@@ -192,10 +198,10 @@ fn beating_the_baselines_means_all_three_on_the_same_forecasts() {
     // frequency, worse than carrying her last reply forward. Two of three is not enough.
     let always = vec![true; 10];
     let two = ten_days("two-of-three", &always, |_| 0.8);
-    let score = two.score.unwrap();
+    let score = two.score.as_ref().unwrap();
     assert_eq!(two.compared, 10);
-    assert!(score < two.baselines[GLOBAL_BASE_RATE], "{two:?}");
-    assert!(score < two.baselines[PAST_FREQUENCY], "{two:?}");
-    assert!(score > two.baselines[LAST_OUTCOME], "{two:?}");
+    assert!(score < &two.baselines[GLOBAL_BASE_RATE], "{two:?}");
+    assert!(score < &two.baselines[PAST_FREQUENCY], "{two:?}");
+    assert!(score > &two.baselines[LAST_OUTCOME], "{two:?}");
     assert!(!two.beats_baselines);
 }

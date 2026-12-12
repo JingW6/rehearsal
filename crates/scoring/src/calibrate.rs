@@ -160,6 +160,6 @@ pub fn shows(coverage: &Coverage, d: &Distribution) -> bool {
             .copied()
             .max_by(f64::total_cmp)
             .is_some_and(|top| coverage.shows(top)),
-        Distribution::Quantiles { .. } => false,
+        Distribution::Quantiles { .. } | Distribution::Decimal { .. } => false,
     }
 }

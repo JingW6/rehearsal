@@ -13,11 +13,11 @@ use history::History;
 use std::collections::{BTreeMap, BTreeSet};
 
 use kernel::engine::World;
-use kernel::ledger::Resolved;
+use kernel::ledger::{Loss, Resolved};
 use kernel::nouns::{EntityId, QuestionTemplateId, Time, Value};
 use kernel::questions::{AnswerShape, Distribution, Question};
 use scoring::ledger::{
-    GLOBAL_BASE_RATE, LAST_OUTCOME, Ledger, PAST_FREQUENCY, Settlement, void_named,
+    GLOBAL_BASE_RATE, LAST_OUTCOME, Ledger, PAST_FREQUENCY, Settlement, best, void_named,
 };
 use scoring::observe::REPLY;
 use serde::Serialize;
@@ -64,6 +64,11 @@ pub enum Said {
     /// The probability of the first outcome, in percent.
     Outcomes {
         p: f64,
+    },
+    Decimal {
+        lo: String,
+        hi: String,
+        unit: String,
     },
     Number {
         lo: f64,
@@ -161,8 +166,8 @@ pub struct Line {
     /// The probability of the first outcome as committed, unrounded.
     pub p: Option<f64>,
     pub due: Time,
-    pub score: Option<f64>,
-    pub best: Option<(String, f64)>,
+    pub score: Option<Loss>,
+    pub best: Option<(String, Loss)>,
     /// `open`, `void`, `resolved`, `correction` or `superseded`.
     pub kind: &'static str,
 }
@@ -267,6 +272,14 @@ fn said(d: &Distribution, answer: &AnswerShape) -> (Said, Option<f64>) {
                 Some(first),
             )
         }
+        (Distribution::Decimal { unit, points }, _) => (
+            Said::Decimal {
+                lo: points[0].to_string(),
+                hi: points[4].to_string(),
+                unit: unit.clone(),
+            },
+            None,
+        ),
         (Distribution::Quantiles { unit, points }, _) => {
             let near = |level: f64| {
                 points
@@ -322,21 +335,29 @@ fn found(
     }
 }
 
-fn best_note(best: &Option<(String, f64)>) -> Option<String> {
+fn shown_loss(loss: &Loss, places: usize) -> String {
+    match loss {
+        Loss::Number(n) => format::score(*n, places),
+        Loss::Decimal(d) => d.to_string(),
+    }
+}
+
+// The row's said and observed values already carry the unit in the CSV.
+fn csv_loss(loss: &Loss) -> String {
+    match loss {
+        Loss::Number(n) => n.to_string(),
+        Loss::Decimal(d) => d.amount.to_string(),
+    }
+}
+
+fn best_note(best: &Option<(String, Loss)>) -> Option<String> {
     best.as_ref().map(|(name, value)| {
         format!(
             "best baseline {} ({})",
-            format::score(*value, 2),
+            shown_loss(value, 2),
             baseline_named(name)
         )
     })
-}
-
-fn lowest(baselines: &BTreeMap<String, f64>) -> Option<(String, f64)> {
-    baselines
-        .iter()
-        .min_by(|a, b| a.1.total_cmp(b.1))
-        .map(|(n, v)| (n.clone(), *v))
 }
 
 /// Expand only the selected forecast groups, newest first. Corrections and
@@ -383,7 +404,7 @@ fn lines(
             correction: None,
             superseded: None,
         };
-        let line = |row: LedgerRow, kind, score: Option<f64>, best: Option<(String, f64)>| Line {
+        let line = |row: LedgerRow, kind, score: Option<Loss>, best: Option<(String, Loss)>| Line {
             row,
             forecast: f.id.to_string(),
             template: question.template.clone(),
@@ -406,7 +427,7 @@ fn lines(
                 for (i, s) in rows.iter().enumerate().rev() {
                     let current = i + 1 == rows.len();
                     let score = ledger.score_of(&s.id);
-                    let best = score.and_then(|s| lowest(&s.baselines));
+                    let best = score.and_then(|s| best(&s.baselines));
                     let kind = match (current, s.replaces.is_some()) {
                         (false, _) => "superseded",
                         (true, true) => "correction",
@@ -419,7 +440,7 @@ fn lines(
                             row.outcome = Some(outcome);
                             row.score = Some(
                                 score
-                                    .map(|s| format::score(s.value, 2))
+                                    .map(|s| shown_loss(&s.value, 2))
                                     .unwrap_or_else(|| "not scored".into()),
                             );
                             row.baseline = best_note(&best);
@@ -456,7 +477,7 @@ fn lines(
                         }
                         _ => row.changed = Some("none".into()),
                     }
-                    out.push(line(row, kind, score.map(|s| s.value), best));
+                    out.push(line(row, kind, score.map(|s| s.value.clone()), best));
                 }
             }
         }
@@ -487,14 +508,19 @@ fn tiles(history: &History, now: Time) -> Tiles {
             },
             Tile {
                 label: "Brier score".into(),
-                value: s.score.map(|v| format::score(v, 3)).unwrap_or_else(none),
+                value: s
+                    .score
+                    .as_ref()
+                    .map(|v| shown_loss(v, 3))
+                    .unwrap_or_else(none),
                 note: match (&s.score, &s.best_baseline) {
                     (Some(_), Some((name, value))) => format!(
                         "best baseline {} ({}) · lower is better",
-                        format::score(*value, 3),
+                        shown_loss(value, 3),
                         baseline_named(name)
                     ),
                     (Some(_), None) => "no baseline on these forecasts · lower is better".into(),
+                    (None, _) if s.scored > 0 => "no comparable Brier scores in this period".into(),
                     (None, _) => format!("nothing scored in the last {PERIOD_DAYS} days"),
                 },
             },
@@ -682,6 +708,7 @@ fn csv_lines(lines: Vec<Line>) -> String {
     for l in lines {
         let said = match (&l.p, &l.row.said) {
             (Some(p), _) => p.to_string(),
+            (None, Said::Decimal { lo, hi, unit }) => format!("{lo} to {hi} {unit}"),
             (None, Said::Number { lo, hi, unit }) => format!("{lo} to {hi} {unit}"),
             (None, Said::Outcomes { p }) => (p / 100.0).to_string(),
         };
@@ -699,14 +726,14 @@ fn csv_lines(lines: Vec<Line>) -> String {
             l.kind.to_owned(),
             l.row.result.to_owned(),
             outcome,
-            l.score.map(|s| s.to_string()).unwrap_or_default(),
+            l.score.as_ref().map(csv_loss).unwrap_or_default(),
             l.best
                 .as_ref()
                 .map(|(n, _)| baseline_named(n))
                 .unwrap_or_default(),
             l.best
                 .as_ref()
-                .map(|(_, v)| v.to_string())
+                .map(|(_, v)| csv_loss(v))
                 .unwrap_or_default(),
             l.row.changed.clone().unwrap_or_default(),
         ];

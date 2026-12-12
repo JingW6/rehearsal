@@ -203,7 +203,7 @@ fn late_evidence_adds_a_correction_row_that_replaces_the_earlier_one_in_every_sc
         "yes",
     );
     assert!(
-        (row.score.unwrap() - yes_score).abs() < 1e-12,
+        (row.score.as_ref().unwrap().as_number().unwrap() - yes_score).abs() < 1e-12,
         "the correction's score"
     );
 
@@ -222,7 +222,7 @@ fn late_evidence_adds_a_correction_row_that_replaces_the_earlier_one_in_every_sc
         .track_record(&opened[0].forecast.frame.setup.digest())
         .unwrap();
     assert!(
-        (record.score.unwrap() - yes_score).abs() < 1e-12,
+        (record.score.as_ref().unwrap().as_number().unwrap() - yes_score).abs() < 1e-12,
         "and in the track record"
     );
 }

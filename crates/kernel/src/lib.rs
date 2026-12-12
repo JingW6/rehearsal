@@ -14,6 +14,7 @@
 #![forbid(unsafe_code)]
 
 pub mod api;
+pub mod decimal;
 pub mod engine;
 pub mod ledger;
 pub mod nouns;
