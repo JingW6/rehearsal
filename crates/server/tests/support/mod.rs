@@ -132,8 +132,9 @@ pub fn eventually(what: &str, mut ok: impl FnMut() -> bool) {
     }
 }
 
-/// One HTTP request with these headers and body. Returns the status, the reply's head
-/// and its body as bytes, de-chunked.
+/// One HTTP request with these headers and body, sent in one write. Returns the status,
+/// the reply's head and its body as bytes, de-chunked. Body bytes the server has not read
+/// when it closes make it reset the connection, and the reset can lose its reply.
 pub fn exchange(
     port: u16,
     request_line: &str,
@@ -153,8 +154,9 @@ pub fn exchange(
         "Content-Length: {}\r\nConnection: close\r\n\r\n",
         body.len()
     ));
-    stream.write_all(text.as_bytes()).unwrap();
-    stream.write_all(body).unwrap();
+    let mut request = text.into_bytes();
+    request.extend_from_slice(body);
+    stream.write_all(&request).unwrap();
     let mut reply = Vec::new();
     stream.read_to_end(&mut reply).unwrap();
     let split = reply
@@ -191,7 +193,8 @@ pub fn header<'a>(head: &'a str, name: &str) -> Option<&'a str> {
     })
 }
 
-/// One request with a JSON body and the token. Returns the status and the reply's JSON.
+/// One request with a JSON body, or none for `null`, and the token. Returns the status and
+/// the reply's JSON.
 pub fn send_json(
     file: &ServerFile,
     method: &str,
@@ -200,11 +203,16 @@ pub fn send_json(
 ) -> (u16, serde_json::Value) {
     let mut headers = good(file);
     headers.push(("Content-Type", "application/json".into()));
+    let body = if body.is_null() {
+        String::new()
+    } else {
+        body.to_string()
+    };
     let (status, _, reply) = exchange(
         file.port,
         &format!("{method} {path}"),
         &headers,
-        body.to_string().as_bytes(),
+        body.as_bytes(),
     );
     (
         status,
