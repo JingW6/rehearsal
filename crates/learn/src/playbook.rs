@@ -282,10 +282,18 @@ impl Learn<'_> {
             let Some(past) = score.baselines.get(PAST_FREQUENCY) else {
                 continue;
             };
-            let counted = if score.value < past - 1e-12 {
+            // Keep the existing tolerance for binary64 scores only.
+            let order = match (score.value.as_number(), past.as_number()) {
+                (Some(a), Some(b)) if a >= b - 1e-12 && a <= b + 1e-12 => std::cmp::Ordering::Equal,
+                _ => match score.value.partial_cmp(past) {
+                    Some(order) => order,
+                    None => continue,
+                },
+            };
+            let counted = if order.is_lt() {
                 out.helped += 1;
                 "helped"
-            } else if score.value > past + 1e-12 {
+            } else if order.is_gt() {
                 out.harmed += 1;
                 "harmed"
             } else {

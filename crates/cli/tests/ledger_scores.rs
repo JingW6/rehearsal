@@ -14,7 +14,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use kernel::api::{Cut, LogId, Row, Store};
 use kernel::engine::Frame;
 use kernel::ledger::{
-    Correction, Forecast, Origin, Resolution, Resolved, Rule, Score, SettledBy, SetupKey, score,
+    Correction, Forecast, Loss, Origin, Resolution, Resolved, Rule, Score, SettledBy, SetupKey,
+    score,
 };
 use kernel::nouns::{EntityId, QuestionTemplateId, Span, Time, Value};
 use kernel::questions::{AnswerShape, Controller, Distribution, Quantile, Question, VoidReason};
@@ -105,6 +106,7 @@ impl Ledger<'_> {
             seed: 1,
             setup: SetupKey {
                 template: q.template.clone(),
+                observer: None,
                 behaviours: Vec::new(),
                 model: Some("fixed".into()),
                 prompts: None,
@@ -144,7 +146,7 @@ impl Ledger<'_> {
         (id, row)
     }
 
-    fn scored(f: &Forecast, of: &str, at: Time, rule: Rule, value: f64, b: [f64; 3]) -> Row {
+    fn scored(f: &Forecast, of: &str, at: Time, rule: Rule, value: Loss, b: [Loss; 3]) -> Row {
         Row::Score(Score {
             id: format!("score-{of}"),
             forecast: f.id.clone(),
@@ -224,9 +226,23 @@ fn mixed(db: &Db) -> Time {
     let (of, dan_row) = Ledger::found(&legacy, Resolved::Value(text("no")), first, None);
     l.append(vec![
         maya_row,
-        Ledger::scored(&reply, &wrong, first, Rule::Brier, 0.3844, [0.25; 3]),
+        Ledger::scored(
+            &reply,
+            &wrong,
+            first,
+            Rule::Brier,
+            Loss::Number(0.3844),
+            [0.25; 3].map(Loss::Number),
+        ),
         dan_row,
-        Ledger::scored(&legacy, &of, first, Rule::BrierSummed, 0.1458, [0.5; 3]),
+        Ledger::scored(
+            &legacy,
+            &of,
+            first,
+            Rule::BrierSummed,
+            Loss::Number(0.1458),
+            [0.5; 3].map(Loss::Number),
+        ),
     ]);
 
     // Late evidence: Maya did reply.
@@ -452,7 +468,10 @@ fn the_brier_tile_pools_named_outcomes_only_and_the_terminal_shows_the_same() {
         })
         .expect("the first convention's row is kept");
     assert_eq!(
-        (stored.value, stored.baselines["global_base_rate"]),
+        (
+            stored.value.as_number().unwrap(),
+            stored.baselines["global_base_rate"].as_number().unwrap()
+        ),
         (0.1458, 0.5)
     );
 }

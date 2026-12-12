@@ -452,8 +452,12 @@ fn scored(
         forecast: f.id.clone(),
         of: r.id.clone(),
         rule: Rule::Brier,
-        value: brier(&p_map(p), outcome),
-        baselines: names.iter().map(|n| n.to_string()).zip(baselines).collect(),
+        value: kernel::ledger::Loss::Number(brier(&p_map(p), outcome)),
+        baselines: names
+            .iter()
+            .map(|n| n.to_string())
+            .zip(baselines.map(kernel::ledger::Loss::Number))
+            .collect(),
         setup: setup.digest(),
         recorded_at: settled_at,
     };
@@ -613,4 +617,75 @@ fn tier_badges_3_and_4_belong_to_one_template_under_one_set_up() {
         ),
         None
     );
+}
+
+#[test]
+fn unlike_decimal_losses_cannot_choose_a_behaviour_together() {
+    use kernel::api::{self, LogId, Store};
+    use kernel::questions::{AnswerShape, Distribution, Predicate};
+
+    let world = with_candidate();
+    let db = Folder::new("decimal-selection");
+    let scoring = Scoring::new(&world, vec![], Calendars::default());
+    for (start, unit) in [(mon("09:00"), "USD"), (tue("09:00"), "EUR")] {
+        let mut q = world.schema.questions[&QuestionTemplateId::new(FILLED_BY)].fill(
+            "pump-1".into(),
+            start,
+            vec![],
+        );
+        q.template = QuestionTemplateId::new(format!("fx/{}-v1", unit.to_lowercase()));
+        q.answer = AnswerShape::Number {
+            unit: format!("decimal:{unit}"),
+        };
+        q.settle = Some(Predicate::Latest {
+            event: "transaction".into(),
+            field: "amount".into(),
+        });
+        for (id, grounding, prediction) in [
+            (PUMP_FILL, Grounding::Assumed, "1"),
+            (PUMP_RULE, Grounding::Rule, "2"),
+        ] {
+            let mut setup = setup(vec![key(id, grounding)], "m");
+            setup.template = q.template.clone();
+            let frame = Frame {
+                as_of: start,
+                recorded_at: start,
+                horizon: q.due,
+                seed: 1,
+                setup,
+            };
+            let distribution = Distribution::Decimal {
+                unit: unit.into(),
+                points: Box::new(std::array::from_fn(|_| prediction.parse().unwrap())),
+            };
+            let f = Forecast::new(q.clone(), frame, distribution, Origin::Shadow, start);
+            api::commit(&*db, &f, &*scoring.observers()).unwrap();
+        }
+        let mut e = Event::draft(
+            "transaction",
+            q.due,
+            vec![q.subject.clone()],
+            BTreeMap::from([
+                ("currency".into(), Value::Text(unit.into())),
+                ("amount".into(), Value::Text("2.00".into())),
+            ]),
+        );
+        e.id = EventId::new(unit);
+        e.recorded_at = q.due;
+        db.append(
+            LogId::Observed,
+            q.due,
+            &[Row::Event(e)],
+            Some(&cursor("file", q.due)),
+        )
+        .unwrap();
+        assert_eq!(scoring.settle(&*db, q.due).unwrap().scored, 2);
+        let ledger = Ledger::read(&*db, q.due).unwrap();
+        // Rule wins on USD alone. Pooling would also pick it after EUR arrives.
+        // With no single comparable mean, the schema's active candidate stays.
+        assert_eq!(
+            active(&world, &ledger).as_str(),
+            if unit == "USD" { PUMP_RULE } else { PUMP_FILL }
+        );
+    }
 }

@@ -333,3 +333,11 @@ fn both_ledger_commands_keep_the_entire_history_in_screen_order() {
     assert!(text[49].ends_with("correction"));
     assert!(text[50].ends_with("superseded"));
 }
+
+#[test]
+fn decimal_quantiles_print_as_committed() {
+    let view = serde_json::json!({"panels":{"forecasts":{"data":{"rows":[{
+        "said":{"shape":"decimal","lo":"-1.20","hi":"9007199254740993.01","unit":"USD"}
+    }]}}}});
+    assert!(cli::ledger::table(&view).contains("-1.20–9007199254740993.01 USD"));
+}

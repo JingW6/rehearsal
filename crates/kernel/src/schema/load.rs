@@ -583,7 +583,13 @@ fn validate_question(q: &QuestionTemplate, full: &Schema, r: &mut Vec<String>) {
         AnswerShape::Number { unit } if unit.is_empty() => {
             r.push(format!("{at}: a number has a unit"));
         }
-        AnswerShape::Number { .. } => {}
+        AnswerShape::Number { .. } => {
+            if let Some(unit) = q.answer.decimal_unit()
+                && !crate::decimal::valid_unit(unit)
+            {
+                r.push(format!("{at}: an exact unit takes the form decimal:XXX"));
+            }
+        }
     }
     if q.horizon.0 <= 0 {
         r.push(format!("{at}: its horizon is longer than zero"));
@@ -612,6 +618,24 @@ fn validate_question(q: &QuestionTemplate, full: &Schema, r: &mut Vec<String>) {
                 "{at}: it settles on {event}, which is not declared"
             ));
         }
+    }
+    if q.answer.decimal_unit().is_some() {
+        let valid = match predicate {
+            Predicate::Latest { event, field } => full.event_types.get(event).is_some_and(|e| {
+                [field.as_str(), "currency"].iter().all(|name| {
+                    e.fields
+                        .get(*name)
+                        .is_some_and(|f| f.value_type == ValueType::Text)
+                })
+            }),
+            _ => false,
+        };
+        if !valid {
+            r.push(format!(
+                "{at}: a decimal requires latest with text fields for the amount and currency"
+            ));
+        }
+        return;
     }
     let outcomes = |want: BTreeSet<String>| match &q.answer {
         AnswerShape::Outcomes(names) if names.iter().cloned().collect::<BTreeSet<_>>() == want => {

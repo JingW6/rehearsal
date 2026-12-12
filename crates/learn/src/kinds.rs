@@ -84,8 +84,8 @@ impl Backtest for ByLedger {
                     key: f.forecast.id.to_string(),
                     opened: f.forecast.question.opened,
                     known: f.known,
-                    score: s.value,
-                    base: *s.baselines.get(GLOBAL_BASE_RATE)?,
+                    score: s.value.as_number()?,
+                    base: s.baselines.get(GLOBAL_BASE_RATE)?.as_number()?,
                 })
             })
             .collect();

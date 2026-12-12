@@ -15,6 +15,7 @@
 
 use std::collections::BTreeMap;
 
+use kernel::decimal::Decimal;
 use kernel::ledger::{Forecast, Resolved};
 use kernel::nouns::{EntityId, Time, Value};
 use kernel::questions::{AnswerShape, Distribution, Quantile, quantile};
@@ -28,7 +29,7 @@ pub fn three(ledger: &Ledger, forecast: &Forecast) -> Vec<(String, Distribution)
     let mut past: BTreeMap<(Time, EntityId), &Value> = BTreeMap::new();
     for g in ledger.forecasts() {
         let p = &g.question;
-        if p.template != q.template || p.due >= q.opened {
+        if p.template != q.template || p.due >= q.opened || p.answer != q.answer {
             continue;
         }
         if let Some(s) = ledger.current_before(&g.id, forecast.committed_at)
@@ -84,6 +85,37 @@ pub fn three(ledger: &Ledger, forecast: &Forecast) -> Vec<(String, Distribution)
             }
             if let Some(x) = last.and_then(Value::as_number) {
                 out.push((LAST_OUTCOME.to_owned(), at(&|_| x)));
+            }
+        }
+        (AnswerShape::Number { .. }, Distribution::Decimal { unit, .. }) => {
+            for (name, values) in [(GLOBAL_BASE_RATE, &all), (PAST_FREQUENCY, &own)] {
+                let xs: Vec<_> = values
+                    .iter()
+                    .filter_map(|v| match v {
+                        Value::Decimal(d) if d.unit == *unit => Some(&d.amount),
+                        _ => None,
+                    })
+                    .collect();
+                if let Some(points) = Decimal::quantiles(xs) {
+                    out.push((
+                        name.into(),
+                        Distribution::Decimal {
+                            unit: unit.clone(),
+                            points: Box::new(points),
+                        },
+                    ));
+                }
+            }
+            if let Some(Value::Decimal(d)) = last
+                && d.unit == *unit
+            {
+                out.push((
+                    LAST_OUTCOME.into(),
+                    Distribution::Decimal {
+                        unit: unit.clone(),
+                        points: Box::new(std::array::from_fn(|_| d.amount.clone())),
+                    },
+                ));
             }
         }
         (AnswerShape::Number { .. }, Distribution::Outcomes(_)) => {}

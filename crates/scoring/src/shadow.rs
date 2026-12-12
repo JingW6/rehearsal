@@ -120,7 +120,8 @@ impl Predictor for Engine<'_, '_> {
             }
         }
         let logs: Vec<_> = runs.iter().map(|r| r.log(seen.history, frame)).collect();
-        api::ask(question, self.observers, &logs)
+        question
+            .ask(self.observers, &logs)
             .map_err(|e| e.to_string())?
             .distribution
             .ok_or_else(|| format!("no run answered {}", question.template))

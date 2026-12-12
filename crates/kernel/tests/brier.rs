@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use kernel::ledger::{Rule, Score, brier, score};
+use kernel::ledger::{Loss, Rule, Score, brier, score};
 use kernel::nouns::{ForecastId, Time, Value};
 use kernel::questions::{Distribution, Quantile};
 use proptest::prelude::*;
@@ -89,7 +89,7 @@ fn the_kernel_scores_named_outcomes_under_the_current_rule_name() {
     )
     .unwrap();
     assert_eq!(rule, Rule::Brier);
-    assert!(close(s, 0.04), "{s}");
+    assert!(close(s.as_number().unwrap(), 0.04), "{s}");
     let (rule, _) = score(
         &Distribution::Quantiles {
             unit: "days".into(),
@@ -121,11 +121,11 @@ fn stored(rule: Rule, value: f64, baselines: [f64; 3]) -> Score {
         forecast: ForecastId::new("fc-1"),
         of: "res-1".into(),
         rule,
-        value,
+        value: Loss::Number(value),
         baselines: ["global_base_rate", "last_outcome", "past_frequency"]
             .into_iter()
             .map(str::to_owned)
-            .zip(baselines)
+            .zip(baselines.map(Loss::Number))
             .collect(),
         setup: "setup-1".into(),
         recorded_at: Time(1_000),
@@ -138,13 +138,20 @@ fn a_score_stored_under_the_first_convention_is_read_halved_and_named_as_now() {
     let first = stored(Rule::BrierSummed, 0.2888, [0.5, 1.28, 0.32]);
     let now = first.clone().restated();
     assert_eq!(now.rule, Rule::Brier);
-    assert!(close(now.value, 0.1444), "{}", now.value);
+    assert!(
+        close(now.value.as_number().unwrap(), 0.1444),
+        "{}",
+        now.value
+    );
     for (name, want) in [
         ("global_base_rate", 0.25),
         ("last_outcome", 0.64),
         ("past_frequency", 0.16),
     ] {
-        assert!(close(now.baselines[name], want), "{name}: {now:?}");
+        assert!(
+            close(now.baselines[name].as_number().unwrap(), want),
+            "{name}: {now:?}"
+        );
     }
     // The same row: the stored row it reads is not replaced.
     assert_eq!(

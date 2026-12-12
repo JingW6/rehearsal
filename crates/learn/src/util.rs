@@ -20,12 +20,13 @@ pub(crate) struct Found<'l> {
     pub score: Option<&'l Score>,
 }
 
-/// Every forecast whose row standing at `now` found a value, in the order committed.
-/// Void and open forecasts are left out.
+/// Settled inputs for the floating-point learning gates, in commit order.
+/// Exact losses stay out of the sample, including its training and holdout split.
 pub(crate) fn found(ledger: &Ledger, now: Time) -> Vec<Found<'_>> {
     ledger
         .forecasts()
         .iter()
+        .filter(|f| f.question.answer.decimal_unit().is_none())
         .filter_map(|f| {
             let row = ledger.current_before(&f.id, Time(now.0 + 1))?;
             let Resolved::Value(value) = &row.found else {
@@ -58,7 +59,7 @@ pub(crate) fn brier01(p: f64, yes: bool) -> f64 {
 /// A distribution scored against what was found, on the rule its shape is ranked on.
 pub(crate) fn score_of(d: &Distribution, value: &Value) -> Result<f64> {
     kernel::ledger::score(d, value)
-        .map(|(_, s)| s)
+        .and_then(|(_, s)| s.as_number())
         .ok_or_else(|| LearnError::Invalid(format!("{value} does not fit the forecast's shape")))
 }
 

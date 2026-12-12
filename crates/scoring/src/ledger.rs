@@ -13,7 +13,7 @@
 use std::collections::BTreeMap;
 
 use kernel::api::{Cut, LogId, Row, Store, StoreError};
-use kernel::ledger::{Forecast, Origin, Resolved, Rule, Score, SettledBy};
+use kernel::ledger::{Forecast, Loss, Origin, Resolved, Rule, Score, SettledBy};
 use kernel::nouns::{EntityId, EventId, ForecastId, QuestionTemplateId, Span, Time, Value};
 use kernel::questions::{AnswerShape, Distribution, VoidReason};
 
@@ -200,10 +200,10 @@ pub struct ForecastRow {
     /// Correction rows after the first resolution.
     pub corrections: usize,
     /// The score of the current row, and its three baselines on the same forecast.
-    pub score: Option<f64>,
-    pub baselines: BTreeMap<String, f64>,
+    pub score: Option<Loss>,
+    pub baselines: BTreeMap<String, Loss>,
     /// The lowest of the baselines, by name.
-    pub best_baseline: Option<(String, f64)>,
+    pub best_baseline: Option<(String, Loss)>,
     /// The digest of the set-up key it is filed under.
     pub setup: String,
 }
@@ -241,8 +241,8 @@ pub struct TrackRecord {
     /// Mean score of the scored forecasts that carry all three baselines, and the mean
     /// of each baseline over the same forecasts.
     pub compared: usize,
-    pub score: Option<f64>,
-    pub baselines: BTreeMap<String, f64>,
+    pub score: Option<Loss>,
+    pub baselines: BTreeMap<String, Loss>,
     /// Lower than every one of the three, on the same forecasts.
     pub beats_baselines: bool,
     pub calibration_error: Option<f64>,
@@ -293,26 +293,23 @@ pub fn binary(f: &Forecast) -> Option<(&str, f64)> {
     }
 }
 
-fn mean(xs: impl IntoIterator<Item = f64>) -> Option<f64> {
-    let (sum, n) = xs
-        .into_iter()
-        .fold((0.0, 0usize), |(s, n), x| (s + x, n + 1));
-    (n > 0).then(|| sum / n as f64)
-}
-
-/// The lowest of some named scores.
-fn best(scores: &BTreeMap<String, f64>) -> Option<(String, f64)> {
-    scores
-        .iter()
-        .min_by(|a, b| a.1.total_cmp(b.1))
-        .map(|(n, v)| (n.clone(), *v))
+/// The lowest of some named scores. A mixed group has no best score.
+pub fn best(scores: &BTreeMap<String, Loss>) -> Option<(String, Loss)> {
+    let mut values = scores.iter();
+    let mut best = values.next()?;
+    for other in values {
+        if other.1.partial_cmp(best.1)?.is_lt() {
+            best = other;
+        }
+    }
+    Some((best.0.clone(), best.1.clone()))
 }
 
 /// Scores beside their three baselines, on the same forecasts.
 struct Compared {
     count: usize,
-    score: Option<f64>,
-    baselines: BTreeMap<String, f64>,
+    score: Option<Loss>,
+    baselines: BTreeMap<String, Loss>,
 }
 
 fn compare<'s>(scores: impl IntoIterator<Item = &'s Score>) -> Compared {
@@ -322,11 +319,16 @@ fn compare<'s>(scores: impl IntoIterator<Item = &'s Score>) -> Compared {
         .collect();
     let baselines = BASELINES
         .iter()
-        .filter_map(|b| Some((b.to_string(), mean(all.iter().map(|s| s.baselines[*b]))?)))
+        .filter_map(|b| {
+            Some((
+                b.to_string(),
+                Loss::mean(all.iter().map(|s| &s.baselines[*b]))?,
+            ))
+        })
         .collect();
     Compared {
         count: all.len(),
-        score: mean(all.iter().map(|s| s.value)),
+        score: Loss::mean(all.iter().map(|s| &s.value)),
         baselines,
     }
 }
@@ -401,7 +403,7 @@ impl Ledger {
                         .iter()
                         .filter(|s| s.replaces.is_some())
                         .count(),
-                    score: score.map(|s| s.value),
+                    score: score.map(|s| s.value.clone()),
                     best_baseline: best(&baselines),
                     baselines,
                     setup,
@@ -488,7 +490,7 @@ impl Ledger {
                     && compared
                         .baselines
                         .values()
-                        .all(|b| compared.score.is_some_and(|s| s < *b));
+                        .all(|b| compared.score.as_ref().is_some_and(|s| s < b));
                 TrackRecord {
                     tier: select::badge(self, &setup),
                     template,
@@ -541,9 +543,10 @@ impl Ledger {
             scored: scored.len(),
             shadow,
             other: scored.len() - shadow,
-            score: compared.score,
+            score: compared.score.and_then(|s| s.as_number()),
             compared: compared.count,
-            best_baseline: best(&compared.baselines),
+            best_baseline: best(&compared.baselines)
+                .and_then(|(name, loss)| Some((name, loss.as_number()?))),
             calibration_error: calibration_error(&said_happened),
             said_happened,
         }

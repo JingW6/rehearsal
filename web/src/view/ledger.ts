@@ -13,6 +13,7 @@ export interface Tiles {
 /** What the forecast said, in its answer shape. */
 export type Said =
   | { shape: "outcomes"; p: Percent }
+  | { shape: "decimal"; lo: Text; hi: Text; unit: Text }
   | { shape: "number"; lo: number; hi: number; unit: Text };
 
 interface RowBase {
