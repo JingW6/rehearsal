@@ -37,6 +37,10 @@ pub fn routes() -> Vec<RouteModule> {
         // 4.2 · situations: /recommend, /situations, take, dismiss, weights, plan,
         // /triggers.
         server::situations::routes::<server::wire::Scored>(),
+        // 4.3 · rehearsal: /rehearse, a rehearsal's turns, forks, variations and re-runs,
+        // and /rehearse/ask. No model is wired for persona replies yet, so every rehearsal
+        // is practice.
+        server::rehearse::routes::<server::wire::Scored, server::rehearse::Unwired>(),
         // 4.6 · check-ins and delivery: /delivery, /checkins, answer a check-in.
         server::delivery::routes(),
     ]
@@ -61,6 +65,8 @@ pub fn commands() -> Vec<CommandModule> {
         crate::items::module(),
         // 4.2 · situations: recommend, take, dismiss.
         crate::recommend::module(),
+        // 4.3 · rehearsal: rehearse.
+        crate::rehearse::module(),
         // 4.6 · check-ins and delivery: answer.
         crate::answer::module(),
     ]

@@ -12,6 +12,10 @@
 //!   always among them, played as a run set; a gate decides whether a pick is shown; the
 //!   choice you take commits its forecasts, and each situation's nudge forecast is
 //!   scored once.
+//! - [`rehearse`]: practise the conversation (package 4.3). A draft to one person, one
+//!   turn at a time, with notes on its wording and the timing the timing layer permits;
+//!   a simulated reply and the spread of twenty only through a current fidelity pass,
+//!   asked before sampling and again before anything is returned.
 //! - [`delivery`]: check-ins and delivery (package 4.6). What reaches you, when, and what
 //!   comes back to ask: check-ins that read the clock, one question with fixed answers
 //!   when no record can show a result, a daily limit of new situations, batches at set
@@ -24,6 +28,7 @@
 #![forbid(unsafe_code)]
 
 pub mod delivery;
+pub mod rehearse;
 pub mod runs;
 pub mod situations;
 pub mod triggers;
