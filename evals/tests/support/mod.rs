@@ -165,9 +165,9 @@ impl World {
             .iter()
             .position(|c| c.person.as_str() == b)
             .unwrap();
-        let (ta, tb) = (self.cards[i].text.clone(), self.cards[j].text.clone());
-        self.cards[i].text = tb;
-        self.cards[j].text = ta;
+        self.cards.swap(i, j);
+        self.cards[i].person = EntityId::new(a);
+        self.cards[j].person = EntityId::new(b);
     }
 }
 

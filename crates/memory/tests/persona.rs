@@ -188,10 +188,16 @@ proptest! {
         for row in &p.rows {
             let v = memory.belief_known_at(&row.belief, frame).unwrap().unwrap();
             prop_assert_eq!(v.belief.state, BeliefState::Active);
+            for (record, at) in &row.records {
+                prop_assert!(p.drawn_from.iter().any(|e| e.record == *record && e.at == *at));
+            }
         }
         for evidence in &p.drawn_from {
-            prop_assert!(evidence.at < frame);
-            prop_assert!(evidence.recorded_at <= frame);
+            let index = evidence.record.as_str().strip_prefix('n').unwrap().parse::<usize>().unwrap();
+            let note = &notes[index];
+            prop_assert_eq!(evidence.at, on(note.day));
+            prop_assert_eq!(evidence.recorded_at, on(note.day + note.lag));
+            prop_assert!(evidence.at < frame && evidence.recorded_at <= frame);
         }
         for (i, n) in notes.iter().enumerate() {
             if n.mine || on(n.day) >= frame || on(n.day + n.lag) > frame {
@@ -203,6 +209,7 @@ proptest! {
         }
         for l in &p.words {
             prop_assert_eq!(l.from.as_str(), MAYA);
+            prop_assert!(p.drawn_from.iter().any(|e| e.record == l.record && e.at == l.at));
         }
     }
 }

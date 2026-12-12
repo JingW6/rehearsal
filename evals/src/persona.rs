@@ -55,6 +55,12 @@ impl Card {
 
 /// One persona call. The reference reply, its timing and even whether it exists
 /// stay with the evaluator.
+///
+/// ```compile_fail
+/// fn read_answer(ask: &evals::persona::Ask<'_>) {
+///     let _ = &ask.case.outcome;
+/// }
+/// ```
 #[derive(Clone, Copy, Debug)]
 pub struct Ask<'a> {
     pub card: &'a str,
