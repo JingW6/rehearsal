@@ -1,5 +1,6 @@
 import type { Graph, Panel as PanelState, Proposal, WorldView } from "../view";
 import { useState } from "react";
+import { AddPack } from "./AddPack";
 import { Interview, useIntake, type Start } from "./intake";
 import { Link } from "../app/Link";
 import { isLive, pick, useView } from "../data/source";
@@ -125,6 +126,27 @@ export function World({ which }: { which: string }) {
   const p = <T,>(f: (v: WorldView) => PanelState<T>) => pick(vs, f);
   const graph = p((v) => v.panels.graph);
   const intake = p((v) => v.panels.intake);
+  const packs = (
+    <Panel id="world.packs" title="Packs" note="tiers 3 and 4 are earned on your ledger" panel={p((v) => v.panels.packs)} isEmpty={(d) => !live && d.items.length === 0} empty="No pack is installed.">
+      {(d) => (
+        <>
+          <div className="klist">
+            {d.items.map((k) => (
+              <div key={k.name}>
+                <b>
+                  {k.name} {k.version && <span>{k.version}</span>}
+                </b>
+                <small>{k.detail}</small>
+                <TierBadge tier={k.tier} name={k.tierName} />
+              </div>
+            ))}
+          </div>
+          <div className="hr" />
+          {live ? <AddPack /> : <Buttons labels={["Add a pack"]} />}
+        </>
+      )}
+    </Panel>
+  );
   return (
     <Frame vs={vs} title="World" settings={vs.status === "ready" ? vs.view.settings : undefined}>
       <Head
@@ -199,25 +221,7 @@ export function World({ which }: { which: string }) {
                 </>
               )}
             </Panel>
-            {!live && <Panel id="world.packs" title="Packs" note="tiers 3 and 4 are earned on your ledger" panel={p((v) => v.panels.packs)} isEmpty={(d) => d.items.length === 0} empty="No pack is installed.">
-              {(d) => (
-                <>
-                  <div className="klist">
-                    {d.items.map((k) => (
-                      <div key={k.name}>
-                        <b>
-                          {k.name} {k.version && <span>{k.version}</span>}
-                        </b>
-                        <small>{k.detail}</small>
-                        <TierBadge tier={k.tier} name={k.tierName} />
-                      </div>
-                    ))}
-                  </div>
-                  <div className="hr" />
-                  <Buttons labels={["Add a pack"]} />
-                </>
-              )}
-            </Panel>}
+            {!live && packs}
           </div>
           <div className="stack">
             <Panel id="world.intake" title="Intake" note={live ? "drafts stay out of forecasts" : "nothing is saved until you confirm"} panel={p((v) => v.panels.intake)} isEmpty={(d) => !live && d.messages.length === 0 && d.draft.length === 0} empty="No intake is open. “Add something” starts one.">
@@ -273,6 +277,7 @@ export function World({ which }: { which: string }) {
                 </>
               )}
             </Panel>
+            {live && packs}
             {!live && <Panel id="world.methods" title="Methods" note="background the advisor may draw on" panel={p((v) => v.panels.methods)} isEmpty={(d) => d.items.length === 0 && d.playbook.length === 0} empty="No method is attached and the playbook is empty.">
               {(d) => (
                 <>
