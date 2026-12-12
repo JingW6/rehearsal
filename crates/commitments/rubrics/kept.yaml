@@ -1,0 +1,16 @@
+# Whether a promise was kept: the data half of the observer the judge runs for an action
+# item that no record settles by rule (design §08 "What the judge may settle": stance,
+# and whether a promise was kept). The judge reads one later message in the item's
+# thread, and the message the promise was made in, and names one outcome. It reads what
+# the message shows about the promise, never character, tone, sincerity or feelings.
+# A revision is a new version, and the judge settles with a version only while it agrees
+# with your spot checks 85% of the time or more.
+rubric: commitments/kept
+version: 1
+about: what a later message shows about a promise made earlier in the same thread, read from that message and the message the promise was made in
+reads: message
+asked: [message]
+outcomes:
+  - {outcome: done, means: "the promised thing is done, sent or delivered, or the message is the reply that was promised"}
+  - {outcome: released, means: "the person it was promised to lets the owner off: it is no longer needed, or someone else did it"}
+  - {outcome: neither, means: "it shows neither: a reminder, a delay, a new date, a question, or another topic"}

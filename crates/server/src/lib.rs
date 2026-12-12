@@ -28,6 +28,7 @@
 
 pub mod client;
 pub mod commands;
+pub mod commitments_routes;
 pub mod context_items;
 mod down;
 pub mod events;

@@ -1,0 +1,264 @@
+//! Reading records from the observed log: new messages to extract from, the later
+//! messages of an item's thread, how far a source has been read, and the text the judge
+//! reads. Transcripts are filed as a meeting whose turns are messages (design §10), so a
+//! turn is read like any message, and a speaker named only "speaker 3" is unnamed.
+
+use kernel::nouns::{Event, EventId, EventType, SourceId, Time, Value};
+use scoring::observe::{handle, is_from_self, recipients, sources_of, thread_of};
+use store::Db;
+use store::rusqlite::{self, Connection, OptionalExtension, params};
+
+use crate::Result;
+
+/// The record type extraction reads.
+pub const MESSAGE: &str = "message";
+
+/// Who wrote or said a record.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Author {
+    You,
+    Person(String),
+    /// No name: a transcript's "speaker 3", or a record with no sender.
+    Unnamed(String),
+}
+
+/// A message as extraction and the reading of later records see it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Record {
+    pub seq: i64,
+    pub event: Event,
+    pub source: String,
+    pub thread: Option<String>,
+    pub author: Author,
+    /// The handles it was sent to.
+    pub to: Vec<String>,
+    pub text: String,
+}
+
+impl Record {
+    pub fn of(seq: i64, event: Event) -> Record {
+        let source = sources_of(&event)
+            .into_iter()
+            .next()
+            .unwrap_or_else(|| "unknown".into());
+        let thread = thread_of(&event).map(str::to_owned);
+        let text_of = |f: &str| {
+            event
+                .fields
+                .get(f)
+                .and_then(Value::as_text)
+                .unwrap_or_default()
+                .to_owned()
+        };
+        let sender = text_of("sender_id");
+        let author = if is_from_self(&event) {
+            Author::You
+        } else if sender.trim().is_empty() {
+            Author::Unnamed("no sender".into())
+        } else if is_speaker_label(&sender) {
+            Author::Unnamed(handle(&sender))
+        } else {
+            Author::Person(handle(&sender))
+        };
+        Record {
+            seq,
+            to: recipients(&event),
+            text: text_of("body_text"),
+            source,
+            thread,
+            author,
+            event,
+        }
+    }
+
+    pub fn id(&self) -> &EventId {
+        &self.event.id
+    }
+
+    pub fn at(&self) -> Time {
+        self.event.at
+    }
+}
+
+/// "speaker 3", "Speaker 12": a transcript's label for a voice no one has named.
+pub fn is_speaker_label(text: &str) -> bool {
+    let t = handle(text);
+    t.strip_prefix("speaker ")
+        .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+}
+
+const SELECT: &str = "SELECT o.seq, o.id, o.type, o.at, o.recorded_at, o.entities, o.fields, \
+    o.content_key, o.supersedes, o.deleted, o.erased FROM observed o";
+
+/// Current messages only: not deleted, not erased, and not replaced by an edit.
+const CURRENT: &str = "o.type = 'message' AND o.deleted = 0 AND o.erased = 0 \
+    AND NOT EXISTS (SELECT 1 FROM observed n WHERE n.supersedes = o.id)";
+
+fn decode(r: &rusqlite::Row<'_>) -> rusqlite::Result<(i64, Event)> {
+    let entities: String = r.get(5)?;
+    let fields: String = r.get(6)?;
+    let bad = |e: serde_json::Error| {
+        rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, Box::new(e))
+    };
+    Ok((
+        r.get(0)?,
+        Event {
+            id: EventId::new(r.get::<_, String>(1)?),
+            kind: EventType::new(r.get::<_, String>(2)?),
+            at: Time(r.get(3)?),
+            recorded_at: Time(r.get(4)?),
+            entities: serde_json::from_str(&entities).map_err(bad)?,
+            fields: serde_json::from_str(&fields).map_err(bad)?,
+            content_key: r.get(7)?,
+            supersedes: r.get::<_, Option<String>>(8)?.map(EventId::new),
+            deleted: r.get(9)?,
+            erased: r.get(10)?,
+        },
+    ))
+}
+
+fn records(
+    c: &Connection,
+    condition: &str,
+    args: &[&dyn rusqlite::ToSql],
+) -> rusqlite::Result<Vec<Record>> {
+    let mut q = c.prepare(&format!("{SELECT} WHERE {CURRENT} AND {condition}"))?;
+    let rows = q.query_map(args, decode)?;
+    rows.map(|r| r.map(|(seq, e)| Record::of(seq, e))).collect()
+}
+
+/// Messages stored after `seq`, in the order they were stored, at most `limit`.
+pub(crate) fn after(db: &Db, seq: i64, limit: i64) -> Result<Vec<Record>> {
+    Ok(db.read_sql(|c| records(c, "o.seq > ?1 ORDER BY o.seq LIMIT ?2", &[&seq, &limit]))?)
+}
+
+/// The messages of a thread made after `from` and by `to`, earliest first.
+pub(crate) fn in_thread(db: &Db, thread: &str, from: Time, to: Time) -> Result<Vec<Record>> {
+    Ok(db.read_sql(|c| {
+        records(
+            c,
+            "json_extract(o.fields, '$.thread_id') = ?1 AND o.at > ?2 AND o.at <= ?3
+             ORDER BY o.at, o.seq",
+            &[&thread, &from.0, &to.0],
+        )
+    })?)
+}
+
+/// The messages made after `from` and by `to` that are from one of two parties to the
+/// other, for an item whose record names no thread.
+pub(crate) fn exchanged(
+    db: &Db,
+    a: &crate::item::Party,
+    b: &crate::item::Party,
+    from: Time,
+    to: Time,
+) -> Result<Vec<Record>> {
+    let all = db.read_sql(|c| {
+        records(
+            c,
+            "o.at > ?1 AND o.at <= ?2 ORDER BY o.at, o.seq",
+            &[&from.0, &to.0],
+        )
+    })?;
+    Ok(all
+        .into_iter()
+        .filter(|r| {
+            let (from_a, to_b) = (wrote(r, a), sent_to(r, b));
+            let (from_b, to_a) = (wrote(r, b), sent_to(r, a));
+            (from_a && to_b) || (from_b && to_a)
+        })
+        .collect())
+}
+
+/// One message by id, if it is current.
+pub(crate) fn one(db: &Db, id: &EventId) -> Result<Option<Record>> {
+    Ok(db
+        .read_sql(|c| {
+            c.query_row(&format!("{SELECT} WHERE o.id = ?1"), [id.as_str()], decode)
+                .optional()
+        })?
+        .map(|(seq, e)| Record::of(seq, e)))
+}
+
+/// The record was written or said by this party.
+pub(crate) fn wrote(r: &Record, party: &crate::item::Party) -> bool {
+    use crate::item::Party;
+    match (&r.author, party) {
+        (Author::You, Party::You) => true,
+        (Author::Person(h), Party::Person { handle, .. }) => h == handle,
+        (Author::Unnamed(l), Party::Unnamed { label }) => l == label,
+        _ => false,
+    }
+}
+
+/// The record was sent to this party. A record someone else wrote reached you.
+pub(crate) fn sent_to(r: &Record, party: &crate::item::Party) -> bool {
+    use crate::item::Party;
+    match party {
+        Party::You => r.author != Author::You,
+        Party::Person { handle, .. } => r.to.iter().any(|h| h == handle),
+        Party::Unnamed { .. } => false,
+    }
+}
+
+/// How far a source has been read: its watermark, if it was ever read.
+pub(crate) fn watermark(db: &Db, source: &str) -> Result<Option<Time>> {
+    Ok(db
+        .read_sql(|c| {
+            c.query_row(
+                "SELECT watermark FROM watermarks WHERE source = ?1",
+                [source],
+                |r| r.get::<_, i64>(0),
+            )
+            .optional()
+        })?
+        .map(Time))
+}
+
+/// The id the judge keeps its reading of one record for one item under, so that a
+/// record read for one promise is never taken as read for another in the same thread.
+pub(crate) fn for_item(record: &EventId, item: &str) -> EventId {
+    EventId::new(format!("{record}~{item}"))
+}
+
+/// The id of the record a promise was made in, as the judge is given it.
+pub(crate) fn promise_of(record: &EventId, item: &str) -> EventId {
+    EventId::new(format!("{record}~{item}~promise"))
+}
+
+/// The texts the judge reads: a later record, and the record the promise was made in
+/// with the promise's sentence first.
+pub struct Texts<'a> {
+    pub db: &'a Db,
+}
+
+impl judge::Texts for Texts<'_> {
+    fn text(&self, record: &EventId) -> Option<(SourceId, String)> {
+        let mut parts = record.as_str().splitn(3, '~');
+        let id = EventId::new(parts.next()?);
+        let item = parts.next()?;
+        let promise = parts.next() == Some("promise");
+        let found = one(self.db, &id).ok()??;
+        let source = SourceId::new(found.source.clone());
+        if !promise {
+            return Some((source, found.text));
+        }
+        let sentence: String = self
+            .db
+            .read_sql(|c| {
+                c.query_row(
+                    "SELECT sentence FROM commitments_items WHERE id = ?1",
+                    params![item],
+                    |r| r.get(0),
+                )
+            })
+            .ok()?;
+        Some((
+            source,
+            format!(
+                "The promise: \"{sentence}\"\n\nThe message it was made in:\n{}",
+                found.text
+            ),
+        ))
+    }
+}
