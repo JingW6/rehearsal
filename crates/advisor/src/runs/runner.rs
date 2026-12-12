@@ -309,7 +309,12 @@ impl<'a> Runner<'a> {
                     persona.words.retain(|l| reaches(&l.record));
                     Card {
                         contents: persona.contents(),
-                        cites: persona.drawn_from().into_iter().map(|(id, _)| id).collect(),
+                        cites: persona
+                            .drawn_from
+                            .iter()
+                            .filter(|e| reaches(&e.record))
+                            .map(|e| e.record.clone())
+                            .collect(),
                     }
                 }
                 Err(_) => Card::default(),

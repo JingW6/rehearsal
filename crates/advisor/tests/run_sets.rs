@@ -10,7 +10,7 @@ use advisor::runs::{Lead, Played, Runner, Runs, Shown, Step};
 use kernel::api::{LogId, Row, Store};
 use kernel::engine::{self, Frame, Run};
 use kernel::ledger::{
-    Forecast, Origin, Resolution, Resolved, Rule, Score, SettledBy, SetupKey, brier,
+    Forecast, Loss, Origin, Resolution, Resolved, Rule, Score, SettledBy, SetupKey, brier,
 };
 use kernel::nouns::{EntityId, EventType, QuestionTemplateId, Span, Time, Value};
 use kernel::questions::Distribution;
@@ -288,7 +288,7 @@ fn runs_stop_once_the_leading_share_is_known_to_within_5_points() {
 fn record(db: &Db, n: usize, yes: usize, p: f64) {
     let (world, _) = people();
     let template = &world.schema.questions[&replies()];
-    let setup = SetupKey::for_template(&world.schema, &replies(), None, None).unwrap();
+    let setup = SetupKey::for_template(&world.schema, &replies(), &[], None, None).unwrap();
     let mut rows: BTreeMap<Time, Vec<Row>> = BTreeMap::new();
     for i in 0..n {
         let subject = if i % 2 == 0 { "maya" } else { "tomas" };
@@ -326,7 +326,7 @@ fn record(db: &Db, n: usize, yes: usize, p: f64) {
             forecast: f.id.clone(),
             of: resolution.id.clone(),
             rule: Rule::Brier,
-            value: brier(&dist, found),
+            value: Loss::Number(brier(&dist, found)),
             baselines: BTreeMap::new(),
             setup: setup.digest(),
             recorded_at: settled,

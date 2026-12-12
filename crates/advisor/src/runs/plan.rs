@@ -168,8 +168,9 @@ impl Plan {
         } else {
             (NORMAL_WORDINGS, NORMAL_TIERS.to_vec())
         };
-        let mut setup = SetupKey::for_template(schema, &lead.question, None, None)
-            .ok_or_else(|| Error::Invalid(format!("no pack declares {}", lead.question)))?;
+        // The lead is read by its predicate in every run: no named observer settles it.
+        let mut setup = SetupKey::for_template(schema, &lead.question, &[], None, None)
+            .map_err(Error::Invalid)?;
         let voiced = setup.behaviours.iter().any(|b| b.form == VOICE.form);
         if voiced {
             setup.model = model;
