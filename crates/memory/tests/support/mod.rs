@@ -177,6 +177,7 @@ pub fn forecast(subject: &str, opened: Time, yes: f64) -> Forecast {
         seed: 1,
         setup: SetupKey {
             template,
+            observer: None,
             behaviours: Vec::new(),
             model: None,
             prompts: None,

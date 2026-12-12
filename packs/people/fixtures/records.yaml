@@ -1,0 +1,5 @@
+# The text of each record the judge reads, keyed by its event in world.yaml. Invented.
+- {record: ev-01, source: mail, from: me, text: "Could you review the storage budget draft by Wednesday?"}
+- {record: ev-02, source: mail, from: maya, text: "Yes, I will review it this afternoon and send you my notes."}
+- {record: ev-12, source: mail, from: me, text: "Should we move the migration to next sprint?"}
+- {record: ev-13, source: mail, from: maya, text: "Only if the backup work is finished first, and I doubt it will be."}

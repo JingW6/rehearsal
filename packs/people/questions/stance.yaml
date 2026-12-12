@@ -1,0 +1,11 @@
+# The stance of their reply, out of five. No predicate can read stance from a record, so
+# it names a rubric, and the judge reads the reply against it. A question that names no
+# rubric is never settled by the judge (§08 "What the judge may settle").
+question: people/stance-v1
+about: people/person
+text: what stance does their reply take, from 1 (against) to 5 (for)?
+answer: {outcomes: ["1", "2", "3", "4", "5"]}
+horizon: 2d
+observer: people/stance
+void_if: [{event: people/away}]
+controlled_by: others

@@ -35,7 +35,7 @@
           {
             "label": "Brier score",
             "value": "0.196",
-            "note": "best baseline 0.214 (past frequency) · lower is better"
+            "note": "148 forecasts with named outcomes · best baseline 0.214 (past frequency) · lower is better"
           },
           {
             "label": "Calibration error",

@@ -1,0 +1,7 @@
+question: people/team_decision-v1
+about: people/team
+text: does the team decide the proposal within two weeks, or hold it over?
+answer: {outcomes: ["decided", "held", "no decision"]}
+horizon: 14d
+settle: {first_of: {events: {decided: people/decided, held: people/held}, otherwise: no decision}}
+controlled_by: others

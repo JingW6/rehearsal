@@ -4,7 +4,8 @@
 //!
 //! [`Scoring::open`] is the first of the two hooks of a sync (package 2.1, "per record:
 //! commit the forecasts it opens, make it visible, settle what it answers"): it runs
-//! before the record is stored. For each question the record opens it
+//! before the record is stored. For each question the record opens, and the ledger does
+//! not already hold for the same record (issue #53), it
 //!
 //! 1. fills the question: its due time in working time; its carriers, the sources that
 //!    carried a record from the subject in the 90 days before the stimulus; the record
@@ -21,9 +22,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use kernel::api::{self, Cut, KernelError, LogId, ObserverFor, Row, Store};
 use kernel::engine::{self, Forms, Frame, View, World};
-use kernel::ledger::{Forecast, Origin, SetupKey, digest};
+use kernel::ledger::{Forecast, ObserverKey, Origin, SetupKey, digest};
 use kernel::nouns::{
-    Belief, Change, Choice, ChoiceTemplateId, EntityId, Event, EventType, Inject,
+    Belief, Change, Choice, ChoiceTemplateId, EntityId, Event, EventId, EventType, Inject,
     QuestionTemplateId, SourceId, Span, Time, Value,
 };
 use kernel::questions::{Distribution, Question};
@@ -32,8 +33,8 @@ use crate::calendar::{Calendars, Window};
 use crate::calibrate;
 use crate::ledger::Ledger;
 use crate::observe::{
-    Handles, Lines, MESSAGE, carriers, conversation, is_about, is_from, recipients, sent_by,
-    sources_of, thread_of,
+    Handles, Lines, MESSAGE, carriers, conversation, is_about, is_from, recipients, reply_key,
+    sent_by, sources_of, thread_of,
 };
 use crate::wording::Wording;
 
@@ -139,7 +140,11 @@ pub struct Opened {
 }
 
 /// The loop over one world: which records open which questions, whose working hours
-/// count, who you are, and the model and prompt set of the set-up.
+/// count, who you are, and what identifies its set-up beyond the schema.
+///
+/// A forecast is filed under the set-up key [`SetupKey::for_template`] makes from the
+/// schema and these three. Change any of them and the forecasts after it start a new
+/// track record.
 pub struct Scoring<'w> {
     world: &'w World,
     pub(crate) handles: Handles,
@@ -148,8 +153,17 @@ pub struct Scoring<'w> {
     /// Your own entity, if the world models you. You never open a question about
     /// yourself.
     pub you: Option<EntityId>,
+    /// The model the predictor calls, as the gateway's endpoint names it. None while
+    /// the predictor calls no model, as the engine playing shipped forms does.
     pub model: Option<String>,
+    /// The prompt set the predictor's calls use: the gateway registry's `set_id`, the
+    /// digest of every pinned prompt. None while it calls no model.
     pub prompts: Option<String>,
+    /// The named observers this loop settles with, each as its supplier declares it:
+    /// its version and the event types it reads. A question settled by an observer not
+    /// declared here is not forecast, since its key could not follow what the observer
+    /// reads.
+    pub observer_keys: Vec<ObserverKey>,
     pub(crate) wording: Wording,
 }
 
@@ -163,6 +177,7 @@ impl<'w> Scoring<'w> {
             you: None,
             model: None,
             prompts: None,
+            observer_keys: vec![reply_key()],
             wording: Wording::default(),
         }
     }
@@ -205,12 +220,14 @@ impl<'w> Scoring<'w> {
         let observers = self.observers();
         // Each stored record's line back, read once, and only for a stimulus in a thread.
         let mut lines: Option<Lines> = None;
-        let mut held: BTreeSet<(QuestionTemplateId, EntityId, Time)> = BTreeSet::new();
+        let mut held: BTreeSet<(QuestionTemplateId, EntityId, EventId)> = BTreeSet::new();
         let mut opened = Vec::new();
         for (rule, subject, stimulus) in self.stimuli(record, &events, &ledger) {
             let template = &self.world.schema.questions[&rule.opens];
-            let key = (template.question.clone(), subject.clone(), stimulus.at);
-            if ledger.holds(&key.0, &key.1, key.2) || !held.insert(key) {
+            let versions = versions(&stimulus, &events);
+            let first = versions.last().unwrap_or(&stimulus.id).clone();
+            let key = (template.question.clone(), subject.clone(), first);
+            if ledger.holds(&key.0, &key.1, &versions, stimulus.at) || !held.insert(key) {
                 continue;
             }
             let s = stimulus.at;
@@ -232,12 +249,11 @@ impl<'w> Scoring<'w> {
             let setup = SetupKey::for_template(
                 &self.world.schema,
                 &template.question,
+                &self.observer_keys,
                 self.model.clone(),
                 self.prompts.clone(),
             )
-            .ok_or_else(|| {
-                KernelError::Invalid(format!("{} is not in the schema", template.question))
-            })?;
+            .map_err(KernelError::Invalid)?;
             let digest = setup.digest();
             let frame = Frame {
                 as_of: s,
@@ -345,7 +361,9 @@ impl<'w> Scoring<'w> {
                         .filter(|e| {
                             self.matches(rule, e) && self.targets(rule, e).contains(&subject.id)
                         })
-                        .filter(|e| !ledger.holds(&rule.opens, &subject.id, e.at))
+                        .filter(|e| {
+                            !ledger.holds(&rule.opens, &subject.id, &versions(e, stored), e.at)
+                        })
                         .max_by_key(|e| e.at);
                     if let Some(e) = answered {
                         out.push((rule, subject.id.clone(), e.clone()));
@@ -393,6 +411,25 @@ impl<'w> Scoring<'w> {
             })
             .collect()
     }
+}
+
+/// A stimulus's id and the ids of the versions it replaces, newest first, back to its
+/// first version: one request whatever route or format it came by, since its id is the
+/// hash of its content key (§10), and whatever edits it had at its source. The versions
+/// it replaces are followed through `stored`.
+fn versions(stimulus: &Event, stored: &[Event]) -> Vec<EventId> {
+    let mut out = vec![stimulus.id.clone()];
+    let mut replaces = stimulus.supersedes.as_ref();
+    while let Some(id) = replaces
+        && !out.contains(id)
+    {
+        out.push(id.clone());
+        replaces = stored
+            .iter()
+            .find(|e| e.id == *id)
+            .and_then(|e| e.supersedes.as_ref());
+    }
+    out
 }
 
 /// A frame's seed, from the stimulus and the template, so the same question gives the

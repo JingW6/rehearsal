@@ -77,9 +77,10 @@ for k in [2, 2, 2, 3, 3, 3, 3]:
         {
             "p": probs,
             "outcome": y,
-            # Summed over every outcome, as the kernel's ledger does.
+            # Half the squared error summed over every outcome, as the kernel's ledger
+            # does (issue #58): for two outcomes, (p - y) ** 2.
             "brier": float(
-                brier_score_loss([y], [p], labels=labels, scale_by_half=False)
+                brier_score_loss([y], [p], labels=labels, scale_by_half=True)
             ),
             "log": float(log_loss([y], [p], labels=labels)),
         }
@@ -291,8 +292,8 @@ truth = rng.uniform(0.1, 0.9, 60)
 outcome = rng.uniform(size=60) < truth
 weak = np.clip(truth + rng.normal(0, 0.25, 60), 0.01, 0.99)
 strong = np.clip(truth + rng.normal(0, 0.08, 60), 0.01, 0.99)
-brier_weak = 2 * (weak - outcome) ** 2
-brier_strong = 2 * (strong - outcome) ** 2
+brier_weak = (weak - outcome) ** 2
+brier_strong = (strong - outcome) ** 2
 gap = stats.bootstrap(
     (brier_weak, brier_strong),
     lambda a, b, axis: np.mean(a - b, axis=axis),

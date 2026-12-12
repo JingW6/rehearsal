@@ -33,6 +33,7 @@ pub mod events;
 pub mod folder;
 mod guard;
 pub mod ingest_routes;
+pub mod judge_routes;
 mod routes;
 mod run;
 pub mod screens;
