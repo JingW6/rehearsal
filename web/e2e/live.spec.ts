@@ -148,9 +148,10 @@ test("an earlier reply updates the same forecast in the browser, CSV and CLI", a
   expect(await drop()).toBe(1);
   await expect(maya.first()).toContainText("Yes, 15 m");
   await expect(maya.first()).toContainText("score unchanged");
-  await expect(maya.first().locator("[data-score]")).toContainText("0.29");
+  // 62% that came true, (p − y)²: 0.1444, the same before and after the correction.
+  await expect(maya.first().locator("[data-score]")).toContainText("0.14");
   await expect(maya.nth(1)).toContainText("Yes, 2 h");
-  await expect(maya.nth(1).locator("s")).toHaveText("0.29");
+  await expect(maya.nth(1).locator("s")).toHaveText("0.14");
   expect(await tiles.innerText()).toBe(before);
   await expect(panel(page, "ledger", "reliability")).toContainText("2 forecasts");
 
@@ -161,8 +162,8 @@ test("an earlier reply updates the same forecast in the browser, CSV and CLI", a
   const cli = execFileSync(join(ROOT, "target", "debug", "rehearsal"), ["--data", live.data, "ledger"], { encoding: "utf8" });
   const lines = cli.split("\n").filter((line) => line.startsWith("Maya:"));
   expect(lines).toHaveLength(2);
-  expect(lines[0]).toMatch(/Yes, 15 m.*0\.29.*correction/);
-  expect(lines[1]).toMatch(/Yes, 2 h.*0\.29.*superseded/);
+  expect(lines[0]).toMatch(/Yes, 15 m.*0\.14.*correction/);
+  expect(lines[1]).toMatch(/Yes, 2 h.*0\.14.*superseded/);
 
   expect(await drop()).toBe(0);
   expect(await csv()).toBe(exported);
