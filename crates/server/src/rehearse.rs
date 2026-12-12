@@ -129,7 +129,7 @@ fn link(shared: &Shared, person: &EntityId) -> String {
 /// marked sensitive, and no source, nor the default or work endpoint, names the local
 /// model, the person is treated as local-only. Package 3.4's Entity card decides it per
 /// source the person's records came from; this is never looser than that.
-fn local_only(shared: &Shared) -> Result<bool, Response> {
+pub(crate) fn local_only(shared: &Shared) -> Result<bool, Response> {
     let Ok(settings) = settings::read(shared.root()) else {
         return Ok(true);
     };

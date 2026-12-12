@@ -1,0 +1,246 @@
+//! §11. MCP is an allow-list over authenticated server routes. Never accept
+//! a caller-selected path, terminal/page flag, tool definition or cached payload.
+mod tools;
+use crate::{Route, RouteModule, Shared, folder};
+use advisor::{rehearse::Wire, runs::Runner};
+use axum::{
+    Json,
+    extract::{Path, State},
+    http::StatusCode,
+    response::{IntoResponse, Response},
+};
+use reqwest::blocking::Client;
+use serde_json::{Value, json};
+use std::{io, path::PathBuf, time::Duration};
+
+pub fn routes<V: Wire + 'static>() -> RouteModule {
+    RouteModule {
+        name: "mcp",
+        routes: vec![
+            Route::get("/mcp/jobs/{job}", job::<V>),
+            Route::get("/mcp/jobs/{job}/{situation}/{seed}", one::<V>),
+            Route::post("/mcp/document", document),
+        ],
+    }
+}
+async fn job<V: Wire + 'static>(State(s): State<Shared>, Path(job): Path<String>) -> Response {
+    gated::<V>(s, job, None).await
+}
+async fn one<V: Wire + 'static>(
+    State(s): State<Shared>,
+    Path((job, sit, seed)): Path<(String, String, u32)>,
+) -> Response {
+    gated::<V>(s, job, Some((sit, seed))).await
+}
+async fn gated<V: Wire + 'static>(s: Shared, job: String, run: Option<(String, u32)>) -> Response {
+    // Never serialize Runner::shown directly. Completed jobs return an
+    // immutable cache, while permission to read the result changes over time.
+    let result = tokio::task::spawn_blocking(move || -> anyhow::Result<Value> {
+        let world = crate::wire::world(s.db()).map_err(anyhow::Error::msg)?;
+        let runner = Runner::new(s.db(), &world)?;
+        let plan = runner.plan(&job)?;
+        let shown = runner.shown(&job, s.now())?;
+        let progress = json!({
+            "job":job, "state":shown.state, "partial":shown.partial
+        });
+        let data = match run {
+            Some((sit, seed)) => {
+                crate::decision::runs::simulation::<V>(&s, &sit, seed, Some(&job))?
+            }
+            None => json!(shown),
+        };
+        let voice = plan
+            .frame
+            .setup
+            .behaviours
+            .iter()
+            .any(|b| b.form == forms::voice::VOICE.form);
+        if crate::rehearse::local_only(&s).unwrap_or(true)
+            && (voice || !crate::decision::runs::speakers(&s, &job)?.is_empty())
+        {
+            let link = format!(
+                "http://127.0.0.1:{}/chat/{}",
+                s.info().port,
+                plan.ask.subject
+            );
+            return Ok(json!({"link":link}));
+        }
+        if let Some(why) = crate::decision::runs::withheld::<V>(&s, &plan, &job)? {
+            let mut withheld = progress;
+            withheld["withheld"] = json!(why);
+            return Ok(withheld);
+        }
+        Ok(data)
+    })
+    .await;
+    match result {
+        Ok(Ok(data)) => Json(data).into_response(),
+        _ => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({"error":"No accessible run for this ID."})),
+        )
+            .into_response(),
+    }
+}
+
+async fn document(State(s): State<Shared>, Json(q): Json<Value>) -> Response {
+    let result = tokio::task::spawn_blocking(move || -> anyhow::Result<Value> {
+        use kernel::{api::Source, nouns::SourceId};
+        use sources::live::{Config, Http, Kind, Reader};
+        let now = s.now();
+        let (id, reader): (_, Box<dyn Source>) = match (q["link"].as_str(), q["text"].as_str()) {
+            (Some(link), None) => {
+                sources::live::link::public_url(link).map_err(anyhow::Error::msg)?;
+                let config = Config {
+                    kind: Kind::Link,
+                    address: link.into(),
+                    ..Default::default()
+                };
+                (
+                    SourceId::new("links"),
+                    Box::new(Reader::new(config, &Http, now)),
+                )
+            }
+            (None, Some(text)) if !text.is_empty() => (
+                SourceId::new("notes"),
+                Box::new(sources::live::Note::new(text, now)),
+            ),
+            _ => anyhow::bail!("Supply one public link or one note."),
+        };
+        let book = privacy::Book::open(s.db())?;
+        book.add_export(&id, now)?;
+        // Keep one-off documents from advancing a live connector's cursor
+        // when the user has already named it "notes" or "links".
+        anyhow::ensure!(!crate::live::configured(s.root(), &id)?, "Source in use");
+        let scope = book.get(&id)?.unwrap();
+        scope
+            .may_read(privacy::Route::Handoff)
+            .map_err(anyhow::Error::msg)?;
+        let report = ingest::job::sync(
+            s.db(),
+            vec![(id, reader)],
+            crate::wire::hooks::<crate::wire::Played>(s.db()).as_ref(),
+            now,
+        )?;
+        anyhow::ensure!(
+            report.failed.is_empty(),
+            "Could not read this document. Supply a public link to UTF-8 text."
+        );
+        s.events().publish("ingest", json!({}));
+        Ok(json!(report))
+    })
+    .await;
+    match result {
+        Ok(Ok(data)) => Json(data).into_response(),
+        _ => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({"error":"Cannot read the document. Check its scope, format and address."})),
+        )
+            .into_response(),
+    }
+}
+
+pub struct Door {
+    root: PathBuf,
+    http: Client,
+    only: Option<String>,
+}
+fn error(id: &Value, code: i32, message: &str) -> Value {
+    json!({"jsonrpc":"2.0","id":id,"error":{"code":code,"message":message}})
+}
+impl Door {
+    pub fn new(root: &std::path::Path, only: Option<String>) -> io::Result<Self> {
+        let http = Client::builder()
+            .no_proxy()
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(Duration::from_secs(300))
+            .build()
+            .map_err(io::Error::other)?;
+        Ok(Self {
+            root: root.into(),
+            http,
+            only,
+        })
+    }
+    pub fn request(&self, line: &[u8]) -> Option<Value> {
+        let Ok(q) = serde_json::from_slice::<Value>(line) else {
+            return Some(error(&Value::Null, -32700, "Parse error"));
+        };
+        let id = &q["id"];
+        if q["jsonrpc"] != "2.0" || !q["method"].is_string() {
+            return Some(error(id, -32600, "Invalid request"));
+        }
+        q.get("id")?;
+        let params = &q["params"];
+        let result = match q["method"].as_str()? {
+            "initialize" => {
+                json!({"protocolVersion":match params["protocolVersion"].as_str(){Some("2025-11-25")=>"2025-11-25",Some("2025-03-26")=>"2025-03-26",_=>"2025-06-18"},
+                "capabilities":{"tools":{}},"serverInfo":{"name":"rehearsal","version":env!("CARGO_PKG_VERSION")}})
+            }
+            "ping" => json!({}),
+            "tools/list" => json!({"tools":tools::list(self.only.is_some())}),
+            "tools/call" => {
+                let name = params["name"].as_str().unwrap_or_default();
+                let args = params
+                    .get("arguments")
+                    .cloned()
+                    .unwrap_or_else(|| json!({}));
+                match self.call(name, args) {
+                    Ok(value) => {
+                        // Only one projection. The local-only case must not
+                        // include even a mode, draft, sample count or reason.
+                        let (text, data) = if value["local_only"] == true
+                            || value["link"].is_string()
+                                && value.as_object().is_some_and(|o| o.len() == 1)
+                        {
+                            let link = value["link"].as_str().unwrap_or_default();
+                            (link.to_string(), json!({"link":link}))
+                        } else {
+                            let data = if value.is_object() {
+                                value
+                            } else {
+                                json!({"result":value})
+                            };
+                            (data.to_string(), data)
+                        };
+                        json!({"content":[{"type":"text","text":text}],"structuredContent":data,"isError":false})
+                    }
+                    Err(why) => json!({"content":[{"type":"text","text":why}],"isError":true}),
+                }
+            }
+            _ => return Some(error(id, -32601, "Method not found")),
+        };
+        Some(json!({"jsonrpc":"2.0","id":id,"result":result}))
+    }
+    fn send(
+        &self,
+        path: &str,
+        body: Option<&Value>,
+        bytes: Option<Vec<u8>>,
+    ) -> Result<Value, String> {
+        let file = folder::read_server_file(&self.root).ok_or("Server unavailable.")?;
+        let url = format!("http://127.0.0.1:{}{path}", file.port);
+        let req = if let Some(data) = bytes {
+            self.http.post(url).body(data)
+        } else if let Some(body) = body {
+            self.http.post(url).json(body)
+        } else {
+            self.http.get(url)
+        };
+        let reply = req
+            .bearer_auth(file.token)
+            .send()
+            .map_err(|_| "Cannot reach Rehearsal.")?;
+        let ok = reply.status().is_success();
+        let data: Value = reply
+            .json()
+            .map_err(|_| "Invalid response from Rehearsal.")?;
+        if !ok {
+            return Err(data["error"]
+                .as_str()
+                .unwrap_or("Rehearsal refused this operation.")
+                .into());
+        }
+        Ok(data)
+    }
+}

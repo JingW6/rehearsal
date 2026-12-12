@@ -6,6 +6,7 @@ import { Btn, Head } from "../app/common";
 import { Panel } from "../parts/Panel";
 import { StateBadge } from "../parts/Badge";
 import { Table } from "../parts/Table";
+import { connectors, LiveSource } from "./LiveSource";
 import { Figures } from "../parts/Lists";
 
 /**
@@ -95,12 +96,13 @@ type Count = { added?: number };
 async function syncNow(): Promise<string> {
   const res = await fetch("/sync", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
   if (!res.ok) return `Sync failed: ${await refusal(res)}.`;
-  const r = (await res.json()) as { sources?: { source: string; counts: Count }[]; failed?: [string, string][] };
+  const r = (await res.json()) as { sources?: { source: string; counts: Count }[]; failed?: [string, string][]; handoff?: string[] };
   const read = r.sources ?? [];
   const failed = r.failed ?? [];
   const added = read.reduce((n, s) => n + (s.counts.added ?? 0), 0);
   if (failed.length > 0) return `Sync failed for ${failed.map(([s]) => s).join(", ")}.`;
-  if (read.length === 0) return "Synced: no source reads by itself yet. Add an export file to bring in more.";
+  if (r.handoff?.length) return `Hand-off ran for ${r.handoff.join(", ")}. Check each source for its result.`;
+  if (read.length === 0) return "Sync finished. No sources were due or enabled.";
   return `Synced ${read.length} ${read.length === 1 ? "source" : "sources"}: ${added} new ${added === 1 ? "record" : "records"}.`;
 }
 
@@ -126,6 +128,8 @@ export function Sources({ which }: { which: string }) {
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [over, setOver] = useState(false);
+  const [kind, choose] = useState<keyof typeof connectors>("file");
+  const [adding, add] = useState(false);
   const chooser = useRef<HTMLInputElement>(null);
   const email = useRef<HTMLInputElement>(null);
   const run = async (work: () => Promise<string>) => {
@@ -164,7 +168,7 @@ export function Sources({ which }: { which: string }) {
       <Head
         title="Sources"
         summary={vs.status === "failed" ? `Could not load this screen. ${vs.error}` : live
-          ? "Read-only. For mail, enter your email addresses in Inbox before choosing Add a source."
+          ? "Choose a source type, then Add a source. Each connection is read-only."
           : "Read-only. Each source lists exactly which people and channels it may read."}
         actions={
           <>
@@ -178,7 +182,12 @@ export function Sources({ which }: { which: string }) {
             </button>
             {live ? (
               <>
-                <button className="btn btn-p" type="button" disabled={busy} onClick={() => chooser.current?.click()}>
+                <select className="btn source-type" aria-label="Source type" disabled={busy}
+                  value={kind} onChange={(e) => { choose(e.target.value as keyof typeof connectors); add(false); }}>
+                  {Object.entries(connectors).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+                </select>
+                <button className="btn btn-p" type="button" disabled={busy}
+                  onClick={() => kind === "file" ? chooser.current?.click() : add(true)}>
                   Add a source
                 </button>
                 <input
@@ -205,7 +214,7 @@ export function Sources({ which }: { which: string }) {
         </p>
       )}
       <div className="stack">
-        <Panel id="sources.sources" title="Sources" headless flush panel={p((v) => v.panels.sources)} isEmpty={(d) => d.rows.length === 0} empty={live ? "No source yet. Start with Add a source: choose a mail, calendar or bank export, and it is read at once." : "No source is connected. Add one, or drop an export into the inbox."}>
+        <Panel id="sources.sources" title="Sources" headless flush panel={p((v) => v.panels.sources)} isEmpty={(d) => d.rows.length === 0} empty={live ? "No source yet. Choose Add a source to connect an account or import an export file." : "No source is connected. Add one, or drop an export into the inbox."}>
           {(d) => (
             <>
               <Table className="srcs" label="Sources" head={["Source", "How it connects", "Scope", { label: "Records", className: "num" }, "Last sync", "State"]}>
@@ -225,6 +234,14 @@ export function Sources({ which }: { which: string }) {
                     <td>
                       <StateBadge badge={r.state} />
                       {r.stateNote && <small>{r.stateNote}</small>}
+                      {live && Object.values(connectors).includes(r.how) && !(r.how === "Hand-off" && r.area?.includes("sensitive")) && (
+                        <button className="btn btn-s" disabled={busy} onClick={() => run(async () => {
+                          const action = r.state.text === "Off" ? "enable" : "disable";
+                          const res = await fetch("/scope", { method: "POST", headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ action, source: r.name }) });
+                          return res.ok ? `${r.name} turned ${action === "enable" ? "on" : "off"}.` : refusal(res);
+                        })}>{r.state.text === "Off" ? "Turn on" : "Turn off"}</button>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -241,12 +258,14 @@ export function Sources({ which }: { which: string }) {
           <Panel
             id="sources.inbox"
             title="Inbox"
-            note={live ? "drop a file here or choose Add a source" : "drop a file, paste a link, or let a coding agent push records"}
+            note={live ? (adding ? "add a read-only connection" : "drop a file here or choose Add a source") : "drop a file, paste a link, or let a coding agent push records"}
             panel={p((v) => v.panels.inbox)}
             isEmpty={(d) => !live && d.items.length === 0}
             empty="The inbox is empty. Drop a file into ~/Rehearsal/inbox."
           >
-            {(d) => live ? (
+            {(d) => live && adding ? (
+              <LiveSource key={kind} kind={kind} close={(message) => { add(false); setNote(message ?? null); }} />
+            ) : live ? (
               <div className="inbox-import">
                 <p>Mail, calendar and bank exports are read at once. Only unrestricted sources keep a copy in the inbox folder.</p>
                 <div className="actions">

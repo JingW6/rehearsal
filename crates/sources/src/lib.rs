@@ -3,7 +3,9 @@
 //!
 //! - [`files`]: importers for exports and files. The route with full history, no
 //!   approval and no account risk.
+//! - [`live`]: scheduled read-only connections and one-off documents.
 
 #![forbid(unsafe_code)]
 
 pub mod files;
+pub mod live;

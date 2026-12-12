@@ -194,3 +194,48 @@ test("a view the server fills still shows its failure in words when it cannot be
   expect(seen.errors).toEqual([expect.stringContaining("500")]);
   seen.errors.length = 0;
 });
+
+test("configure a work source, inspect its scope and keep sensitive hand-off off", async ({ page, up }) => {
+  await enter(page, up);
+  await page.getByRole("link", { name: "Sources", exact: true }).click();
+  await page.getByLabel("Source type").selectOption("handoff");
+  await page.getByRole("button", { name: "Add a source" }).click();
+  await page.getByLabel("Source name").fill("office");
+  await page.getByLabel("Account").fill("me@example.test");
+  await page.getByLabel("Read access").selectOption("person");
+  await page.getByLabel("Allowed person").fill("ann@example.test");
+  await page.getByLabel("Sensitive").check();
+  await expect(page.getByLabel("Model endpoint")).toHaveValue("local");
+  await page.getByRole("button", { name: "Save source" }).click();
+  const row = page.getByRole("row").filter({ hasText: "office" });
+  await expect(row).toContainText("1 person");
+  await expect(row).toContainText("Off");
+  await expect(row).toContainText("sensitive");
+  await page.reload();
+  await expect(row).toContainText("Hand-off");
+  await expect(row).toContainText("local");
+  await page.getByRole("button", { name: "Sync now" }).click();
+  await expect(row).toContainText("Off");
+});
+
+test("sign-in stays on the local screen until approved and has recovery instructions", async ({ page, up }) => {
+  await enter(page, up);
+  await page.getByRole("link", { name: "Sources", exact: true }).click();
+  await page.getByLabel("Source type").selectOption("graph_mail");
+  await page.getByRole("button", { name: "Add a source" }).click();
+  await page.getByLabel("Source name").fill("work-inbox");
+  await page.getByLabel("Account").fill("me@example.test");
+  await page.getByLabel("Entra client ID").fill("invented-app");
+  await page.getByRole("button", { name: "Continue to sign-in" }).click();
+  const href = await page.getByRole("link", { name: "Sign in to Outlook" }).getAttribute("href");
+  expect(new URL(href!).searchParams.get("scope")).toBe("offline_access Mail.Read");
+  const row = page.getByRole("row").filter({ hasText: "work-inbox" });
+  await expect(row).toContainText("Sign-in needed");
+  await expect(row).toContainText("Off");
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await row.getByText("Turn on").click();
+  await page.getByRole("button", { name: "Sync now" }).click();
+  await expect(row).toContainText("Needs attention");
+  await expect(row).toContainText("reconnect");
+  await expect(page.locator("body")).not.toContainText("invented-app");
+});
