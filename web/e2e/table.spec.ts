@@ -82,19 +82,9 @@ test.describe("phone", () => {
       await open(page, path);
       const region = page.locator(".tbl-scroll");
       await region.evaluate((el) => el.scrollIntoView({ block: "start" }));
-      const box = (await region.boundingBox())!;
-      const cdp = await page.context().newCDPSession(page);
-      for (let i = 0; i <= 6; i++) {
-        await cdp.send("Input.dispatchTouchEvent", {
-          type: i ? "touchMove" : "touchStart",
-          touchPoints: [{ x: box.x + box.width - 20 - i * 20, y: box.y + 60 }],
-        });
-      }
-      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-      await expect.poll(() => region.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+      const position = () => region.evaluate((el) => el.scrollLeft);
       const left = page.getByRole("button", { name: "Scroll left" });
       const right = page.getByRole("button", { name: "Scroll right" });
-      for (let i = 0; i < 6 && await region.evaluate((el) => el.scrollLeft > 0); i++) await left.tap();
       await expect(left).toBeDisabled();
 
       const seen = new Set<number>();
@@ -111,7 +101,9 @@ test.describe("phone", () => {
         });
         visible.forEach((index) => seen.add(index));
         if (await region.evaluate((el) => el.scrollLeft + el.clientWidth >= el.scrollWidth)) break;
+        const before = await position();
         await right.tap();
+        await expect.poll(position).toBeGreaterThan(before);
       }
       await expect(right).toBeDisabled();
       expect(seen.size).toBe(await headers.count());
@@ -119,6 +111,24 @@ test.describe("phone", () => {
         const score = region.getByRole("columnheader", { name: "Score" });
         expect(await score.evaluate((el) => el.getBoundingClientRect().left >= el.closest("tr")!.cells[0].getBoundingClientRect().right)).toBe(true);
       }
+      const end = await position();
+      await left.tap();
+      await expect.poll(position).toBeLessThan(end);
+
+      // Swipe last so momentum cannot race a subsequent button tap.
+      await region.evaluate((el) => (el.scrollLeft = 0));
+      await expect(left).toBeDisabled();
+      const box = (await region.boundingBox())!;
+      const cdp = await page.context().newCDPSession(page);
+      for (let i = 0; i <= 6; i++) {
+        await cdp.send("Input.dispatchTouchEvent", {
+          type: i ? "touchMove" : "touchStart",
+          touchPoints: [{ x: box.x + box.width - 20 - i * 20, y: box.y + 60 }],
+        });
+      }
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await expect.poll(position).toBeGreaterThan(0);
+      await expect(left).toBeEnabled();
     });
   }
 });
