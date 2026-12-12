@@ -1,13 +1,23 @@
-// Done-when 5: each screen works from 720 px wide up with no sideways scrolling of the
-// page. A wide table may scroll inside its panel.
+// #15 and #66: a wide table may scroll inside its panel. The page must fit,
+// including a phone and the CSS viewport of a 780 × 900 window at 200% zoom.
 import { PAGES, expect, open, test } from "./support";
 
-for (const width of [720, 1080, 1440]) {
-  test.describe(`${width} px wide`, () => {
-    test.use({ viewport: { width, height: 900 } });
+for (const { width, height = 900, scale = 1 } of [
+  { width: 390, height: 844 },
+  { width: 390, height: 450, scale: 2 },
+  { width: 720 }, { width: 1080 }, { width: 1440 },
+]) {
+  test.describe(`${width} px wide at ${scale}x`, () => {
+    test.use({ viewport: { width, height }, deviceScaleFactor: scale });
     for (const p of PAGES) {
       test(p.name, async ({ page }) => {
         await open(page, p.path);
+        await page.evaluate(() => document.fonts.ready);
+        if (width < 720) {
+          const nav = await page.getByRole("navigation", { name: "Screens" }).boundingBox();
+          const main = await page.locator("main").boundingBox();
+          expect(nav!.y + nav!.height, "navigation above the screen").toBeLessThanOrEqual(main!.y);
+        }
         const m = await page.evaluate(() => ({
           scroll: document.documentElement.scrollWidth,
           inner: window.innerWidth,

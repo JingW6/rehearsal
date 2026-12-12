@@ -4,6 +4,12 @@ Screen source, built to static files inside the binary (design §06, §09). Pack
 
 TypeScript and React, built by Vite to `dist/`. Node is needed to build, never to run. Charts and the World graph are hand-drawn SVG. Fonts are bundled; the screens make no request off the machine.
 
+## Screen width
+
+The screens support viewports from 390 CSS pixels wide, including a 780 px window at 200% browser zoom. Below 720 px the navigation moves above the screen. Wider windows keep the sidebar.
+
+When columns are out of view, a note above the table tells you which way to scroll. Swipe across the table, use the arrow buttons, or Tab to the table and press the left or right arrow key. The first column stays in view so you can match a score or state to its row.
+
 ## Commands
 
 ```bash
@@ -23,7 +29,7 @@ npm run check      # typecheck, build, unit tests, e2e
 | `build` | `tsc --noEmit`, then `vite build` to `dist/` |
 | `schema` | Writes `schema/*.schema.json` from the types in `src/view/` |
 | `test` | Vitest: schemas are fresh and every fixture validates; token contrast and colour names; shared parts |
-| `e2e` | Playwright over `dist/` on 127.0.0.1, any other request fails the test: screens, four states, features, settings links, keyboard, contrast, 720 px layout |
+| `e2e` | Playwright over `dist/` on 127.0.0.1, any other request fails the test. Covers screens, four states, features, settings links, keyboard, touch, contrast and layouts from 390 to 1,440 px. |
 | `shots` | Each screen beside the §09 mock-up, light and dark, into `shots/`. The committed copies are the review evidence for package 1.5; rerun after a visual change. |
 
 `e2e` and `shots` read `dist/`, so build first. Playwright is pinned to 1.64.1 to match the Chromium already in `~/Library/Caches/ms-playwright`.
