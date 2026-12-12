@@ -750,6 +750,9 @@ impl<'a> Advisor<'a> {
             return Ok(());
         };
         let runner = Runner::new(self.db, self.world)?;
+        if !played(&runner, &job)? {
+            return Ok(());
+        }
         let shown = runner.shown(&job, now)?;
         if shown.state != "done" {
             return Ok(());
@@ -1127,6 +1130,13 @@ fn ranked(world: &World, s: &Situation) -> BTreeMap<String, f64> {
         })
         .map(|(k, w)| (k.clone(), *w))
         .collect()
+}
+
+/// Whether a run set is done. Until then, what 4.1 shows is partial shares worked out
+/// over every run kept so far, which grows with the runs; nothing here uses partial
+/// shares, so they are not asked for.
+pub(super) fn played(runner: &Runner<'_>, job: &str) -> Result<bool> {
+    Ok(!runner.open()?.iter().any(|(open, _)| open == job))
 }
 
 /// A firing already has its situation: one was raised from the same record; one for the
