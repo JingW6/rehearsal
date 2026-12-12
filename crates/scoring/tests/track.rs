@@ -188,6 +188,32 @@ fn calibration_waits_for_50_scored_forecasts_and_what_is_committed_is_what_is_di
     assert_eq!(p_yes(&opened[0].forecast.distribution), 0.9);
 
     let (db, ps, ys) = a_week_of("calibration-50", 50);
+    // Late evidence on the first of the 50 changes neither the sample nor its order.
+    let before = Ledger::read(&db.db, Time::LATEST).unwrap();
+    let first = &before.forecasts()[0];
+    let setup = first.frame.setup.digest();
+    deliver(
+        &db,
+        &s,
+        &Stub::default(),
+        &received("earlier", mon("09:05"), "chat", MAYA),
+        t("2026-03-08T12:00:00Z"),
+    );
+    let revised = Ledger::read(&db.db, Time::LATEST).unwrap();
+    assert_eq!(
+        revised.current(&first.id).unwrap().cites,
+        [EventId::new("earlier")]
+    );
+    assert_eq!(
+        scoring::calibrate::calibration(&revised, &setup, monday)
+            .unwrap()
+            .fitted_on,
+        50
+    );
+    assert_eq!(
+        scoring::calibrate::display(&revised, &setup, monday),
+        scoring::calibrate::display(&before, &setup, monday)
+    );
     let (opened, _) = deliver(
         &db,
         &s,
