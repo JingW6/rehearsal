@@ -108,11 +108,7 @@ fn put_step(
 }
 
 fn text_of(value: &Value) -> String {
-    match value {
-        Value::Text(t) => t.clone(),
-        Value::Bool(b) => b.to_string(),
-        Value::Number(n) => n.to_string(),
-    }
+    value.to_string()
 }
 
 impl Memory<'_> {

@@ -1,5 +1,5 @@
 import { Component, useCallback, useState, type ReactNode } from "react";
-import type { ForecastPage, Forecasts, LedgerRow, LedgerView, Panel as PanelState, Reliability, Said } from "../view";
+import type { ForecastGuidance, ForecastPage, Forecasts, LedgerRow, LedgerView, Panel as PanelState, Reliability, Said } from "../view";
 import { isLive, pick, useView } from "../data/source";
 import { Frame } from "../app/App";
 import { Btn, Buttons, Head } from "../app/common";
@@ -11,6 +11,27 @@ import { Figures } from "../parts/Lists";
 /** What a forecast said, in its answer shape: a probability, or a range. */
 function said(s: Said) {
   return s.shape === "outcomes" ? `${s.p}%` : `${s.lo} to ${s.hi} ${s.unit}`;
+}
+
+function emptyForecasts(guide?: ForecastGuidance): string {
+  if (guide?.state === "historical") {
+    return "Only historical forecasts were recorded. They count toward backtests and stay out of live scores. For a live forecast, add new sent mail before the reply window closes.";
+  }
+  if (guide?.state !== "empty") return "No forecasts yet. Each prediction is written here before its answer is known.";
+  const { messages, setup } = guide;
+  const pack = "No pack in this folder forecasts replies. Pack setup is unavailable in this version.";
+  if (messages !== "sent") {
+    const next = messages === "none"
+      ? "No messages are stored yet. In Sources, enter your email addresses and choose a new export that includes sent mail."
+      : "Messages were imported, but none were recognized as sent by you. Enter your email addresses in Sources before your next import of new mail.";
+    return setup === "noPack" ? `${next}\n${pack}` : next;
+  }
+  if (setup === "noPack") return `Sent messages recognized. ${pack} You can review your import in Sources.`;
+  if (setup === "noRecipient") {
+    return "Sent messages recognized. No recipient matches a person modeled for replies. Recipient setup is unavailable in this version. You can review your import in Sources.";
+  }
+  const known = setup === "available" ? "A recipient matches the current setup." : "Sent messages recognized.";
+  return `${known} The stored records don’t show why no live forecast opened. Review your sources and their scope.`;
 }
 
 function Result({ r }: { r: LedgerRow }) {
@@ -195,6 +216,8 @@ export function Ledger({ which }: { which: string }) {
   }, [request]);
   const vs = useView<LedgerView>("ledger", undefined, which, isLive() ? query : undefined);
   const p = <T,>(f: (v: LedgerView) => PanelState<T>) => pick(vs, f);
+  const forecasts = p((v) => v.panels.forecasts);
+  const guide = forecasts.status === "ready" ? forecasts.data.guidance : undefined;
   return (
     <Frame vs={vs} title="Ledger" settings={vs.status === "ready" ? vs.view.settings : undefined}>
       <Head
@@ -211,7 +234,7 @@ export function Ledger({ which }: { which: string }) {
         }
       />
       <div className="stack">
-        <Panel id="ledger.tiles" title="Scores at a glance" bare className="tiles" panel={p((v) => v.panels.tiles)} isEmpty={(d) => d.tiles.length === 0} empty="No forecast has been written yet.">
+        <Panel id="ledger.tiles" title="Scores at a glance" bare className="tiles" panel={p((v) => v.panels.tiles)} isEmpty={(d) => d.tiles.length === 0} empty={isLive() ? "No live forecasts to score yet." : "No forecast has been written yet."}>
           {(d) =>
             d.tiles.map((t) => (
               <Card key={t.label} className="tile">
@@ -222,9 +245,24 @@ export function Ledger({ which }: { which: string }) {
             ))
           }
         </Panel>
-        <Panel id="ledger.forecasts" title="Forecasts" note="newest first" flush panel={p((v) => v.panels.forecasts)} isEmpty={(d) => d.rows.length === 0} empty="No forecasts yet. Each prediction is written here before its answer is known.">
+        <Panel
+          id="ledger.forecasts"
+          title="Forecasts"
+          note={guide ? <Btn action={{ label: "Open Sources", href: "/sources" }} small /> : "newest first"}
+          flush
+          panel={forecasts}
+          isEmpty={(d) => d.rows.length === 0}
+          empty={emptyForecasts(guide)}
+        >
           {(d) => (
-            <ForecastTable data={d} through={request.through} go={go} />
+            <>
+              <ForecastTable data={d} through={request.through} go={go} />
+              {guide?.state === "awaitingReply" && (
+                <p className="panel-f src" style={{ margin: 0 }}>
+                  Waiting for a reply. When you have newer mail, add it in Sources to check for a response.
+                </p>
+              )}
+            </>
           )}
         </Panel>
         <div className="two">

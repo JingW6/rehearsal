@@ -12,7 +12,7 @@
 
 use std::collections::BTreeMap;
 
-use kernel::ledger::Score;
+use kernel::ledger::{Loss, Score};
 use kernel::nouns::{BehaviourId, EntityId, KindId, QuestionTemplateId, Time, Value};
 use kernel::questions::Distribution;
 use kernel::schema::{BehaviourDef, Grounding, Schema, Target};
@@ -54,12 +54,12 @@ pub struct Selection {
     pub active: BTreeMap<(KindId, Target), BehaviourId>,
 }
 
-/// A question, the same under every set-up: its template, subject and opening.
-type QuestionKey = (QuestionTemplateId, EntityId, Time);
+/// A shared question has the same template, subject, opening and decimal unit.
+type QuestionKey = (QuestionTemplateId, EntityId, Time, Option<String>);
 
 /// The mean score of each question scored under a set-up that holds `behaviour`.
-fn scores_under(ledger: &Ledger, behaviour: &BehaviourId) -> BTreeMap<QuestionKey, f64> {
-    let mut sums: BTreeMap<QuestionKey, (f64, usize)> = BTreeMap::new();
+fn scores_under(ledger: &Ledger, behaviour: &BehaviourId) -> BTreeMap<QuestionKey, Loss> {
+    let mut groups: BTreeMap<QuestionKey, Vec<&Loss>> = BTreeMap::new();
     for f in ledger.forecasts() {
         if !f
             .frame
@@ -74,14 +74,19 @@ fn scores_under(ledger: &Ledger, behaviour: &BehaviourId) -> BTreeMap<QuestionKe
             continue;
         };
         let q = &f.question;
-        let sum = sums
-            .entry((q.template.clone(), q.subject.clone(), q.opened))
-            .or_default();
-        sum.0 += score.value;
-        sum.1 += 1;
+        groups
+            .entry((
+                q.template.clone(),
+                q.subject.clone(),
+                q.opened,
+                q.answer.decimal_unit().map(str::to_owned),
+            ))
+            .or_default()
+            .push(&score.value);
     }
-    sums.into_iter()
-        .map(|(k, (sum, n))| (k, sum / n as f64))
+    groups
+        .into_iter()
+        .filter_map(|(k, values)| Some((k, Loss::mean(values)?)))
         .collect()
 }
 
@@ -97,7 +102,7 @@ pub fn select(schema: &Schema, ledger: &Ledger) -> Selection {
     let simpler = |b: &BehaviourDef| (simplicity(b.grounding), b.behaviour.clone());
     let mut active = BTreeMap::new();
     for (governed, candidates) in groups {
-        let scored: Vec<BTreeMap<QuestionKey, f64>> = candidates
+        let scored: Vec<BTreeMap<QuestionKey, Loss>> = candidates
             .iter()
             .map(|b| scores_under(ledger, &b.behaviour))
             .collect();
@@ -105,26 +110,31 @@ pub fn select(schema: &Schema, ledger: &Ledger) -> Selection {
             .keys()
             .filter(|k| scored.iter().all(|s| s.contains_key(*k)))
             .collect();
-        let chosen = if candidates.len() > 1 && !shared.is_empty() {
-            let mean = |s: &BTreeMap<QuestionKey, f64>| {
-                shared.iter().map(|k| s[*k]).sum::<f64>() / shared.len() as f64
-            };
-            candidates
-                .iter()
-                .zip(&scored)
-                .min_by(|(a, sa), (b, sb)| {
-                    mean(sa)
-                        .total_cmp(&mean(sb))
-                        .then_with(|| simpler(a).cmp(&simpler(b)))
-                })
-                .map(|(b, _)| *b)
-        } else {
+        // Only rank when the shared questions have a common unit. With no
+        // common mean, follow the existing no-comparison selection rule.
+        let ranked = || {
+            let mean = |s: &BTreeMap<QuestionKey, Loss>| Loss::mean(shared.iter().map(|k| &s[*k]));
+            let mut best = candidates[0];
+            let mut lowest = mean(&scored[0])?;
+            for (&candidate, scores) in candidates.iter().zip(&scored).skip(1) {
+                let loss = mean(scores)?;
+                let order = loss
+                    .partial_cmp(&lowest)?
+                    .then_with(|| simpler(candidate).cmp(&simpler(best)));
+                if order.is_lt() {
+                    best = candidate;
+                    lowest = loss;
+                }
+            }
+            Some(best)
+        };
+        let chosen = ranked().or_else(|| {
             let all = candidates.iter().copied();
             all.clone()
                 .filter(|b| b.active)
                 .min_by_key(|b| simpler(b))
                 .or_else(|| all.min_by_key(|b| simpler(b)))
-        };
+        });
         if let Some(b) = chosen {
             active.insert(governed, b.behaviour.clone());
         }
@@ -164,6 +174,9 @@ fn in_range(d: &Distribution, value: &Value) -> Option<bool> {
             }
             Some(false)
         }
+        (Distribution::Decimal { unit, points }, Value::Decimal(d)) if d.unit == *unit => {
+            Some(points[0] <= d.amount && d.amount <= points[4])
+        }
         (Distribution::Quantiles { points, .. }, Value::Number(y)) => {
             let low = (1.0 - RANGE) / 2.0;
             let near = |level: f64| {
@@ -194,11 +207,12 @@ pub fn badge(ledger: &Ledger, setup: &str) -> Option<Tier> {
     if n < SCORED_AFTER {
         return None;
     }
-    let mean =
-        |x: &dyn Fn(&Score) -> f64| settled.iter().map(|(_, _, s)| x(s)).sum::<f64>() / n as f64;
-    let score = mean(&|s| s.value);
-    if !BASELINES.iter().all(|b| score < mean(&|s| s.baselines[*b])) {
-        return None;
+    let score = Loss::mean(settled.iter().map(|(_, _, s)| &s.value))?;
+    for name in BASELINES {
+        let baseline = Loss::mean(settled.iter().map(|(_, _, s)| &s.baselines[name]))?;
+        if !score.partial_cmp(&baseline)?.is_lt() {
+            return None;
+        }
     }
     if n < CALIBRATED_AFTER {
         return Some(Tier::Scored);

@@ -19,6 +19,7 @@ use kernel::nouns::{BeliefId, BeliefState, EntityId, EventId, SourceId, Time};
 use store::rusqlite::OptionalExtension;
 
 use crate::belief::{BeliefOrigin, Filter, Held};
+use crate::card::Evidence;
 use crate::episode::Line;
 use crate::retrieve::{Item, Purpose, Query};
 use crate::text::day;
@@ -81,6 +82,8 @@ pub struct Persona {
     pub rows: Vec<PersonaRow>,
     /// Lines the person wrote, oldest first.
     pub words: Vec<Line>,
+    /// Evidence for both the rows and the person's own words, with both clocks.
+    pub drawn_from: Vec<Evidence>,
 }
 
 /// One line of text: no line breaks inside.
@@ -141,16 +144,6 @@ impl Persona {
             ));
         }
         out
-    }
-
-    /// The records the card was drawn from, with their dates, in time order.
-    pub fn drawn_from(&self) -> Vec<(EventId, Time)> {
-        let mut out: BTreeSet<(Time, EventId)> = BTreeSet::new();
-        for r in &self.rows {
-            out.extend(r.records.iter().map(|(e, at)| (*at, e.clone())));
-        }
-        out.extend(self.words.iter().map(|l| (l.at, l.record.clone())));
-        out.into_iter().map(|(at, e)| (e, at)).collect()
     }
 
     /// The label of the card as one text: the strictest rule of anything in it, and the
@@ -260,11 +253,18 @@ impl Memory<'_> {
                 &b.belief,
             ))
         });
+        let records: Vec<_> = rows
+            .iter()
+            .flat_map(|r| r.records.iter().cloned())
+            .chain(words.values().map(|l| (l.record.clone(), l.at)))
+            .collect();
+        let drawn_from = self.card_evidence(&s.person, &records)?;
         Ok(Persona {
             person: s.person.clone(),
             frame,
             rows,
             words: words.into_values().collect(),
+            drawn_from,
         })
     }
 

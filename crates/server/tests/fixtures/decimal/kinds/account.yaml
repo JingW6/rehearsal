@@ -1,0 +1,4 @@
+kind: fx/account
+version: 1
+about: An invented statement subject
+keys: [account]

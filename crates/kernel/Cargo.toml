@@ -7,6 +7,8 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+num-bigint = "0.4.8"
+num-rational = "0.4.2"
 # Replay depends on the generator: ChaCha8, version pinned exactly (section 06).
 rand_chacha = "=0.10.0"
 rand_core = "=0.10.1"

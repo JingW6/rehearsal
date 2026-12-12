@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use super::Pack;
 use super::load::read_yaml;
 use crate::engine::{self, Frame, World};
-use crate::ledger::SetupKey;
+use crate::ledger::{ObserverKey, SetupKey};
 use crate::nouns::{
     Choice, ChoiceTemplateId, Entity, EntityId, Event, QuestionTemplateId, Relation, Time, Value,
 };
@@ -259,13 +259,23 @@ pub fn load_fixtures(pack: &Pack) -> Result<Fixtures, Vec<String>> {
     }
 
     let run = raw_run.and_then(|raw| {
-        let setup = SetupKey::for_template(schema, &raw.question, None, None);
+        // The seeded run is replayed, never scored, and the kernel cannot see what a
+        // named observer reads: its question is keyed as if it read every event type.
+        let unseen: Vec<ObserverKey> = schema
+            .questions
+            .get(&raw.question)
+            .and_then(|q| q.observer.clone())
+            .map(|observer| ObserverKey {
+                observer,
+                version: String::new(),
+                reads: schema.event_types.keys().cloned().collect(),
+            })
+            .into_iter()
+            .collect();
+        let setup = SetupKey::for_template(schema, &raw.question, &unseen, None, None);
         let template = schema.choices.get(&raw.choice.template);
-        if setup.is_none() {
-            r.push(format!(
-                "fixtures/run.yaml: question {} is not declared",
-                raw.question
-            ));
+        if let Err(why) = &setup {
+            r.push(format!("fixtures/run.yaml: {why}"));
         }
         if template.is_none() {
             r.push(format!(
@@ -285,7 +295,7 @@ pub fn load_fixtures(pack: &Pack) -> Result<Fixtures, Vec<String>> {
                 recorded_at: raw.frame.recorded_at,
                 horizon: raw.frame.horizon,
                 seed: raw.frame.seed,
-                setup: setup?,
+                setup: setup.ok()?,
             },
             choice: template?.fill(raw.choice.subject),
             runs: raw.runs,

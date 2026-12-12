@@ -23,7 +23,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use kernel::api::Observer;
 use kernel::engine::World;
-use kernel::ledger::digest;
+use kernel::ledger::{ObserverKey, digest};
 use kernel::nouns::{EntityId, Event, EventId, EventType, Span, Time, Value};
 use kernel::questions::{Log, Question, Reading, VoidReason};
 
@@ -31,8 +31,21 @@ use kernel::questions::{Log, Question, Reading, VoidReason};
 /// subject arrives in the window".
 pub const REPLY: &str = "scoring/reply";
 
+/// The reply observer's version. Raise it whenever what [`ReplyObserver`] reads, or how
+/// it reads it, changes: the set-up key names it, so the change starts a new track record.
+pub const REPLY_VERSION: &str = "1";
+
 /// The envelope's type for a message (§10).
 pub const MESSAGE: &str = "message";
+
+/// The reply observer as a set-up key names it: its version, and the messages it reads.
+pub fn reply_key() -> ObserverKey {
+    ObserverKey {
+        observer: REPLY.into(),
+        version: REPLY_VERSION.into(),
+        reads: vec![EventType::new(MESSAGE)],
+    }
+}
 
 /// How far back a source counts as one that carries a person (§08 "Settling silence").
 pub const CARRIER_DAYS: i64 = 90;

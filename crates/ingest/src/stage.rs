@@ -16,6 +16,9 @@ pub enum Raw {
     None,
     /// A file handed in, read again from its path when it is kept.
     File { path: PathBuf, hash: String },
+    /// One permitted record. The path identifies the upload for recovery.
+    /// Its contents must never be used as the evidence.
+    Envelope { path: PathBuf, bytes: Vec<u8> },
     /// Bytes handed in: a hand-off item or an attachment.
     Bytes(Vec<u8>),
 }

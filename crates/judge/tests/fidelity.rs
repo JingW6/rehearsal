@@ -235,7 +235,7 @@ impl ModelPort for Model {
     }
 }
 
-/// Store each card's persona replies for every reply case and seed: the card's stance on
+/// Store each card's persona replies for every message and seed: the card's stance on
 /// the case's topic 80% of the time, otherwise any of the five.
 fn store_persona(
     stored: &Stored,
@@ -246,7 +246,7 @@ fn store_persona(
     let mut book = stored.persona.lock().unwrap();
     for (k, (text, says)) in cards.iter().enumerate() {
         stored.cards.lock().unwrap().insert(text.clone(), k);
-        for (n, case) in cases.iter().enumerate().filter(|(_, c)| c.replied()) {
+        for (n, case) in cases.iter().enumerate() {
             for seed in SEED..SEED + SAMPLES as u64 {
                 let mut rng = Rng::new(seed, (k as u64) << 32 | n as u64);
                 let stance = if rng.chance(0.8) {
@@ -541,9 +541,9 @@ fn settle_stances(db: &Arc<Db>, gateway: &Gateway, messages: &[Message]) -> BTre
         .collect()
 }
 
-/// Each person's card, built by the persona builder as of `frame(person)`, with this
+/// Each person's card, built by the persona builder as of `frame`, with this
 /// many tokens of their words.
-fn build_cards(db: &Db, people: &[Who], budget: usize, frame: impl Fn(&str) -> Time) -> Vec<Card> {
+fn build_cards(db: &Db, people: &[Who], budget: usize, frame: Time) -> Vec<Card> {
     let memory = Memory::open(db).unwrap();
     people
         .iter()
@@ -552,21 +552,12 @@ fn build_cards(db: &Db, people: &[Who], budget: usize, frame: impl Fn(&str) -> T
                 .persona(&Situation {
                     person: EntityId::new(who.name),
                     text: "the budget, launch and hiring plans".into(),
-                    frame: frame(who.name),
+                    frame,
                     budget,
                     trust: BTreeMap::new(),
                 })
                 .unwrap();
-            Card {
-                person: EntityId::new(who.name),
-                text: p.text(),
-                label: p.label(&settings()),
-                drawn_from: p
-                    .drawn_from()
-                    .into_iter()
-                    .map(|(r, at)| (r.0, at))
-                    .collect(),
-            }
+            Card::from_persona(p, &settings())
         })
         .collect()
 }
@@ -611,16 +602,23 @@ fn the_fidelity_test_runs_on_the_people_pack_end_to_end() {
     let cases = cases(&db, &messages, &stances);
     assert_eq!(cases.iter().filter(|c| c.replied()).count(), replied);
 
-    // Each card is built as of its person's cut, with room for every line they wrote
-    // before it: a builder that read past the cut would put records from the newest 20%
-    // on the card, and the harness would refuse it.
+    // Every card is used in both windows. Replay the last snapshot before either
+    // window opens, with room for every line.
     let cut = |who: &str| {
         Split::new(cases.iter().filter(|c| c.person.as_str() == who).collect())
             .unwrap()
             .check_from()
     };
-    let cards = build_cards(&db, &people, ALL, cut);
+    let first = people.iter().map(|p| cut(p.name)).min().unwrap();
+    let frame = first.plus(Span(-1));
+    let cards = build_cards(&db, &people, ALL, frame);
     for (card, who) in cards.iter().zip(&people) {
+        assert_eq!(card.recorded_at, frame);
+        assert!(
+            card.drawn_from
+                .iter()
+                .all(|e| e.at < first && e.recorded_at < first)
+        );
         for (k, topic) in TOPICS.iter().enumerate() {
             let row = format!(
                 "When you ask about the {topic} plan: {}",
@@ -634,7 +632,9 @@ fn the_fidelity_test_runs_on_the_people_pack_end_to_end() {
             );
         }
         assert!(
-            card.drawn_from.iter().any(|(r, _)| r.starts_with("re-")),
+            card.drawn_from
+                .iter()
+                .any(|e| e.record.as_str().starts_with("re-")),
             "{}",
             card.text
         );
@@ -656,7 +656,7 @@ fn the_fidelity_test_runs_on_the_people_pack_end_to_end() {
 
     // A card built past the cut carries records from the newest 20%: the harness refuses
     // it.
-    let late = build_cards(&db, &people[..1], ALL, |_| now());
+    let late = build_cards(&db, &people[..1], ALL, now());
     let mut leaky = cards.clone();
     leaky[0] = late[0].clone();
     assert!(matches!(

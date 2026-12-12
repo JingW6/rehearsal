@@ -4,8 +4,8 @@
 //!
 //! For each person with a card and 300 replies or more:
 //!
-//! 1. split their history by date, refusing to run if the card was drawn from a record
-//!    dated at or after the cut, or if the newest 20% was read within the month;
+//! 1. split their history by date, refusing to run if any card or its evidence was
+//!    unavailable before the cut, or if the newest 20% was read within the month;
 //! 2. fit the [timing layer](crate::timing) on the first 80%, and predict the last 20%:
 //!    silence on every message, the delay bucket and the stance out of five on every
 //!    reply, the stance from [`samples`](Run::samples) persona replies each;
@@ -332,7 +332,6 @@ pub fn run(run: &Run) -> Result<Report, Refused> {
             continue;
         }
         let split = Split::new(mine)?;
-        split.admit(card.drawn_from.iter().map(|(r, at)| (r.as_str(), *at)))?;
         let last = split.check(run.last_checked, run.now)?.to_vec();
         ready.push(Ok(Ready {
             card,
@@ -340,6 +339,26 @@ pub fn run(run: &Run) -> Result<Report, Refused> {
             split,
             last,
         }));
+    }
+
+    // Every card participates in every test, including controls under 300 replies.
+    // Checking them all at the earliest holdout covers every swap before any call.
+    if let Some(first) = ready
+        .iter()
+        .filter_map(|r| r.as_ref().ok())
+        .min_by_key(|r| r.split.check_from())
+    {
+        let cut = first.split.check_from();
+        for card in &cards {
+            first.split.admit(&card.drawn_from)?;
+            if card.recorded_at >= cut {
+                return Err(Refused::Unavailable {
+                    item: format!("card for {}", card.person),
+                    recorded_at: card.recorded_at,
+                    cut,
+                });
+            }
+        }
     }
 
     let mut people = Vec::new();
@@ -550,9 +569,8 @@ fn test<'a>(run: &Run<'a>, cards: &[&'a Card], r: Ready<'a>) -> Result<Fidelity,
         }
     }
 
-    // The stance: the persona with this person's card, and with each other card, on the
-    // same replies and the same seeds.
-    let replied: Vec<&Case> = r.last.iter().copied().filter(|c| c.replied()).collect();
+    // Ask on every stimulus, with the same seeds for every card. Filtering the batch
+    // to real replies would tell the predictor which messages got an answer.
     let others: Vec<&Card> = cards
         .iter()
         .copied()
@@ -563,11 +581,14 @@ fn test<'a>(run: &Run<'a>, cards: &[&'a Card], r: Ready<'a>) -> Result<Fidelity,
         .collect();
     let mut asks = Vec::new();
     for card in &tried {
-        for case in &replied {
+        for case in &r.last {
             for k in 0..run.samples {
                 asks.push(Ask {
-                    card,
-                    case,
+                    card: &card.text,
+                    label: &card.label,
+                    source: &case.source,
+                    id: &case.id,
+                    text: &case.text,
                     seed: run.seed.wrapping_add(k as u64),
                 });
             }
@@ -582,8 +603,8 @@ fn test<'a>(run: &Run<'a>, cards: &[&'a Card], r: Ready<'a>) -> Result<Fidelity,
         )));
     }
     let failed = said.iter().filter(|s| s.is_none()).count();
-    // The replies of card `k` on reply case `i`.
-    let per = replied.len() * run.samples;
+    // Index by the original message position, even when scoring only replies.
+    let per = r.last.len() * run.samples;
     let sampled = |k: usize, i: usize| -> Vec<u8> {
         let from = k * per + i * run.samples;
         said[from..from + run.samples]
@@ -596,12 +617,16 @@ fn test<'a>(run: &Run<'a>, cards: &[&'a Card], r: Ready<'a>) -> Result<Fidelity,
     let mut stance = Tally::default();
     let (mut hits, mut base_hits) = (Vec::new(), Vec::new());
     let (mut real, mut simulated) = (Vec::new(), Vec::new());
-    for (i, c) in replied.iter().enumerate() {
-        let found = c.stance().expect("a reply has a stance");
+    let mut swap_scores = vec![0.0; others.len()];
+    for (i, c) in r.last.iter().enumerate() {
+        let Some(found) = c.stance() else { continue };
         let own = sampled(0, i);
         let model = shares(&own);
         let p = past(run.cases, c, Case::stance);
         stance.add(&STANCES, &model, &p, found);
+        for (j, score) in swap_scores.iter_mut().enumerate() {
+            *score += brier(&shares(&sampled(j + 1, i)), found);
+        }
         let commonest = frequency(&STANCES, &p.own);
         hits.push(f64::from(u8::from(
             !own.is_empty() && mode(&model) == Some(found),
@@ -625,18 +650,11 @@ fn test<'a>(run: &Run<'a>, cards: &[&'a Card], r: Ready<'a>) -> Result<Fidelity,
     };
     let swaps: Vec<Swap> = others
         .iter()
-        .enumerate()
-        .map(|(j, other)| {
-            let score: f64 = replied
-                .iter()
-                .enumerate()
-                .map(|(i, c)| brier(&shares(&sampled(j + 1, i)), c.stance().unwrap()))
-                .sum();
-            Swap {
-                card_of: other.person.clone(),
-                own: stance.model,
-                swapped: score / replied.len().max(1) as f64,
-            }
+        .zip(swap_scores)
+        .map(|(other, score)| Swap {
+            card_of: other.person.clone(),
+            own: stance.model,
+            swapped: score / stance.forecasts.max(1) as f64,
         })
         .collect();
     let spread = Spread::of(&real, &simulated);

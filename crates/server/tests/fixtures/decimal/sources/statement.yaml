@@ -1,0 +1,8 @@
+source: fx/statement
+event: transaction
+at: {column: Date, format: "%Y-%m-%d", zone: UTC}
+entities: [{column: Account}]
+fields:
+  account: {column: Account}
+  amount: {column: Amount, type: decimal}
+  currency: {column: Currency}

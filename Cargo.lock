@@ -461,6 +461,7 @@ dependencies = [
  "ingest",
  "jiff",
  "kernel",
+ "learn",
  "memory",
  "schedule",
  "serde_json",
@@ -702,6 +703,7 @@ version = "0.1.0"
 dependencies = [
  "gateway",
  "kernel",
+ "memory",
  "schemars",
  "scoring",
  "serde",
@@ -1431,6 +1433,8 @@ dependencies = [
 name = "kernel"
 version = "0.1.0"
 dependencies = [
+ "num-bigint",
+ "num-rational",
  "proptest",
  "rand_chacha 0.10.0",
  "rand_core 0.10.1",
@@ -1438,6 +1442,25 @@ dependencies = [
  "serde-saphyr",
  "serde_json",
  "sha2",
+]
+
+[[package]]
+name = "learn"
+version = "0.1.0"
+dependencies = [
+ "evals",
+ "gateway",
+ "kernel",
+ "learn",
+ "memory",
+ "schedule",
+ "schemars",
+ "scoring",
+ "serde",
+ "serde_json",
+ "spec",
+ "stats",
+ "store",
 ]
 
 [[package]]
@@ -1742,6 +1765,17 @@ version = "0.1.47"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7ce2d95d4b3734dc35aa2f45e1aa22cd416814592a4f9d9205e11affd5b8e10b"
 dependencies = [
+ "num-traits",
+]
+
+[[package]]
+name = "num-rational"
+version = "0.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f83d14da390562dca69fc84082e73e548e1ad308d24accdedd2720017cb37824"
+dependencies = [
+ "num-bigint",
+ "num-integer",
  "num-traits",
 ]
 

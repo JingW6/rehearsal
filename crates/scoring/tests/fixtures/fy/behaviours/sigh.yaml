@@ -1,0 +1,11 @@
+behaviour: fy/sigh-v1
+kind: fy/person
+about: sighs at a message
+governs: {event: fy/sighed}
+form: base_rate
+form_version: "1"
+grounding: assumed
+assumed: {param: rate, low: 0.1, best: 0.5, high: 0.9, sure: 0.5}
+on: [message]
+emits: [fy/sighed]
+params: {rate: 0.5, after: 1, unit: hours}

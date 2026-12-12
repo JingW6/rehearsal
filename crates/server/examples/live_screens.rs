@@ -168,7 +168,7 @@ async fn committed(State(shared): State<Shared>) -> Response {
         .map(|f| {
             let p = match &f.said {
                 Distribution::Outcomes(p) => p.get("yes").copied(),
-                Distribution::Quantiles { .. } => None,
+                Distribution::Quantiles { .. } | Distribution::Decimal { .. } => None,
             };
             serde_json::json!({ "subject": f.subject, "p": p, "live": f.live })
         })

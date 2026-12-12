@@ -228,7 +228,7 @@ fn a_forecast_is_ranked_on_brier_or_pinball_and_reported_with_log_or_interval_sc
         &Value::Text(c.outcome.clone()),
     )
     .expect("an outcome scores");
-    assert_eq!(scored.ranked, brier(&c.p, &c.outcome));
+    assert_eq!(scored.ranked.as_number().unwrap(), brier(&c.p, &c.outcome));
     assert_eq!(scored.reported, Reported::Log(log_score(&c.p, &c.outcome)));
 
     let q = &REF.scores.quantiles[0];
@@ -237,7 +237,10 @@ fn a_forecast_is_ranked_on_brier_or_pinball_and_reported_with_log_or_interval_sc
         points: quantiles(&q.points),
     };
     let scored = scores::score(&d, &Value::Number(q.y)).expect("a number scores");
-    assert_eq!(scored.ranked, pinball(&quantiles(&q.points), q.y));
+    assert_eq!(
+        scored.ranked.as_number().unwrap(),
+        pinball(&quantiles(&q.points), q.y)
+    );
     assert!(matches!(scored.reported, Reported::Intervals(ref v) if v.len() == 2));
 }
 
