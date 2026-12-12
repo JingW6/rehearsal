@@ -62,6 +62,20 @@ impl Handles {
         Handles { owner }
     }
 
+    /// Give a handle to an entity, or to none, over what the keys say: an identity link
+    /// (package 2.1) decides who a handle is now, as a merge or its undoing leaves it.
+    pub fn link(&mut self, text: &str, entity: Option<EntityId>) {
+        let h = handle(text);
+        match entity {
+            Some(e) => {
+                self.owner.insert(h, e);
+            }
+            None => {
+                self.owner.remove(&h);
+            }
+        }
+    }
+
     /// The entity a handle belongs to.
     pub fn owner(&self, text: &str) -> Option<&EntityId> {
         self.owner.get(&handle(text))

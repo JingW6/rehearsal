@@ -3,7 +3,9 @@
 //!
 //! - `POST /sync`: one sync of every source the app reads by itself, then settle.
 //! - `POST /ingest`: one hand-off page; returns the ids stored, in page order.
-//! - `POST /add`: one file, read through an importer and stored.
+//! - `POST /add`: one file, read through an importer and stored. An importer is one of
+//!   the app's, or a column mapping a pack in `packs/` ships, named as its `source`
+//!   (issue 63: a pack's dated events come in through its own layout).
 //! - `GET /scope`: who and what may be read, with cursors and watermarks.
 //! - `POST /scope`: one change to the allow-list, the block rules or a source's marks.
 //!
@@ -151,19 +153,37 @@ pub fn format(name: &str) -> Option<Format> {
     })
 }
 
+/// The column mapping named `name` among those the packs in `packs/` ship, checked
+/// against its pack. None when no pack ships one by that name.
+pub fn pack_format(root: &std::path::Path, name: &str) -> Result<Option<Format>, String> {
+    for pack in crate::wire::packs(root)? {
+        let mappings = sources::files::table::pack_mappings(&pack)
+            .map_err(|reasons| format!("pack {}: {}", pack.manifest.pack, reasons.join("; ")))?;
+        if let Some(m) = mappings.into_iter().find(|m| m.source == name) {
+            return Ok(Some(Format::Table(Box::new(m))));
+        }
+    }
+    Ok(None)
+}
+
 /// `POST /add`.
 async fn add<W: Wire + 'static>(State(shared): State<Shared>, request: Request) -> Response {
     let asked: AddBody = match body(request).await {
         Ok(b) => b,
         Err(r) => return r,
     };
-    let Some(format) = format(&asked.format) else {
-        return refused(
-            StatusCode::BAD_REQUEST,
-            format!("there is no importer `{}`", asked.format),
-        );
-    };
     blocking(shared, move |shared| {
+        let format = match format(&asked.format) {
+            Some(f) => f,
+            None => pack_format(shared.db().root(), &asked.format)
+                .map_err(|why| refused(StatusCode::CONFLICT, why))?
+                .ok_or_else(|| {
+                    refused(
+                        StatusCode::BAD_REQUEST,
+                        format!("there is no importer `{}`", asked.format),
+                    )
+                })?,
+        };
         let add = AddFile {
             path: asked.path,
             format,

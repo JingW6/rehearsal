@@ -1,0 +1,15 @@
+# Someone who owns projects and whom you write to. Invented for the tests.
+kind: plan/person
+version: 1
+about: someone who owns projects and whom you write to, such as an invented team lead
+keys: [email]
+events:
+  plan/committed:
+    version: 1
+    about: they committed to a date set on a project they own
+relations:
+  plan/owns:
+    version: 1
+    about: a project they own; they hear when a milestone is set on it
+    to: plan/project
+    carries: [plan/milestone]

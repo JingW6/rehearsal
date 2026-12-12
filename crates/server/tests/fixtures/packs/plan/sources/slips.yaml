@@ -1,0 +1,8 @@
+# An invented tracker's export: one row a project's date moved later.
+source: plan/slips
+about: one row a project's date moved later, as the invented tracker writes it
+event: plan/slipped
+at: {column: at, format: "%Y-%m-%d %H:%M", zone: UTC}
+entities:
+  - {column: project}
+key: [at, project]

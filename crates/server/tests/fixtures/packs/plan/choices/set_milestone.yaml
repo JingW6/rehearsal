@@ -1,0 +1,5 @@
+choice: plan/set_milestone
+for: plan/project
+about: set a date for the project now
+change: {inject: [{event: plan/milestone}]}
+opens: [plan/lands_within-v1]

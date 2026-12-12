@@ -11,6 +11,8 @@
 //!   their cursor in one transaction.
 //! - The database itself refuses an update or a delete on a log row, except the one
 //!   update erasure makes (`src/sql/0001.sql`).
+//! - Relations ([`Db::put_relation`]): typed, dated links between stored entities, kept
+//!   beside them and checked against the kinds stored (`src/sql/0002.sql`).
 //! - Projections are rebuilt from the logs: the full-text index over current records,
 //!   and one typed table per kind holding each entity's state ([`Projections`]).
 //! - Snapshots: local copies of the database, seven kept.
@@ -37,6 +39,7 @@ pub mod folder;
 mod logs;
 mod migrate;
 mod project;
+mod relations;
 mod runs;
 mod snapshot;
 

@@ -3,14 +3,21 @@
 //!
 //! - The world a forecast is made over is read from the data folder at each sync: every
 //!   pack in `packs/`, loaded through the kernel's pack contract (design §03, "Your own
-//!   packs live in ~/Rehearsal/packs/"), and the entities the store holds of their kinds.
-//!   With no pack, nothing is modelled and nothing opens.
+//!   packs live in ~/Rehearsal/packs/"), the entities the store holds of their kinds, and
+//!   the relations it holds between them (issue 63). With no pack, nothing is modelled
+//!   and nothing opens.
 //! - A message you send opens each question template that a reply settles (observer
 //!   `scoring/reply`), for each recipient of the template's kind (design §07, "Every
 //!   message you send to a modelled person opens a forecast of the reply"). Its window
 //!   is the template's horizon counted in working time: whole days as working days,
 //!   whole hours as working hours (§08 "Reply window"). Working hours are yours, from
 //!   `settings.toml`, in the machine's time zone.
+//! - A dated event a pack declares opens a question too (§07 "every dated event another
+//!   kind declares"; issue 63): an observed event of a type that one of the pack's choice
+//!   templates injects opens each question that choice opens, for each entity of the
+//!   choice's kind the event names. Its window is the template's horizon on the clock.
+//! - Who a handle is: the world's keys, with the identity links of package 2.1 laid
+//!   over them, so a confirmed merge or its undoing moves a handle at the next read.
 //! - A [`Model`] makes the forecast. The app's is [`Played`]: the kernel's engine plays
 //!   the packs' behaviours forward with the shipped forms.
 //! - [`jobs`]: the scheduled job `settle`, every 30 minutes, in the settle stage. A sync
@@ -28,11 +35,14 @@ use ingest::job::Wire;
 use jiff::tz::TimeZone;
 use kernel::api::{Cursor, Row, Source};
 use kernel::engine::World;
-use kernel::nouns::{Entity, EntityId, Event, EventType, KindId, SourceId, Span, Time, Value};
+use kernel::nouns::{
+    Change, Entity, EntityId, Event, EventType, KindId, Relation, SourceId, Span, Time, Value,
+};
+use kernel::schema::records::is_record_type;
 use kernel::schema::{Manifest, Pack, Schema, load_pack};
 use schedule::{JobContext, JobModule, JobSpec, Stage, cadence};
 use scoring::calendar::{Calendars, Window, WorkingHours};
-use scoring::observe::{MESSAGE, REPLY};
+use scoring::observe::{Handles, MESSAGE, REPLY};
 use scoring::{OpenRule, Scoring};
 use store::Db;
 
@@ -98,28 +108,35 @@ pub fn hooks<M: Model>(db: &Db) -> Box<dyn Hooks + '_> {
     }
 }
 
-/// The world, the rules that open questions in it, and your working hours.
+/// The world, the rules that open questions in it, your working hours, and who each
+/// handle is.
 pub struct Loop {
     pub world: World,
     pub rules: Vec<OpenRule>,
     pub calendars: Calendars,
+    pub handles: Handles,
 }
 
 impl Loop {
-    /// Read the loop from a data folder: its packs, its entities and its settings.
+    /// Read the loop from a data folder: its packs, its entities and relations, its
+    /// identity links and its settings.
     pub fn read(db: &Db) -> Result<Loop, String> {
         let world = world(db)?;
-        let rules = reply_rules(&world.schema);
+        let mut rules = reply_rules(&world.schema);
+        rules.extend(dated_rules(&world.schema));
         let calendars = Calendars::only(yours(&read_settings(db.root())));
+        let handles = handles(db, &world)?;
         Ok(Loop {
             world,
             rules,
             calendars,
+            handles,
         })
     }
 
     pub fn scoring(&self) -> Scoring<'_> {
         Scoring::new(&self.world, self.rules.clone(), self.calendars.clone())
+            .with_handles(self.handles.clone())
     }
 
     /// Whether `record` could open a question: a rule names its type and fields.
@@ -270,16 +287,46 @@ pub fn schema(packs: &[Pack]) -> Result<Schema, String> {
     Ok(schema)
 }
 
-/// The world the data folder holds: its packs' schema, and the stored entities of the
-/// kinds that schema has.
+/// The world the data folder holds: its packs' schema, the stored entities of the kinds
+/// that schema has, and the stored relations between them of the types it has.
 pub fn world(db: &Db) -> Result<World, String> {
     let schema = schema(&packs(db.root())?)?;
     let entities = entities(db, &schema)?;
+    let relations = relations(db, &schema, &entities)?;
     Ok(World {
         schema,
         entities,
-        relations: Vec::new(),
+        relations,
     })
+}
+
+fn relations(
+    db: &Db,
+    schema: &Schema,
+    entities: &BTreeMap<EntityId, Entity>,
+) -> Result<Vec<Relation>, String> {
+    Ok(db
+        .relations()
+        .map_err(|e| e.0)?
+        .into_iter()
+        .filter(|r| {
+            schema.relation_types.contains_key(&r.kind)
+                && entities.contains_key(&r.from)
+                && entities.contains_key(&r.to)
+        })
+        .collect())
+}
+
+/// Who each handle is: the world's keys, then the identity links as they are now.
+pub fn handles(db: &Db, world: &World) -> Result<Handles, String> {
+    let mut handles = Handles::of_world(world);
+    let links = ingest::Identities::open(db)
+        .and_then(|ids| ids.links())
+        .map_err(|e| e.to_string())?;
+    for (handle, entity) in links {
+        handles.link(&handle, entity);
+    }
+    Ok(handles)
 }
 
 fn entities(db: &Db, schema: &Schema) -> Result<BTreeMap<EntityId, Entity>, String> {
@@ -324,6 +371,36 @@ pub fn reply_rules(schema: &Schema) -> Vec<OpenRule> {
             window: window(t.horizon),
         })
         .collect()
+}
+
+/// A dated event a pack declares opens each question a choice that injects it opens: the
+/// observed event stands where the choice would have put it. Only the pack's own event
+/// types: a record type (a message, say) is the kernel's, and opens only by its own rule.
+pub fn dated_rules(schema: &Schema) -> Vec<OpenRule> {
+    let mut out: Vec<OpenRule> = Vec::new();
+    for choice in schema.choices.values() {
+        let Change::Inject(injects) = &choice.change else {
+            continue;
+        };
+        for inject in injects.iter().filter(|i| !is_record_type(&i.event)) {
+            for q in &choice.opens {
+                let about = schema.questions.get(q).map(|t| &t.about);
+                if about != Some(&choice.for_kind)
+                    || out.iter().any(|r| r.on == inject.event && r.opens == *q)
+                {
+                    continue;
+                }
+                out.push(OpenRule {
+                    on: inject.event.clone(),
+                    when: BTreeMap::new(),
+                    via: Vec::new(),
+                    opens: q.clone(),
+                    window: Window::Horizon,
+                });
+            }
+        }
+    }
+    out
 }
 
 /// A template's horizon in working time: whole days as working days, whole hours as

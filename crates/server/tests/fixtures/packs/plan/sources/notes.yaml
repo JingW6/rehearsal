@@ -1,0 +1,8 @@
+# An invented tracker's export: one row a remark written about a project.
+source: plan/notes
+about: one row a remark written about a project, as the invented tracker writes it
+event: plan/note
+at: {column: at, format: "%Y-%m-%d %H:%M", zone: UTC}
+entities:
+  - {column: project}
+key: [at, project]
