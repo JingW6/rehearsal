@@ -20,7 +20,7 @@ type Turn = {
   at: string;
   channel: string;
   notes: { note: string; words?: string }[];
-  timing: { expect?: string; within: string; delay?: string; basis: string };
+  timing: { summary?: string; basis: string };
   reply: { predictions?: Predictions; why?: string };
 };
 type Step =
@@ -180,13 +180,9 @@ function Messages({ turns, reason, actions }: { turns: Turn[]; reason: string; a
               </div>
             )}
             {t.reply.why && t.reply.why !== reason && <p className="reply-basis">{fidelityReason(t.reply.why)}</p>}
-            {t.timing.expect ? (
+            {t.timing.summary ? (
               <details className="reply-timing">
-                <summary>
-                  {t.timing.expect === "silence" ? "No reply expected for " : "Reply expected within "}
-                  {t.timing.within}
-                  {t.timing.delay && " · median wait " + t.timing.delay}
-                </summary>
+                <summary>{t.timing.summary}</summary>
                 <p className="src">{t.timing.basis}</p>
               </details>
             ) : (

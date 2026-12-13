@@ -35,6 +35,31 @@ use kernel::api::StoreError;
 use kernel::nouns::{ChoiceTemplateId, EntityId, QuestionTemplateId, Time};
 use serde::{Deserialize, Serialize};
 
+/// A draft may reuse finished, code-only timing. Never disclose a result
+/// from a voice job via the practice path, even after an activation changes.
+pub(crate) fn timing_inputs(db: &store::Db, job: &str) -> Result<Option<(Plan, Shown)>, Error> {
+    let Some(shown) = tables::result(db, job)? else {
+        return Ok(None);
+    };
+    let plan = tables::plan(db, job)?;
+    if shown.partial
+        || plan
+            .frame
+            .setup
+            .behaviours
+            .iter()
+            .any(|b| b.class == kernel::schema::Grounding::Voice)
+        || db.read_sql(|c| {
+            c.query_row(
+            "SELECT EXISTS(SELECT 1 FROM advisor_runs WHERE job=? AND json_array_length(said)>0)",
+            [job], |r| r.get::<_, bool>(0))
+        })?
+    {
+        return Ok(None);
+    }
+    Ok(Some((plan, shown)))
+}
+
 /// Runs per choice before the first look at the shares (§08 "Runs").
 pub const FIRST_RUNS: u32 = 40;
 /// The most runs per choice.

@@ -1019,3 +1019,24 @@ test("a missing spot-check reply does not expose a record hash",async({page,up})
   await expect(panel(page,"ledger","judge")).toContainText(/reply unavailable/);
   await expect(panel(page,"ledger","judge")).not.toContainText("a".repeat(64));
 });
+
+test("the draft and its plan use the completed comparison's reply timing", async ({page})=>{
+  await withLauncher(page,"demo",async()=>{
+    await page.getByRole("article").getByRole("link",{name:"Compare choices"}).click();
+    await expect(page.getByRole("button",{name:"I’m taking this"})).toBeEnabled({timeout:120_000});
+    const table = page.locator(".cmp");
+    const share = await table.locator("tbody tr").first().locator("td").nth(1).locator(".cell b").innerText();
+    const median = await table.locator("tr").filter({hasText:/hours until they reply/i}).locator("td").nth(1).locator("b").innerText();
+    await page.getByRole("link",{name:"Rehearse",exact:true}).click();
+    await page.getByLabel("Your draft").fill("Can you review this by Friday?");
+    await page.getByRole("button",{name:"Practise draft"}).click();
+    const timing = page.locator(".reply-timing summary");
+    await expect(timing).toContainText(share+" of runs");
+    await expect(timing).toContainText("median among replies "+median);
+    await expect(timing).not.toContainText(/expected/i);
+    const plan = page.getByRole("heading",{name:"If-then plan"}).locator("..");
+    await expect(plan).toContainText(/check in.*2 days/i);
+    await expect(plan).toContainText(share+" of runs");
+    await expect(plan).not.toContainText(/expected/i);
+  });
+});

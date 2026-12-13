@@ -694,18 +694,36 @@ impl<'a> Rehearse<'a> {
             ),
             (false, _) => (Mode::Practice, gate.why()),
         };
+        let situation = match &r.situation {
+            Some(sid) => Some(self.situation(sid)?),
+            None => None,
+        };
+        let linked = match (situation.as_ref().and_then(|s| s.job.as_deref()), &r.choice) {
+            (Some(job), Some(choice)) if !turns.is_empty() => {
+                crate::runs::timing_inputs(self.db, job)
+                    .map_err(|e| Error::Store(e.to_string()))?
+                    .and_then(|(plan, shown)| timing::linked(&plan, &shown, &r.person, choice))
+            }
+            _ => None,
+        };
         let message = timing::message(self.world, &r.person, r.choice.as_ref());
-        let (history, _) = triggers::observed(self.db, now)?;
+        let history = if linked.is_none() && !turns.is_empty() {
+            triggers::observed(self.db, now)?.0
+        } else {
+            Vec::new()
+        };
         let mut shown = Vec::with_capacity(turns.len());
         for t in &turns {
-            let before: Vec<_> = history.iter().filter(|e| e.at < t.at).cloned().collect();
             shown.push(TurnShown {
                 n: t.n,
                 draft: t.draft.clone(),
                 channel: t.channel,
                 at: t.at,
                 notes: notes(&t.draft),
-                timing: timing::timing(self.world, &before, message.as_ref(), &t.frame),
+                timing: linked.clone().unwrap_or_else(|| {
+                    let before: Vec<_> = history.iter().filter(|e| e.at < t.at).cloned().collect();
+                    timing::timing(self.world, &before, message.as_ref(), &t.frame)
+                }),
                 reply: self.reply(&r.person, t, &draws, &gate, now)?,
             });
         }
@@ -730,10 +748,6 @@ impl<'a> Rehearse<'a> {
                 allowed: false,
                 why: Some(format!("practice only: {why}")),
             },
-        };
-        let situation = match &r.situation {
-            Some(sid) => Some(self.situation(sid)?),
-            None => None,
         };
         let (plan, take, forecasts) = match (&situation, &r.choice) {
             (Some(s), Some(choice)) => {
@@ -929,32 +943,14 @@ fn offer(
     if !open && !taken {
         return None;
     }
-    const HOUR: i64 = 3_600;
-    let (after, ask, text) = match (timing.expect, timing.delay_seconds) {
-        (Some(Expect::Reply), Some(delay)) => {
-            // Twice the delay the timing layer expects, to the hour, and at least 4 hours.
-            let after = Span(((2 * delay + HOUR - 1) / HOUR * HOUR).max(4 * HOUR));
-            (
-                after,
-                format!("Has {person} replied? If not, check in."),
-                format!(
-                    "If {person} has not replied within {}, then check in.",
-                    span_words(after)
-                ),
-            )
-        }
-        _ => {
-            let after = Span(s.deadline.since(now).0.clamp(4 * HOUR, 2 * 86_400));
-            (
-                after,
-                format!("No reply is expected soon. Has anything come from {person}?"),
-                format!(
-                    "If nothing has come from {person} within {}, then check in.",
-                    span_words(after)
-                ),
-            )
-        }
-    };
+    // The check-in is a suggested action at the end of the reply window.
+    // A conditional median says nothing about when to send a reminder.
+    let after = timing.window;
+    let text = format!(
+        "If {person} hasn’t replied, check in after {}.",
+        span_words(after)
+    );
+    let ask = format!("Has {person} replied? If not, check in.");
     Some(Offered {
         situation: s.id.clone(),
         choice: choice.clone(),
@@ -962,6 +958,9 @@ fn offer(
         cue: Cue::After(after),
         ask,
         expires: now.plus(after).plus(Span(7 * 86_400)),
-        basis: timing.basis.clone(),
+        basis: timing.summary.as_ref().map_or_else(
+            || timing.basis.clone(),
+            |summary| format!("{summary} · {}", timing.basis),
+        ),
     })
 }

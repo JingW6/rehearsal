@@ -1,10 +1,6 @@
-//! Permitted timing (Build 1): whether a reply or silence is expected, and after how
-//! long. It is the timing layer's, not a behavioural prediction, so it is shown in either
-//! mode: the person's active behaviours are played by the engine, in code, on your
-//! message put on the clock at the turn's time, one run per stream of the turn's seed.
-//! No model is asked, and no voice behaviour is built: only what a rule, a fitted curve
-//! or a stated assumption decides. What is shown is one line, reply or silence and a
-//! delay, labelled with the behaviour and how it is grounded; never the runs' counts.
+//! Timing is distinct from a persona reply. A linked choice uses the same
+//! completed, code-only comparison as Compare. Standalone practice plays
+//! just the timing behaviour and labels that estimate separately.
 
 use std::collections::BTreeMap;
 
@@ -31,12 +27,17 @@ pub enum Expect {
 /// Timing, as a turn shows it.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Timing {
-    /// Reply or silence within the window; none when nothing answers the message.
+    /// Shared by the browser, terminal and proposed follow-up.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub summary: Option<String>,
+    #[serde(skip)]
+    pub(super) window: Span,
+    /// Retained for existing clients. A tie favours neither outcome.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub expect: Option<Expect>,
     /// The window, in words.
     pub within: String,
-    /// When a reply is expected: after about how long.
+    /// Median conditional on getting a reply, even when replies are rare.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub delay: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -53,6 +54,8 @@ pub struct Timing {
 impl Timing {
     fn none(within: Span, why: String) -> Timing {
         Timing {
+            summary: None,
+            window: within,
             expect: None,
             within: span_words(within),
             delay: None,
@@ -62,6 +65,112 @@ impl Timing {
             basis: why,
         }
     }
+}
+
+fn percent(share: f64) -> String {
+    format!("{}%", (share * 1000.0).round() / 10.0)
+}
+
+impl Timing {
+    fn measured(
+        within: Span,
+        share: f64,
+        hours: Option<f64>,
+        behaviour: BehaviourId,
+        grounding: Grounding,
+        basis: String,
+    ) -> Timing {
+        let delay = hours.map(|h| format!("{} hours", (h * 100.0).round() / 100.0));
+        let mut summary = format!(
+            "Reply within {} in {} of runs",
+            span_words(within),
+            percent(share)
+        );
+        if let Some(d) = &delay {
+            summary.push_str(&format!(" · median among replies {d}"));
+        }
+        Timing {
+            summary: Some(summary),
+            window: within,
+            expect: if share > 0.5 {
+                Some(Expect::Reply)
+            } else if share < 0.5 {
+                Some(Expect::Silence)
+            } else {
+                None
+            },
+            within: span_words(within),
+            delay,
+            delay_seconds: hours.map(|h| (h * 3600.0).round() as i64),
+            behaviour: Some(behaviour),
+            grounding: Some(grounding),
+            basis,
+        }
+    }
+}
+
+/// Use the stored question and choice. A changed goal must not turn
+/// an unrelated lead share (e.g. "no") into a reply rate.
+pub(super) fn linked(
+    plan: &crate::runs::Plan,
+    shown: &crate::runs::Shown,
+    person: &EntityId,
+    choice: &ChoiceTemplateId,
+) -> Option<Timing> {
+    const REPLY: &str = "people/replies_within-v1";
+    if &plan.ask.subject != person {
+        return None;
+    }
+    let index = plan.choices.iter().position(|c| &c.template == choice)?;
+    let question = plan
+        .questions
+        .get(index)?
+        .iter()
+        .find(|q| q.template.as_str() == REPLY)?;
+    let row = shown
+        .choices
+        .iter()
+        .find(|c| &c.choice == choice && c.done > 0)?;
+    let reply = row
+        .questions
+        .iter()
+        .find(|q| q.template == question.template)?;
+    let share = *reply.raw.get("yes")?;
+    let delay = row
+        .questions
+        .iter()
+        .find(|q| q.template.as_str() == "people/reply_after-v1")
+        .and_then(|q| q.spread.as_ref())
+        .filter(|s| s.unit == "hours")
+        .map(|s| s.median);
+    let model = plan
+        .frame
+        .setup
+        .behaviours
+        .iter()
+        .find(|b| b.behaviour.as_str().starts_with("people/reply"))?;
+    let mut basis = format!("From Compare choices · {:?} timing", model.class);
+    if let Some(&adjusted) = reply.shares.get("yes").filter(|&&x| x != share) {
+        basis.push_str(&format!(
+            " · {} after adjustment for past results",
+            percent(adjusted)
+        ));
+    }
+    if shown.lead.question == question.template && shown.lead.outcome == "yes" {
+        basis.push_str(&format!(
+            " · 80% interval {}–{}",
+            percent(row.lead.low),
+            percent(row.lead.high)
+        ));
+    }
+    Some(Timing::measured(
+        question.due.since(question.opened),
+        share,
+        delay,
+        model.behaviour.clone(),
+        model.class,
+        basis,
+    ))
 }
 
 /// A span in words: about 50 min, about 3 h, about 2 days.
@@ -186,21 +295,17 @@ pub fn timing(world: &World, history: &[Event], choice: Option<&Choice>, frame: 
         ),
         _ => format!("the timing layer: {}", answering.behaviour),
     };
-    let (expect, delay) = if replies * 2 >= RUNS {
-        delays.sort_unstable();
-        (Expect::Reply, Some(delays[delays.len() / 2]))
-    } else {
-        (Expect::Silence, None)
-    };
-    Timing {
-        expect: Some(expect),
-        within: span_words(within),
-        delay: delay.map(|d| span_words(Span(d))),
-        delay_seconds: delay,
-        behaviour: Some(answering.behaviour.clone()),
-        grounding: Some(answering.grounding),
-        basis,
-    }
+    delays.sort_unstable();
+    let hours: Vec<_> = delays.iter().map(|&s| s as f64 / 3600.0).collect();
+    let median = (!hours.is_empty()).then(|| kernel::questions::quantile(&hours, 0.5));
+    Timing::measured(
+        within,
+        replies as f64 / RUNS as f64,
+        median,
+        answering.behaviour.clone(),
+        answering.grounding,
+        format!("A separate timing check over {RUNS} runs · {basis}"),
+    )
 }
 
 #[cfg(test)]

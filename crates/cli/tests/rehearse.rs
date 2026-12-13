@@ -151,7 +151,12 @@ fn done_4_dee_cal_and_ann_through_the_command_then_a_rollback_and_a_restart() {
         let out = ok(rehearsal(&root, &["rehearse", person, DRAFT]));
         assert!(out.contains("practice") && out.contains(why), "{out}");
         assert!(out.contains("Note: Give a date range"), "{out}");
-        assert!(out.contains("Timing: "), "{out}");
+        assert!(
+            out.contains("Timing: ")
+                && out.contains("% of runs")
+                && !out.contains("silence is more likely"),
+            "{out}"
+        );
         no_prediction(person, &out);
         let raw = ok(rehearsal(&root, &["rehearse", person, DRAFT, "--json"]));
         no_prediction(person, &raw);

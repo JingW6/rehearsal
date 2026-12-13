@@ -667,19 +667,10 @@ fn print_turn(t: &Value) {
         println!("  Note: {}", text(n, "note"));
     }
     let timing = &t["timing"];
-    match text(timing, "expect") {
-        "reply" => println!(
-            "  Timing: a reply within {}, after {} ({}).",
-            text(timing, "within"),
-            text(timing, "delay"),
-            text(timing, "basis")
-        ),
-        "silence" => println!(
-            "  Timing: silence is more likely than a reply within {} ({}).",
-            text(timing, "within"),
-            text(timing, "basis")
-        ),
-        _ => println!("  Timing: {}.", text(timing, "basis")),
+    if let Some(summary) = timing["summary"].as_str() {
+        println!("  Timing: {summary} ({}).", text(timing, "basis"));
+    } else {
+        println!("  Timing: {}.", text(timing, "basis"));
     }
     let reply = &t["reply"];
     match text(reply, "behavioural") {
