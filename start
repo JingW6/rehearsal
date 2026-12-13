@@ -30,6 +30,10 @@ if [[ -z ${REHEARSAL_BIN:-} ]]; then
   fi
 fi
 
+# The printed commands must also work outside this checkout.
+if [[ $bin != */* ]]; then bin=$(command -v "$bin"); fi
+if [[ $bin != /* ]]; then bin="$PWD/$bin"; fi
+bin=$(cd "$(dirname "$bin")" && pwd)/$(basename "$bin")
 umask 077
 screen=Today
 if [[ ${1:-} == calibration ]]; then
@@ -80,6 +84,7 @@ else
   if [[ -z ${REHEARSAL_HOME:-} && -e $data/.git ]]; then data="$HOME/.rehearsal"; fi
 fi
 
+if [[ $data != /* ]]; then data="$PWD/$data"; fi
 # Only the local browser gets the sign-in link. Keep it out of agent transcripts.
 output=$("$bin" --data "$data" up)
 link=${output##*Open the screens: }
@@ -91,6 +96,13 @@ if [[ $screen == Ledger || $screen == World ]]; then
 fi
 trap - EXIT
 printf 'Data folder: %s\nStop with: %q --data %q down\n' "$data" "$bin" "$data"
+if [[ $# -eq 0 ]]; then
+  printf 'To see a pending recovery phrase once, run in your own private terminal: '
+  if [[ -n ${REHEARSAL_KEYCHAIN:-} ]]; then
+    printf 'REHEARSAL_KEYCHAIN=%q ' "$(cd "$REHEARSAL_KEYCHAIN" && pwd)"
+  fi
+  printf '%q --data %q up\n' "$bin" "$data"
+fi
 if [[ $link == http://127.0.0.1:*\?token=* ]] && "$opener" "$link" >/dev/null 2>&1; then
   echo "Opening $screen in your browser."
 else

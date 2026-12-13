@@ -323,6 +323,21 @@ fn shown(path: &Path) -> String {
     }
 }
 
+fn recovery_command(root: &Path) -> String {
+    // The agent captures startup output. Only a private terminal can reveal the phrase.
+    let quote = |path: &Path| format!("'{}'", path.to_string_lossy().replace('\'', "'\\''"));
+    let keychain = std::env::var_os("REHEARSAL_KEYCHAIN")
+        .and_then(|p| std::path::absolute(p).ok())
+        .map(|p| format!("REHEARSAL_KEYCHAIN={} ", quote(&p)))
+        .unwrap_or_default();
+    let bin = std::env::current_exe().unwrap_or_else(|_| "rehearsal".into());
+    format!(
+        "To see it once, run in your own private terminal: {keychain}{} --data {} up",
+        quote(&bin),
+        quote(root)
+    )
+}
+
 fn home(db: &Db, root: &Path, sources: usize) -> Result<DataHome, String> {
     let (records, forecasts): (i64, i64) = db
         .read_sql(|c| {
@@ -392,7 +407,7 @@ fn home(db: &Db, root: &Path, sources: usize) -> Result<DataHome, String> {
         .into_iter()
         .chain(mine.phrase_waiting.then(|| Figure {
             label: "Recovery phrase".into(),
-            value: "not shown yet: run rehearsal up in a terminal to see it, once".into(),
+            value: recovery_command(root),
         }))
         .chain((!mine.exports.is_empty()).then(|| Figure {
             label: "Exports made".into(),

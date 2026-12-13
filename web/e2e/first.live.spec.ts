@@ -206,6 +206,11 @@ async function withLauncher(page: Page, mode: "personal" | "demo" | "map" | "cal
     expect(token).toBeTruthy();
     expect(stdout + stderr).not.toContain(token);
     expect(stdout).toContain("down");
+    if (mode==="personal") {
+      expect(stdout).toContain(BINARY+" --data ");
+      expect(stdout).toMatch(/private terminal.* up/m);
+      expect(stdout+stderr).not.toContain("shown this once");
+    }
     expect(existsSync(personal)).toBe(mode === "personal");
     if (mode === "personal") expect(stdout).toContain(`Data folder: ${personal}\n`);
     await page.goto(link);
@@ -228,6 +233,10 @@ test("the agent opens a personal folder without importing examples and leaves a 
     await checkAgentLinks(page, /first decision.*Ask before importing/);
     await page.getByRole("link", { name: "Sources", exact: true }).click();
     await sourcesScreen(page);
+    const home = panel(page,"sources","home");
+    await expect(home).toContainText(BINARY);
+    await expect(home).toContainText(folder);
+    await expect(home).toContainText("private terminal");
     await page.getByText("Use a connector in Claude Code or Codex").click();
     await checkAgentLinks(page, /last 7 days/);
     const input = [
