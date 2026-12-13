@@ -153,7 +153,7 @@ pub(super) fn week(db: &Db, ledger: &Ledger, now: Time) -> Result<Vec<String>> {
 #[test]
 fn a_detected_choice_describes_the_message_without_its_storage_key() {
     let dir = tempfile::tempdir().unwrap();
-    let db = Db::open(dir.path()).unwrap();
+    let db = Db::create(dir.path()).unwrap();
     let key = "a".repeat(64);
     db.write_sql(|tx| {
         tx.execute_batch(
