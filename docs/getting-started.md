@@ -58,8 +58,8 @@ The demo uses a separate temporary folder and two invented messages. You can ask
 ### Maya’s decision
 
 1. In **Today**, find Maya’s review request and choose **Compare choices**. A new folder has no track record, so the app can hold back a recommendation. You can still compare.
-2. In **Compare**, read the reply question and its range. Choose **Open the runs** to follow one possible outcome. Return to **Compare choices**.
-3. Select **Send them the message now**, then **Rehearse**. Try “Could you review section two by Friday?” Choose **Ask about Maya** and ask “What did Maya say about the river survey?” Read her message from `demo-mail`. Choose **Back to draft**, then **Practise draft**. This build offers wording practice. Personal replies require a connected model and a current fidelity pass.
+2. In **Compare**, read the reply question and its range. Sending now and asking first use the same reply model, so an exact tie tells you the model cannot distinguish those options. Choose **Open the runs** to follow one possible outcome. Return to **Compare choices**.
+3. Select **Send them the message now**, then **Rehearse**. Try “Could you review section two by Friday?” Choose **Ask about Maya** and ask “What did Maya say about the river survey?” Read her message from `demo-mail`. Choose **Back to draft**, then **Practise draft**. Read the share of runs with a reply and the median wait among replies. The plan suggests checking in at the end of the two-day window. Personal replies require a connected model and a current fidelity pass.
 4. Return to **Compare choices**. When the runs finish, choose **I’m taking this** on that same option. Find Maya’s open two-day forecast in **Ledger**. The draft stays local.
 
 [![One captured simulation. Both message options tie at 45% of runs with a reply. The recommendation is held back.](../web/shots/live/tour-compare-light.png)](tour.html#review/2)

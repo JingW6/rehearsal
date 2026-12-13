@@ -16,6 +16,12 @@ For a question about one subject, stop at the card. For a forecast, check the ou
 
 In Compare, each option is tried repeatedly. Without scored history, 60% means the outcome occurred in 60 of every 100 runs on average. When past outcomes help adjust that share, the original result appears beside it. The 80% interval shows uncertainty in the estimate. A narrow interval cannot rescue a mistaken assumption. Older runs may lack a saved starting delay.
 
+Three details help interpret a comparison.
+
+- **A unanimous result still has uncertainty.** If all 40 runs succeed, the share is 100% and the 80% interval is about 94–100%. Rehearsal uses a [continuity-corrected Wilson interval](../crates/stats/src/resample.rs) when every run agrees. With the default run budget it tries another batch before stopping. Other results use resampling.
+- **A sensitivity check tests the assumption you saved.** Change Cedar Ridge’s best upload time from four to seven hours. The next comparison tests the card’s low and high bounds against seven. The older comparison still uses four. The [pack controls variation around each value](custom-scenario.md).
+- **Reply time only describes replies.** If 17 of 40 runs get a reply, the share is 42.5%. The median wait uses those 17 replies. A linked rehearsal reuses the completed timing comparison when it contains no voice output. Standalone practice labels its separate timing check. The plan uses the reply window to suggest when to check back.
+
 [Walk through the station example](tour.html#thinking) · [Reproduce its results](custom-scenario.md)
 
 ## Your own activity

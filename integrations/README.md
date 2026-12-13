@@ -16,7 +16,7 @@ If the browser blocks the link or your agent opens in the wrong folder, open the
 
 ## Explore the evidence
 
-Ask **“Open the Rehearsal knowledge map with invented data.”** The agent runs `./start map` in a fresh folder. Select **Walk through** to review the two messages, the stated observation, the project link and the decision. Choose **Simulated results → Inspect a run**. **Explore context** returns to the map from the comparison.
+Ask **“Open the Rehearsal knowledge map with invented data.”** The agent runs `./start map` in a fresh folder. Select **Walk through** to review the two messages, the stated observation, the project link and the decision. Choose **Simulated results → Open a run**. **Open map** returns to the map from the comparison.
 
 For a scoped import, `intake list --json` returns pending draft IDs. On approval, `intake confirm <draft-id> --json` returns the new entity ID for a confirmed person, number or thing. Pass that exact ID to `recommend --about`. Each job can be inspected with `simulate --job <job-id> --json` without creating another decision.
 
