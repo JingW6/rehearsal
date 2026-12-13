@@ -969,3 +969,20 @@ test("recorded choice stays marked when the user explores other rows",async({pag
     await expect(page.getByRole("region",{name:"For you"}).getByText(/ask them what they think/i).first()).toBeVisible();
   });
 });
+
+test("a completed comparison labels runs that reached precision", async({page})=>{
+  await withLauncher(page,"demo",async()=>{
+    await page.route(/\/view\/compare\/[^/]+$/, async route=>{
+      const response = await route.fetch();
+      const data = await response.json();
+      if (data.progress) {
+        data.progress.state="done";
+        data.progress.runs={done:960,asked:960,failed:0,stopped_early:true};
+      }
+      await route.fulfill({response,json:data});
+    });
+    await page.getByRole("article").getByRole("link",{name:"Compare choices"}).click();
+    await expect(page.getByRole("status").filter({hasText:"960"})).toContainText("precision target reached");
+    await expect(page.locator("main")).not.toContainText("stopped early");
+  });
+});

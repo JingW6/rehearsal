@@ -366,9 +366,10 @@ export function LiveCompare({ id }: { id: string }) {
               note={
                 p && (
                   <span role="status">
-                    {p.partial ? "Partial · " : ""}
-                    {sentence(pretty(p.state))} · {number.format(p.runs.done)} of {number.format(p.runs.asked)} runs ·{" "}
-                    {p.runs.failed} failed {p.runs.stopped_early && " · stopped early"}
+                    {p.partial && p.state !== "done" ? "Partial · " : ""}
+                    {sentence(pretty(p.state))} · {number.format(p.runs.done)}
+                    {p.state !== "done" && " of " + number.format(p.runs.asked)} runs · {p.runs.failed} failed
+                    {p.runs.stopped_early && " · precision target reached"}
                   </span>
                 )
               }
