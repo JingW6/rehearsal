@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use kernel::nouns::Time;
 
 use super::envelope::{Body, Record, Transaction};
+use super::table::{OfxPart, Rows};
 use super::{Context, Parse, Parsed, Problem, decimal, time};
 
 /// An element: its tag, its value if it is a leaf, and its children, with the line it
@@ -43,7 +44,8 @@ impl Element {
     }
 }
 
-pub(crate) fn parse(bytes: &[u8], cx: &Context) -> Parse {
+/// The element tree of an OFX file, from its `<OFX>` element.
+fn root(bytes: &[u8]) -> Result<Element, Vec<Problem>> {
     // OFX 1 declares CHARSET:1252 or similar; values outside ASCII are read as Latin-1
     // when the file is not UTF-8.
     let text = match std::str::from_utf8(bytes) {
@@ -56,7 +58,70 @@ pub(crate) fn parse(bytes: &[u8], cx: &Context) -> Parse {
             "this is not an OFX file: it has no <OFX> element",
         )]
     })?;
-    let root = tree(&text, start)?;
+    tree(&text, start)
+}
+
+/// A statement's parts as rows for a pack's layout (`table`): each row's cells are the
+/// part's own tags, with the statement's account tags (`ACCTID`, `BANKID`) and its
+/// currency, `CURDEF`, on every row. A transaction in another currency (`CURRENCY` or
+/// `ORIGCURRENCY`) has that currency as its `CURDEF`, as the built-in importer reads it.
+pub(crate) fn rows(bytes: &[u8], part: OfxPart) -> Result<Rows, Vec<Problem>> {
+    let root = root(bytes)?;
+    let mut statements = Vec::new();
+    root.find_all("STMTRS", &mut statements);
+    root.find_all("CCSTMTRS", &mut statements);
+    if statements.is_empty() {
+        return Err(vec![Problem::new(
+            "the whole file",
+            "it holds no bank or card statement (STMTRS or CCSTMTRS)",
+        )]);
+    }
+    let leaves = |e: &Element, cells: &mut BTreeMap<String, String>| {
+        for c in &e.children {
+            if let Some(v) = &c.value {
+                cells.insert(c.tag.clone(), v.trim().to_owned());
+            }
+        }
+    };
+    let mut rows = Vec::new();
+    for st in statements {
+        let mut common = BTreeMap::new();
+        if let Some(account) = st.child("BANKACCTFROM").or_else(|| st.child("CCACCTFROM")) {
+            leaves(account, &mut common);
+        }
+        if let Some(c) = st.text("CURDEF") {
+            common.insert("CURDEF".to_owned(), c.trim().to_owned());
+        }
+        let parts: Vec<&Element> = match part {
+            OfxPart::Transactions => st
+                .child("BANKTRANLIST")
+                .map(|l| l.all("STMTTRN").collect())
+                .unwrap_or_default(),
+            OfxPart::Balance => st.child("LEDGERBAL").into_iter().collect(),
+        };
+        for p in parts {
+            let mut cells = common.clone();
+            leaves(p, &mut cells);
+            if let Some(name) = p.child("PAYEE").and_then(|payee| payee.text("NAME")) {
+                cells
+                    .entry("NAME".to_owned())
+                    .or_insert_with(|| name.trim().to_owned());
+            }
+            if let Some(code) = p
+                .child("CURRENCY")
+                .or_else(|| p.child("ORIGCURRENCY"))
+                .and_then(|c| c.text("CURSYM"))
+            {
+                cells.insert("CURDEF".to_owned(), code.trim().to_owned());
+            }
+            rows.push((format!("line {}", p.line), p.line as u64, cells));
+        }
+    }
+    Ok(rows)
+}
+
+pub(crate) fn parse(bytes: &[u8], cx: &Context) -> Parse {
+    let root = root(bytes)?;
     let mut problems = Vec::new();
     let mut parsed = Parsed {
         records: Vec::new(),
@@ -157,7 +222,7 @@ fn transaction(tr: &Element, account: &str, currency: Option<&str>) -> Result<Re
 
 /// An OFX time: `YYYYMMDD[HHMMSS[.XXX]][[±h[.mm]:TZ]]`. The date as written is the
 /// statement's date; with no offset the time is UTC, as the standard says.
-fn ofx_time(v: &str) -> Result<(String, Time), String> {
+pub(crate) fn ofx_time(v: &str) -> Result<(String, Time), String> {
     let bad = || format!("`{v}` is not an OFX date");
     let (stamp, zone) = match v.split_once('[') {
         Some((s, z)) => (s.trim(), Some(z.trim_end_matches(']'))),
