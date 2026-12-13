@@ -109,7 +109,9 @@ impl Door for Local {
 }
 impl Door for Records {
     fn gateway(db: &Db) -> Result<Option<Gateway>, String> {
-        Config::read(db)?
+        Config::read(db)
+            .ok()
+            .flatten()
             .filter(|c| c.allow_records)
             .map(|cfg| cfg.connect(db, &[]))
             .transpose()

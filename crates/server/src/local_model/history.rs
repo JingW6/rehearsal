@@ -116,15 +116,20 @@ pub(super) fn cases(model: &Model<'_>, now: Time) -> Result<Vec<Case>, String> {
         if !claimed.contains(&dates.person) {
             continue;
         }
-        let question = memory
+        let Some(question) = memory
             .record_text(&sent.id)
             .map_err(|_| "Cannot read stimulus")?
-            .ok_or("Missing stimulus")?;
-        let stance = judge
+            .filter(|line| !line.text.trim().is_empty())
+        else {
+            continue;
+        };
+        let Some(stance) = judge
             .verdict(&model.rubric, &reply, Some(&sent), now)
             .and_then(|s| s.parse::<u8>().ok())
             .filter(|s| (1..=5).contains(s))
-            .ok_or("No usable stance judgement")?;
+        else {
+            continue;
+        };
         let delay = match reply.at.0 - sent.at.0 {
             ..=3600 => "hour",
             ..=86400 => "day",

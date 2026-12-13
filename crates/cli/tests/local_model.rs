@@ -180,4 +180,22 @@ fn only_matched_direct_exchanges_enter_the_fidelity_gate_and_only_after_opt_in()
     assert!(!status.open);
     assert_eq!(status.status.replies, 1);
     assert!(gate.reads().unwrap().is_empty());
+    // Simulate a prior claim. The direct message has not been extracted yet.
+    db.write_sql(|tx| {
+        tx.execute("INSERT INTO fidelity_batches(n,activation,at) VALUES (1,1,?1)",[now.0])?;
+        tx.execute("INSERT INTO fidelity_reads(person,activation,batch,seed,at,accept_from,check_from,last_stimulus,cases)
+                    VALUES('maya',1,1,1,?1,0,0,0,1)",[now.0])?;
+        Ok(())
+    }).unwrap();
+    let missing = inputs.cases(now);
+    server::remember::remember(&db, None, now).unwrap();
+    // No endpoint is listening on port 1, so no usable verdict is available.
+    let unjudged = inputs.cases(now);
+    assert!(
+        matches!(&missing, Ok(c) if c.is_empty()) && matches!(&unjudged, Ok(c) if c.is_empty()),
+        "missing text {:?}, missing verdict {:?}",
+        missing.err(),
+        unjudged.err()
+    );
+    assert_eq!(gate.reads().unwrap().len(), 1);
 }

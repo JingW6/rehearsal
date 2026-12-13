@@ -12,9 +12,12 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(super) fn proposals<D: Door>(s: &Shared, i: &Intake) -> Result<Vec<intake::Draft>> {
     match D::gateway(s.db()).map_err(anyhow::Error::msg)? {
         None => i.discover(),
-        Some(gateway) => {
-            i.discover_with(|request| Ok(gateway.call::<intake::Naming>(&request)?.outcome))
-        }
+        Some(gateway) => i.discover_with(|request| {
+            Ok(match gateway.lookup::<intake::Naming>(&request) {
+                Ok(Some(name)) => gateway::Outcome::Value(name),
+                _ => gateway::Outcome::Failed(vec![]),
+            })
+        }),
     }
 }
 

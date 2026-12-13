@@ -97,6 +97,22 @@ impl Intake<'_> {
         self.count(name, true)
     }
 
+    /// Prepare a bounded batch without persisting drafts. World applies
+    /// cached names only after checking the current scope and identifiers.
+    pub fn missing_names(&self, gateway: &gateway::Gateway, limit: usize) -> Result<Vec<Request>> {
+        let mut pending = Vec::new();
+        self.count(
+            |request| {
+                if pending.len() < limit && matches!(gateway.lookup::<Naming>(&request), Ok(None)) {
+                    pending.push(request);
+                }
+                Ok(Outcome::Failed(vec![]))
+            },
+            false,
+        )?;
+        Ok(pending)
+    }
+
     pub(crate) fn current_counts(&self) -> Result<Vec<Draft>> {
         self.count(|_| Ok(Outcome::Failed(vec![])), false)
     }

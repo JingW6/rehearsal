@@ -728,6 +728,7 @@ test("updates demo turns a supplier email into a reviewable measurement and back
     await expect(changes).toContainText("20 → 25");
     await changes.getByRole("link", { name: "Packing time" }).click();
     await expect(page.getByRole("region", { name: "At a glance" })).toContainText("25 minutes per crate");
+    await expect(page.getByRole("region", {name:"At a glance"})).toContainText("demo-operations");
     await page.getByText("Review estimate", { exact: true }).click();
     await expect(page.getByLabel("Best estimate")).toHaveValue("25");
     await page.getByLabel("Best estimate").fill("24");
@@ -789,6 +790,17 @@ test("field demo opens a four-choice simulation for a new kind and checks the or
 
 test("agent snapshots stay in scope and a new message appears on Today without a reload", async ({ page, seen }) => {
   await withLauncher(page, "demo", async folder => {
+    // A different, transcript-scoped Maya must not shadow the email handle.
+    const api = async (path:string, data:unknown) => {
+      const r=await page.request.post(new URL(path,page.url()).href,{data});
+      expect(r.ok()).toBeTruthy();
+      return r.json();
+    };
+    await api("/mcp/document",{text:"Maya: No notes yet.\nAlex: Is the form ready?\nMaya: Tomorrow."});
+    const list=await api("/intake",{action:"list"});
+    const duplicate=list.find((d:{input:{name:string}})=>d.input.name==="Maya");
+    expect(duplicate).toBeTruthy();
+    await api("/intake",{action:"confirm",id:duplicate.id});
     const dir = mkdtempSync(join(tmpdir(), "rehearsal-approved-"));
     const snapshot = join(dir, "conversation.json");
     const cli = ["--data", folder, "watch"];

@@ -114,12 +114,12 @@ pub(crate) fn difference(old: &Profile, p: &Profile) -> Option<String> {
 // Constrain the local alert to a reviewed identifier on an open decision.
 // Importing old history must not present it as a new reply.
 fn handles<'a>(
-    profiles: &'a BTreeMap<String, Option<Profile>>,
+    profiles: &'a [Profile],
     situations: &[situations::Situation],
     now: Time,
 ) -> BTreeMap<String, (&'a Profile, Time)> {
     let mut actors = BTreeMap::new();
-    for p in profiles.values().flatten() {
+    for p in profiles {
         for (key, value) in &p.entity.keys {
             if !matches!(key.as_str(), "handle" | "email" | "sender_id") {
                 continue;
@@ -236,7 +236,7 @@ pub(crate) fn list(
         .query_map([now.0], |r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?)))?.collect()
     })?;
     let mut out = Vec::new();
-    let mut names = BTreeMap::new();
+    let mut current = Vec::new();
     for (seq, at, body, prior) in profiles {
         let Ok(p) = serde_json::from_str::<Profile>(&body) else {
             continue;
@@ -251,6 +251,13 @@ pub(crate) fn list(
                 out.push(n);
             }
         }
+        current.push(p);
+    }
+    // Identical display names block free-text matches only. A unique
+    // reviewed handle still identifies its owner.
+    let actors = handles(&current, pending, now);
+    let mut names = BTreeMap::new();
+    for p in &current {
         let name = p.name.trim().to_lowercase();
         names
             .entry(name)
@@ -262,17 +269,25 @@ pub(crate) fn list(
     }
     // Match labeled lines in one pass over recent records. Keep free text off
     // Today, and never treat imported guidance or generated runs as observations.
-    let actors = handles(&names, pending, now);
+
     let latest = db.read_sql(|c| {
         let mut query = c.prepare(
-            "SELECT seq,recorded_at,json_extract(fields,'$.body_text'),
+            "WITH recent AS MATERIALIZED (
+               SELECT o.seq FROM observed o
+               WHERE o.recorded_at BETWEEN ?1 AND ?2 AND o.erased=0 AND o.deleted=0
+                 AND o.type IN ('message','document')
+                 AND NOT EXISTS (SELECT 1 FROM observed v WHERE v.supersedes=o.id AND v.recorded_at<=?2)
+               ORDER BY o.recorded_at DESC,o.seq DESC LIMIT 512
+             )
+             SELECT o.seq,recorded_at,substr(json_extract(fields,'$.body_text'),1,16385),
                CASE WHEN o.type='message' AND json_extract(fields,'$.is_from_self')=0
                THEN json_extract(fields,'$.sender_id') END,at,
-               coalesce(json_extract(fields,'$.source'),type)
-             FROM observed o WHERE o.recorded_at BETWEEN ?1 AND ?2 AND o.erased=0 AND o.deleted=0
-               AND o.type IN ('message','document') AND json_type(fields,'$.body_text')='text'
-               AND NOT EXISTS (SELECT 1 FROM observed v WHERE v.supersedes=o.id AND v.recorded_at<=?2)
-             ORDER BY o.recorded_at DESC,o.seq DESC",
+               coalesce(CASE WHEN json_valid(json_extract(fields,'$.seen_via'))
+                 THEN json_extract(json_extract(fields,'$.seen_via'),'$[0].source') END,
+                 json_extract(fields,'$.source'),type)
+             FROM recent JOIN observed o ON recent.seq=o.seq
+             WHERE json_type(fields,'$.body_text')='text'
+             ORDER BY recorded_at DESC,o.seq DESC",
         )?;
         let mut rows = query.query([from, now.0])?;
         let mut latest = BTreeMap::new();
@@ -289,7 +304,10 @@ pub(crate) fn list(
                 ));
             }
             let body: String = row.get(2)?;
-            for line in body.lines() {
+            let text = if body.chars().nth(16384).is_some() {
+                body.rsplit_once('\n').map_or("", |(whole, _)| whole)
+            } else { &body };
+            for line in text.lines() {
                 let Some((label, _)) = line.split_once([':', '=']) else { continue };
                 let Some(Some(p)) = names.get(&label.trim().to_lowercase()) else { continue };
                 let id = p.entity.id.as_str();
