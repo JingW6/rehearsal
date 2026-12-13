@@ -11,7 +11,7 @@ Give this request to **Claude Code or Codex** in this repository.
 <details>
 <summary>What happens after I ask?</summary>
 
-The agent checks the [build tools](#build-tools), builds the app and opens your local folder in **Today**. The first build can take a few minutes. On first launch, step through [How Rehearsal thinks](tour.html#thinking) to see an invented upload forecast change. After intake, [Today → For you](tour.html#review/9) shows [your activity and one suggested next step](model-coverage.md#your-own-activity). A new folder has built-in models for people, teams, meetings, projects, money and deliveries. It starts with no personal records.
+The agent checks the [build tools](#build-tools), builds the app and opens your local folder in **Today**. Each launch from source runs npm ci, builds the web app and asks Cargo to rebuild the binary. Cargo reuses unchanged Rust dependencies. The tour skips these builds. On first launch, step through [How Rehearsal thinks](tour.html#thinking) to see an invented upload forecast change. After intake, [Today → For you](tour.html#review/9) shows [your activity and one suggested next step](model-coverage.md#your-own-activity). A new folder has built-in models for people, teams, meetings, projects, money and deliveries. It starts with no personal records.
 
 1. **Share one source.** Give the agent a transcript, note or export, or approve a single conversation through a connector it already has.
 2. **Review in World.** Add or ignore suggested people. Select a person to see the exchange, shared records and dated excerpts. Check the suggested observation or edit it in place.
@@ -130,8 +130,21 @@ A link records your interpretation. Simulation also needs compatible behaviours,
 The [launcher](../start) runs as `./start` for personal use and `./start demo` for Maya’s example. To add someone yourself, choose **Today → Add a person**, describe one exchange, **Save draft**, review and **Confirm**.
 
 - **Data stays separate.** Each demo uses a new temporary directory. Normal startup uses `REHEARSAL_HOME` or `~/Rehearsal`. If that default is a Git checkout, the launcher uses `~/.rehearsal` instead. For direct CLI commands, pass `--data` with the printed folder. Closing a tab leaves the server running. Ask the agent to stop the demo or use the printed `down` command. Stopping preserves the folder.
-- **Use care with personal records.** The app keeps the data key in your system keychain. Save the recovery phrase privately when shown. Keep it out of chats and screenshots. Ledger CSV exports forecasts and corrections only.
+- **Use care with personal records.** The app keeps the data key in your system keychain. The launcher captures startup output, so it cannot display your recovery phrase. Run the full command printed by the launcher or shown in Sources in your own private terminal to reveal it once. Save it privately. Keep it out of chats and screenshots. Ledger CSV exports forecasts and corrections only.
 - **Imports are optional.** For the [sample mailbox](../crates/server/tests/fixtures/mail/first.mbox), enter `sam@example.com` under **Your email addresses**, then select **Export file → Add a source**. Expect two records. Automatic mail forecasts also need a compatible reply question and matching recipient. The bundled people pack supports the decision example above. [How the controlled mail replay works](../web/README.md#live-browser-example).
+
+## Linux without a system keychain
+
+Before the first launch, choose a private key directory outside the repository and data folder. Keep it separate from data backups. Anyone with that key and a copy of the data can read the folder.
+
+```sh
+export REHEARSAL_KEYCHAIN="$HOME/.local/share/rehearsal-keys"
+mkdir -p "$REHEARSAL_KEYCHAIN"
+chmod 700 "$REHEARSAL_KEYCHAIN"
+./start
+```
+
+Use the same environment variable for later launches, recovery and agent sessions. For an existing folder, changing the key location does not move its key.
 
 ## Build tools
 

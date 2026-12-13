@@ -27,7 +27,7 @@ Ask your agent to **“Show me the Rehearsal demo”** or pick a story. Each liv
 | Story | What you’ll see | Run it |
 |---|---|---|
 | [Should I follow up with Maya?](docs/getting-started.md#mayas-decision) | Try sending, asking first or waiting. See why a recommendation might be held back. | `./start demo` |
-| [What did Maya actually ask for?](docs/getting-started.md#explore-the-knowledge-map) | Trace a statement to her message. Get a next step without running a simulation. | `./start map` |
+| [What did Maya actually ask for?](docs/getting-started.md#explore-the-knowledge-map) | Trace a statement to her message. The demo starts a comparison in the background. Inspect the card independently. | `./start map` |
 | [Will the crates be ready?](docs/model-coverage.md#try-three-examples) | A supplier reports 25 minutes per crate. Review the old estimate of 20 and correct it. | `./start updates` |
 | [Can a field station beat the deadline?](docs/custom-scenario.md) | Compare four actions, revise the upload time and replay the decision. | `./start field` |
 | [Why did accuracy fall?](web/README.md#calibration-over-time) | Explore 180 scored forecasts. Two people’s reply patterns shift while the overall rate stays flat. | `./start calibration` |
