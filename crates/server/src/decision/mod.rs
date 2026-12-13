@@ -21,7 +21,7 @@ use axum::{
 };
 use kernel::{
     engine::World,
-    nouns::{EntityId, Time},
+    nouns::{Change, EntityId, Time},
 };
 use learn::fidelity::Fidelity;
 use scoring::ledger::Ledger;
@@ -92,6 +92,41 @@ fn settings(s: &Shared) -> Vec<crate::views::SettingLine> {
         .unwrap_or_default()
 }
 
+// Offer the pack's own moves as editable examples. Send the wording once
+// per kind, even when many people or accounts share it. No simulation runs
+// until the user submits the form.
+fn starters(w: &World, a: &Advisor<'_>) -> Value {
+    let mut kinds = serde_json::Map::new();
+    let mut subjects = serde_json::Map::new();
+    for (id, entity) in &w.entities {
+        let kind = &entity.kind;
+        subjects.insert(
+            id.as_str().into(),
+            json!({"kind":kind, "name":entity.keys.get("name")}),
+        );
+        kinds.entry(kind.as_str()).or_insert_with(|| {
+            let listed: Vec<_> = a
+                .templates()
+                .iter()
+                .filter(|t| t.about == *kind && t.raises == triggers::Raises::Situation)
+                .flat_map(|t| &t.opens.choices)
+                .collect();
+            let moves: Vec<_> = w
+                .schema
+                .choices
+                .values()
+                .filter(|c| c.for_kind == *kind && c.change != Change::Nothing)
+                .filter(|c| listed.is_empty() || listed.contains(&&c.choice))
+                .map(|c| c.about.trim())
+                .filter(|text| !text.is_empty())
+                .take(3)
+                .collect();
+            json!(moves)
+        });
+    }
+    json!({"subjects":subjects, "examples":kinds})
+}
+
 async fn today<V: Wire>(State(s): State<Shared>) -> Response {
     read(s, |s| {
         let db = s.db();
@@ -158,7 +193,7 @@ async fn today<V: Wire>(State(s): State<Shared>) -> Response {
         let summary = ledger.summary(now, 30);
         let corrected = feedback::week(db, &ledger, now)?;
         let items = commitments::Commitments::open(db)?.lists(&wire::yours(&s.settings()), now)?;
-        Ok(json!({"settings":settings(s),"cards":cards,"board":board,"titles":titles,
+        Ok(json!({"settings":settings(s),"cards":cards,"board":board,"titles":titles,"starters":starters(&w,&a),
             "people":w.entities.keys().collect::<Vec<_>>(),"triggers":a.triggers(now)?,
             "items":items,"corrected":corrected,"scored":summary.scored,"score":summary.score,
             "baseline":summary.best_baseline,"calibration":summary.calibration_error,"health":health,
