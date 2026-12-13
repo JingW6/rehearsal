@@ -283,6 +283,8 @@ async fn compare<V: Wire>(State(s): State<Shared>, Path(id): Path<String>) -> Re
                 data["basis"] = json!({
                     "classes": plan.frame.setup.behaviours.iter().map(|b| &b.class).collect::<Vec<_>>(),
                     "timing": plan.timing,
+                    "sharedReply": plan.frame.setup.behaviours.iter()
+                        .any(|b| b.behaviour.as_str() == "people/reply_assumed-v1"),
                 });
                 data["questionText"] = json!(questions);
                 data["shown"] = json!(shown);

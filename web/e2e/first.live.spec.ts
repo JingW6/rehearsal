@@ -943,3 +943,11 @@ test("only the tab carries the pixel stamp",async({page,up})=>{
   expect(await res.text()).toContain("crispEdges");
   await expect(page.locator('body img[src*="stamp"]')).toHaveCount(0);
 });
+
+test("demo explains an exact model tie inline", async({page})=>{
+  await withLauncher(page,"demo",async()=>{
+    await page.getByRole("article").getByRole("link",{name:"Compare choices"}).click();
+    await expect(page.locator(".cmp")).toContainText(/reply within two days/i,{timeout:120000});
+    await expect(page.getByText(/same reply model/)).toBeVisible();
+  });
+});

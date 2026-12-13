@@ -66,7 +66,7 @@ export type Comparison = Base & {
   record?: { scored: number; compared: number; beats_baselines: boolean };
   weakest?: { name: string; why: string; replies: number };
   gaps?: { lead: string; other: string; gap: number; untested: boolean; why?: string }[];
-  basis?: { classes: string[]; timing?: { delay: number; unit: string; chance: number | null } | null };
+  basis?: { classes: string[]; sharedReply?: boolean; timing?: { delay: number; unit: string; chance: number | null } | null };
   sensitivity?: string;
   questionText?: Record<string, string>;
   goals?: { question: string; outcome: string }[];
@@ -102,6 +102,9 @@ function Outcomes({ v }: { v: Comparison }) {
   const question = (id: string) => sentence(v.questionText?.[id] ?? pretty(id));
   const questions = [...new Set(shown.choices.flatMap((c) => c.questions.map((q) => q.template)))];
   const other = questions.filter((id) => id !== shown.lead.question);
+  const sharedReply =
+    v.basis?.sharedReply && shown.lead.question === "people/replies_within-v1" &&
+    ["people/person_send_now", "people/person_ask_them"].every(id => shown.choices.some(c => c.choice === id));
   const failures = shown.choices.some((c) => c.failed);
   const label = (c: Result, i: number) => (
     <span className="oh">
@@ -136,7 +139,8 @@ function Outcomes({ v }: { v: Comparison }) {
       {row(
         "lead",
         question(shown.lead.question),
-        sentence(shown.lead.outcome) + (shown.anchor?.scored ? " · adjusted for past outcomes" : " · share of runs"),
+        sentence(shown.lead.outcome) + (shown.anchor?.scored ? " · adjusted for past outcomes" : " · share of runs") +
+          (sharedReply ? ". Sending now and asking first use the same reply model. It gives both the same chance of a reply." : ""),
         (c, i) =>
           c.done ? (
             <>
