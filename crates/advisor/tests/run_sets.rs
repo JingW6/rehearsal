@@ -246,14 +246,14 @@ fn runs_stop_once_the_leading_share_is_known_to_within_5_points() {
     let db = folder("early");
     let runner = Runner::new(&db, &world).unwrap();
 
-    // Doing nothing, no one replies in any run: the share is known after the first 40.
+    // An empty tail needs a second batch to get under five points.
     runner
         .create("still", &ask(&["person_do_nothing"]), now())
         .unwrap();
     let still = finish(&runner, "still");
-    assert_eq!(still.runs.per_choice, 40);
+    assert_eq!(still.runs.per_choice, 80);
     assert!(still.runs.stopped_early);
-    assert!(still.words[0].contains("stopped at 40 runs per choice"));
+    assert!(still.words[0].contains("stopped at 80 runs per choice"));
 
     // Sent now, they reply about half the time: 40 runs do not pin that, so more come,
     // 40 at a time.
@@ -895,4 +895,37 @@ fn an_ask_that_does_not_fit_the_world_is_refused() {
         runner.create("c", &a, now()).is_err(),
         "never more than 200"
     );
+}
+
+#[test]
+fn unanimous_replies_do_not_claim_certainty_or_stop_after_forty() {
+    for chance in [1.0, 0.0] {
+        let (mut world, _) = people();
+        let def = world
+            .schema
+            .behaviours
+            .values_mut()
+            .find(|b| b.behaviour.as_str() == "people/reply_assumed-v1")
+            .unwrap();
+        def.params.insert("chance".into(), Value::Number(chance));
+        let range = def.assumed.as_mut().unwrap();
+        range.low = 0.99;
+        range.high = 1.01; // Every generated reply fits inside two days.
+        let db = folder("boundary");
+        let runner = Runner::new(&db, &world).unwrap();
+        let mut a = ask(&["person_send_now"]);
+        a.runs = runs(40, 40);
+        runner.create("forty", &a, now()).unwrap();
+        let shown = finish(&runner, "forty");
+        let lead = &shown.choices[0].lead;
+        assert_eq!(lead.raw, chance);
+        assert!(lead.high - lead.low > 0.05, "{lead:?}");
+        a.runs = Runs::default();
+        runner.create("adaptive", &a, now()).unwrap();
+        let later = finish(&runner, "adaptive");
+        assert!(later.runs.per_choice > 40);
+        assert!(later.runs.stopped_early);
+        let later = &later.choices[0].lead;
+        assert!(later.low < later.high && later.high - later.low <= 0.05);
+    }
 }
