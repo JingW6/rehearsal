@@ -951,3 +951,21 @@ test("demo explains an exact model tie inline", async({page})=>{
     await expect(page.getByText(/same reply model/)).toBeVisible();
   });
 });
+
+test("recorded choice stays marked when the user explores other rows",async({page})=>{
+  await withLauncher(page,"demo",async()=>{
+    await page.getByRole("article").getByRole("link",{name:"Compare choices"}).click();
+    const url=page.url();
+    const choices=page.getByRole("radio");
+    await choices.nth(1).check();
+    await page.getByRole("button",{name:"I’m taking this"}).click({timeout:120000});
+    await expect(page).toHaveURL(/ledger/);
+    await page.goto(url);
+    await expect(choices.nth(1)).toBeChecked();
+    await choices.first().check();
+    await expect(choices.nth(1)).toHaveAccessibleName(/Your choice/i);
+    await expect(page.locator(".choice-picker").getByText("Your choice",{exact:true})).toBeVisible();
+    await page.getByRole("link",{name:"Today",exact:true}).click();
+    await expect(page.getByRole("region",{name:"For you"}).getByText(/ask them what they think/i).first()).toBeVisible();
+  });
+});

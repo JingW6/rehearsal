@@ -53,6 +53,7 @@ export type Comparison = Base & {
   subjectName?: string;
   text: string;
   open: boolean;
+  taken?: { choice?: string | null; by: "you" | "message" | "deadline" } | null;
   choices: Choice[];
   verdict?: Verdict;
   withheld?: string;
@@ -315,7 +316,8 @@ export function LiveCompare({ id }: { id: string }) {
   const [guidance, remember] = useState<{ for: string; open: boolean; ids: string[] }>();
   const [exploring, explore] = useState<{ id: string; choice: string }>();
   const selected =
-    exploring?.id === id && v?.choices.some((c) => c.choice === exploring.choice) ? exploring.choice : v?.choices[0]?.choice;
+    exploring?.id === id && v?.choices.some((c) => c.choice === exploring.choice) ? exploring.choice
+      : v?.taken?.choice ?? v?.choices[0]?.choice;
   const shown = v?.shown,
     p = v?.progress;
   const name = (id: string) => v?.choices.find((c) => c.choice === id)?.about ?? pretty(id);
@@ -436,6 +438,11 @@ export function LiveCompare({ id }: { id: string }) {
                   />
                   <Swatch series={series(i)} />
                   {sentence(c.about)}
+                  {v.taken?.choice === c.choice && (
+                    <b className="tag">
+                      {v.taken.by === "deadline" ? "Default at deadline" : v.taken.by === "message" ? "Matched from message" : "Your choice"}
+                    </b>
+                  )}
                 </label>
               ))}
             </div>
