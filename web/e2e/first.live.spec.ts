@@ -553,6 +553,7 @@ test("the knowledge map walks from a dated message to a statement, model link an
     await expect(detail.getByRole("link",{name:"Compare choices"})).toBeVisible();
     await expect(detail).toContainText(/runs · done/, {timeout:120000});
     for (const line of await detail.locator(".km-outcome").all()) {
+      await expect(line.locator("small")).toHaveCount(1);
       await expect(line.getByText(/share of runs/i)).toBeVisible();
       await expect(line.getByText(/80% interval/)).toBeVisible();
       await expect(line).toContainText(/assumed/i);
@@ -725,7 +726,7 @@ test("a supplier relationship can be corrected without changing past runs", asyn
     await page.reload();
     await expect(page.locator('[data-panel="entity.changes"]')).toContainText("up strong → up weak");
     await page.getByRole("link",{name:"Open map"}).click();
-    await map.getByRole("button",{name:/^Inspect Adds delay.*Packing time/}).click();
+    await map.getByRole("button",{name:/^Show Adds delay.*Packing time/}).click();
     await expect(map.getByRole("region",{name:"Selected context"})).toContainText("weak");
     expect(seen.failed).toEqual([]);
   });
