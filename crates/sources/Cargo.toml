@@ -22,3 +22,12 @@ base64 = "0.23"
 reqwest = { version = "0.13.5", default-features = false, features = ["blocking", "rustls", "json"] }
 rusqlite = { version = "0.44", default-features = false, features = ["bundled"] }
 url = "2"
+# 6.2: recordings are decoded and transcribed on this machine (Whisper on candle, CPU).
+symphonia = { version = "0.5.5", default-features = false, features = ["aac", "alac", "flac", "isomp4", "mp3", "ogg", "pcm", "vorbis", "wav", "aiff", "caf", "mkv"] }
+candle-core = "0.11.1"
+candle-nn = "0.11.1"
+candle-transformers = "0.11.1"
+
+[dev-dependencies]
+# The speech models test keeps its files in a folder of its own (package 6.2).
+tempfile = "3"

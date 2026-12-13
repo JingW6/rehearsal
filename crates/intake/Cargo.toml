@@ -24,4 +24,6 @@ forms = { path = "../forms" }
 scoring = { path = "../scoring" }
 judge = { path = "../judge" }
 sources = { path = "../sources" }
+# A code observer's set-up key carries its component's content hash (6.2).
+wasm-host = { path = "../wasm-host" }
 sha2 = "0.11"

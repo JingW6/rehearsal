@@ -49,6 +49,10 @@ pub fn routes() -> Vec<RouteModule> {
         server::decision::routes::<server::rehearse::Unwired>(),
         // 5.2 · money pack: the money view on Compare, /view/compare/{situation}/money.
         server::money::routes(),
+        // 6.2 · code packs: /pack/review and /pack/allow, which `pack allow` calls.
+        server::code_routes::routes(),
+        // 6.2 · the inbox: /inbox, a file, a path, a link or text in, and your answers.
+        server::inbox_routes::routes(),
     ]
 }
 
@@ -76,6 +80,8 @@ pub fn commands() -> Vec<CommandModule> {
         crate::rehearse::module(),
         // 4.6 · check-ins and delivery: answer.
         crate::answer::module(),
+        // 6.2 · the inbox: audio install. `add` takes links and text through the inbox.
+        crate::inbox::module(),
     ]
 }
 
@@ -107,5 +113,8 @@ pub fn jobs() -> Vec<JobModule> {
         // 4.6 · check-ins and delivery: items linked to situations, check-ins, and a
         // batch at each batch time, every 5 minutes after settle.
         server::delivery::jobs::<server::delivery::Desktop>(),
+        // 6.2 · the inbox: sweep inbox/, transcribe waiting recordings and discard
+        // proposals 30 days old, every 30 minutes in the sync stage.
+        ingest::inbox::sweep::module::<server::inbox_routes::Live>(),
     ]
 }

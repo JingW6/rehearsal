@@ -36,6 +36,7 @@
 #![forbid(unsafe_code)]
 
 pub mod client;
+pub mod code_routes;
 pub mod commands;
 pub mod commitments_routes;
 pub mod context_items;
@@ -46,6 +47,7 @@ pub mod events;
 pub mod fidelity_routes;
 pub mod folder;
 mod guard;
+pub mod inbox_routes;
 pub mod ingest_routes;
 pub mod intake_routes;
 pub mod judge_routes;

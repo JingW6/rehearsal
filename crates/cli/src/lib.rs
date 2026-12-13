@@ -6,7 +6,9 @@
 
 #![forbid(unsafe_code)]
 
+pub mod allow;
 pub mod answer;
+pub mod inbox;
 pub mod intake;
 pub mod items;
 pub mod ledger;

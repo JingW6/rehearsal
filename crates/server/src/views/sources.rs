@@ -60,7 +60,8 @@ pub struct SourceList {
     pub footnote: String,
 }
 
-/// Inbox receipts come with package 6.2.
+/// Inbox receipts (package 6.2): each item, what it was taken to be, where it was routed,
+/// what was stored, and what it waits for from you.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct Inbox {
     pub items: Vec<serde_json::Value>,
@@ -412,7 +413,9 @@ pub fn view(db: &Db, now: Time) -> Result<SourcesView, String> {
                 rows,
                 footnote: FOOTNOTE.into(),
             }),
-            inbox: Panel::ready(Inbox::default()),
+            inbox: Panel::ready(Inbox {
+                items: crate::inbox_routes::panel(db).map_err(|e| e.to_string())?,
+            }),
             home: Panel::ready(home(db, &root, scopes.len())?),
             never: Panel::ready(never(&scopes)),
         },

@@ -189,9 +189,20 @@ impl Door {
                     let bytes = base64::engine::general_purpose::STANDARD
                         .decode(data)
                         .map_err(|_| "Invalid base64.")?;
-                    self.send(&format!("/drop?name={file}"), None, Some(bytes))
+                    // 6.2: anything an agent hands in goes through the inbox.
+                    self.send(
+                        &format!("/inbox/file?name={file}&way=mcp"),
+                        None,
+                        Some(bytes),
+                    )
                 } else {
-                    post("/mcp/document", &a)
+                    let mut item = json!({"way": "mcp"});
+                    for k in ["link", "text"] {
+                        if let Some(v) = a.get(k) {
+                            item[k] = v.clone();
+                        }
+                    }
+                    post("/inbox/add", &item)
                 }
             }
             "chat_turn" => {

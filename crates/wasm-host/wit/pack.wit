@@ -1,0 +1,64 @@
+/// The fixed interface a code pack's component implements (design §03, "Extension
+/// points" and "Code is opt-in and pinned"; package 6.2).
+///
+/// A component is one of four kinds, and exports exactly one of the interfaces below.
+/// Every value crosses as JSON text in the kernel's own serde form (`kernel::api` and
+/// `kernel::questions`), so this interface does not change when a kernel type gains a
+/// field. A component gets no files, no network and no clock: the time of a reading is
+/// in the log the kernel hands it, a form's randomness is the seed it is handed, and a
+/// source reads only the bytes the host read for it. The only import any component may
+/// have is a form's `model`, the model port the kernel hands it. Anything else it
+/// imports is refused before it runs.
+package rehearsal:pack@1.0.0;
+
+/// The one door out a form has: the kernel's model port. A kernel `Call` as JSON in, a
+/// `Reply` as JSON out. No tools.
+interface model {
+  call: func(call: string) -> result<string, string>;
+}
+
+/// A new formula (a queue, a stock and its flows): what one entity does.
+interface form {
+  /// `{"view": View, "trigger": Event, "seed": u64, "params": {name: Value}}` in, the
+  /// events it causes next, `[Event]`, out. Only event types the behaviour declares it
+  /// emits are kept.
+  react: func(input: string) -> result<string, string>;
+}
+
+/// How a question is settled, beyond the closed set of predicates.
+interface observer {
+  /// A `Log` in (its events, how far they were read, and the time of reading), a
+  /// `Reading` out: a value, not yet, or void.
+  read: func(log: string) -> result<string, string>;
+}
+
+/// A reader for a format no data file can describe. The host reads the bytes; the
+/// component only turns them into events.
+interface source {
+  /// A `Cursor` and the bytes read for it in, a `Page` out.
+  read: func(cursor: string, data: list<u8>) -> result<string, string>;
+}
+
+/// Which behaviour answers a governed thing: a pure function of ledger scores.
+interface policy {
+  /// `{"governs": Target, "candidates": [{"behaviour", "grounding", "score",
+  /// "settled"}]}` in, `{"active": "<behaviour>"}` out.
+  choose: func(scores: string) -> result<string, string>;
+}
+
+world form-component {
+  import model;
+  export form;
+}
+
+world observer-component {
+  export observer;
+}
+
+world source-component {
+  export source;
+}
+
+world policy-component {
+  export policy;
+}
