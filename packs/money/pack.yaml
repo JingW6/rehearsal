@@ -1,0 +1,24 @@
+# The money pack: the third field, built through the same door as people and work (§03
+# "What a pack is"). Data, and one library form: the amount form, which draws an amount of
+# money. An account is a stock with monthly flows: its next balance is its balance plus
+# a month's net flow, added exactly as decimal strings, and when it reaches your floor
+# comes from the stock-and-flow form. A contract's price at renewal moves by a fitted
+# amount, kept under the ceiling a rule sets.
+pack: money
+version: 0.1.0
+kernel: ">=0.1 <0.2"
+purpose: forecast an account's balance by a date, whether it goes under the floor you set, and what a contract charges once it renews, from your own statements
+not_modelled: [investments and their returns, loans and interest, taxes, transfers between your own accounts as one movement, accounts in a currency other than US dollars, why money moves, live bank connections]
+uses: []
+adds:
+  kinds: [money/account, money/contract]
+  behaviours: [money/net_flow-v1, money/next_balance-v1, money/cash_flow-v1, money/rise-v1, money/price_by_rule-v1]
+  questions: [money/balance_on-v1, money/under_floor_by-v1, money/charge_after-v1]
+  choices: [money/wait, money/ask_first, money/cut_back, money/hold, money/ask_provider, money/let_renew]
+  triggers: [money/running_low-v1]
+  sources: [money/csv_statement, money/csv_balances, money/ofx_statement, money/ofx_balance, money/alerts_low, money/alerts_floor, money/csv_payments, money/csv_renewals]
+  reference: [money/emergency_savings, money/rent_caps]
+  intake: [money/account, money/contract]
+permissions: {network: none, model: none}
+code: none
+settles_per_month: about 3 for each account, one for each renewal

@@ -1,0 +1,15 @@
+# A bank's statement download as CSV: one row a line, with the columns Date, Account,
+# Description, Amount, Balance and Currency, as an invented bank writes them. The Account
+# column holds the account's id in the app; money out is negative.
+source: money/csv_statement
+about: one row a statement line, as a bank's CSV download writes it; the Account column holds the account's id in the app
+event: money/moved
+at: {column: Date, format: "%Y-%m-%d", zone: UTC}
+entities:
+  - {column: Account}
+fields:
+  amount: {column: Amount, type: decimal}
+  currency: {column: Currency}
+  payee: {column: Description}
+  balance: {column: Balance, type: decimal}
+key: [Account, Date, Description, Amount, Balance]

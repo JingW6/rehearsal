@@ -1,0 +1,12 @@
+# A provider's payment history as CSV: one row a charge, with the columns Date, Contract,
+# Amount and Currency. The Contract column holds the contract's id in the app.
+source: money/csv_payments
+about: one row a charge, as a provider's payment history download writes it; the Contract column holds the contract's id in the app
+event: money/charged
+at: {column: Date, format: "%Y-%m-%d", zone: UTC}
+entities:
+  - {column: Contract}
+fields:
+  amount: {column: Amount, type: decimal}
+  currency: {column: Currency}
+key: [Contract, Date, Amount]

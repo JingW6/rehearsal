@@ -1,0 +1,5 @@
+choice: money/hold
+for: money/contract
+about: do nothing for now
+change: nothing
+opens: [money/charge_after-v1]

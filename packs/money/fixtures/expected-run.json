@@ -1,0 +1,1538 @@
+[
+  {
+    "seed": 20261212,
+    "run": 0,
+    "events": [
+      {
+        "id": "run0-0",
+        "type": "money/cut",
+        "at": "2026-03-02T09:00:00Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "250.00",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run0-1",
+        "type": "money/balance",
+        "at": "2026-03-02T09:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ]
+      },
+      {
+        "id": "run0-2",
+        "type": "money/flow",
+        "at": "2026-03-02T09:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "599.26",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run0-3",
+        "type": "money/balance",
+        "at": "2026-04-01T19:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "7134.41",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run0-4",
+        "type": "money/flow",
+        "at": "2026-04-01T19:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "-941.41",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run0-5",
+        "type": "money/balance",
+        "at": "2026-05-02T05:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "6193.00",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run0-6",
+        "type": "money/flow",
+        "at": "2026-05-02T05:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "400.57",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run0-7",
+        "type": "money/balance",
+        "at": "2026-06-01T15:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "6593.57",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run0-8",
+        "type": "money/flow",
+        "at": "2026-06-01T15:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "628.63",
+          "currency": "USD"
+        }
+      }
+    ]
+  },
+  {
+    "seed": 20261212,
+    "run": 1,
+    "events": [
+      {
+        "id": "run1-0",
+        "type": "money/cut",
+        "at": "2026-03-02T09:00:00Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "250.00",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run1-1",
+        "type": "money/balance",
+        "at": "2026-03-02T09:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ]
+      },
+      {
+        "id": "run1-2",
+        "type": "money/flow",
+        "at": "2026-03-02T09:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "446.30",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run1-3",
+        "type": "money/balance",
+        "at": "2026-04-01T19:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "6981.45",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run1-4",
+        "type": "money/flow",
+        "at": "2026-04-01T19:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "-223.90",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run1-5",
+        "type": "money/balance",
+        "at": "2026-05-02T05:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "6757.55",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run1-6",
+        "type": "money/flow",
+        "at": "2026-05-02T05:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "1.07",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run1-7",
+        "type": "money/balance",
+        "at": "2026-06-01T15:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "6758.62",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run1-8",
+        "type": "money/flow",
+        "at": "2026-06-01T15:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "661.91",
+          "currency": "USD"
+        }
+      }
+    ]
+  },
+  {
+    "seed": 20261212,
+    "run": 2,
+    "events": [
+      {
+        "id": "run2-0",
+        "type": "money/cut",
+        "at": "2026-03-02T09:00:00Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "250.00",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run2-1",
+        "type": "money/balance",
+        "at": "2026-03-02T09:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ]
+      },
+      {
+        "id": "run2-2",
+        "type": "money/flow",
+        "at": "2026-03-02T09:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "-813.01",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run2-3",
+        "type": "money/below_floor",
+        "at": "2026-03-22T09:30:37Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ]
+      },
+      {
+        "id": "run2-4",
+        "type": "money/balance",
+        "at": "2026-04-01T19:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "5722.14",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run2-5",
+        "type": "money/flow",
+        "at": "2026-04-01T19:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "-640.24",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run2-6",
+        "type": "money/balance",
+        "at": "2026-05-02T05:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "5081.90",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run2-7",
+        "type": "money/flow",
+        "at": "2026-05-02T05:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "418.19",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run2-8",
+        "type": "money/balance",
+        "at": "2026-06-01T15:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "5500.09",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run2-9",
+        "type": "money/flow",
+        "at": "2026-06-01T15:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "-304.31",
+          "currency": "USD"
+        }
+      }
+    ]
+  },
+  {
+    "seed": 20261212,
+    "run": 3,
+    "events": [
+      {
+        "id": "run3-0",
+        "type": "money/cut",
+        "at": "2026-03-02T09:00:00Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "250.00",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run3-1",
+        "type": "money/balance",
+        "at": "2026-03-02T09:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ]
+      },
+      {
+        "id": "run3-2",
+        "type": "money/flow",
+        "at": "2026-03-02T09:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "-948.01",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run3-3",
+        "type": "money/below_floor",
+        "at": "2026-03-19T13:05:02Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ]
+      },
+      {
+        "id": "run3-4",
+        "type": "money/balance",
+        "at": "2026-04-01T19:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "5587.14",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run3-5",
+        "type": "money/flow",
+        "at": "2026-04-01T19:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "711.67",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run3-6",
+        "type": "money/below_floor",
+        "at": "2026-04-19T10:29:39Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ]
+      },
+      {
+        "id": "run3-7",
+        "type": "money/balance",
+        "at": "2026-05-02T05:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "6298.81",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run3-8",
+        "type": "money/flow",
+        "at": "2026-05-02T05:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "-14.88",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run3-9",
+        "type": "money/balance",
+        "at": "2026-06-01T15:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "6283.93",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run3-10",
+        "type": "money/flow",
+        "at": "2026-06-01T15:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "797.38",
+          "currency": "USD"
+        }
+      }
+    ]
+  },
+  {
+    "seed": 20261212,
+    "run": 4,
+    "events": [
+      {
+        "id": "run4-0",
+        "type": "money/cut",
+        "at": "2026-03-02T09:00:00Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "250.00",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run4-1",
+        "type": "money/balance",
+        "at": "2026-03-02T09:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ]
+      },
+      {
+        "id": "run4-2",
+        "type": "money/flow",
+        "at": "2026-03-02T09:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "737.44",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run4-3",
+        "type": "money/balance",
+        "at": "2026-04-01T19:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "7272.59",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run4-4",
+        "type": "money/flow",
+        "at": "2026-04-01T19:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "-583.49",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run4-5",
+        "type": "money/balance",
+        "at": "2026-05-02T05:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "6689.10",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run4-6",
+        "type": "money/flow",
+        "at": "2026-05-02T05:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "-764.97",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run4-7",
+        "type": "money/below_floor",
+        "at": "2026-05-29T14:35:55Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ]
+      },
+      {
+        "id": "run4-8",
+        "type": "money/balance",
+        "at": "2026-06-01T15:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "5924.13",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run4-9",
+        "type": "money/flow",
+        "at": "2026-06-01T15:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "-956.22",
+          "currency": "USD"
+        }
+      }
+    ]
+  },
+  {
+    "seed": 20261212,
+    "run": 5,
+    "events": [
+      {
+        "id": "run5-0",
+        "type": "money/cut",
+        "at": "2026-03-02T09:00:00Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "250.00",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run5-1",
+        "type": "money/balance",
+        "at": "2026-03-02T09:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ]
+      },
+      {
+        "id": "run5-2",
+        "type": "money/flow",
+        "at": "2026-03-02T09:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "788.36",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run5-3",
+        "type": "money/balance",
+        "at": "2026-04-01T19:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "7323.51",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run5-4",
+        "type": "money/flow",
+        "at": "2026-04-01T19:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "-190.37",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run5-5",
+        "type": "money/balance",
+        "at": "2026-05-02T05:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "7133.14",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run5-6",
+        "type": "money/flow",
+        "at": "2026-05-02T05:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "-318.69",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run5-7",
+        "type": "money/balance",
+        "at": "2026-06-01T15:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "6814.45",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run5-8",
+        "type": "money/flow",
+        "at": "2026-06-01T15:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "608.24",
+          "currency": "USD"
+        }
+      }
+    ]
+  },
+  {
+    "seed": 20261212,
+    "run": 6,
+    "events": [
+      {
+        "id": "run6-0",
+        "type": "money/cut",
+        "at": "2026-03-02T09:00:00Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "250.00",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run6-1",
+        "type": "money/balance",
+        "at": "2026-03-02T09:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ]
+      },
+      {
+        "id": "run6-2",
+        "type": "money/flow",
+        "at": "2026-03-02T09:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "-632.04",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run6-3",
+        "type": "money/below_floor",
+        "at": "2026-03-28T03:05:36Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ]
+      },
+      {
+        "id": "run6-4",
+        "type": "money/balance",
+        "at": "2026-04-01T19:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "5903.11",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run6-5",
+        "type": "money/flow",
+        "at": "2026-04-01T19:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "682.80",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run6-6",
+        "type": "money/below_floor",
+        "at": "2026-04-06T02:35:17Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ]
+      },
+      {
+        "id": "run6-7",
+        "type": "money/balance",
+        "at": "2026-05-02T05:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "6585.91",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run6-8",
+        "type": "money/flow",
+        "at": "2026-05-02T05:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "640.22",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run6-9",
+        "type": "money/balance",
+        "at": "2026-06-01T15:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "7226.13",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run6-10",
+        "type": "money/flow",
+        "at": "2026-06-01T15:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "-662.62",
+          "currency": "USD"
+        }
+      }
+    ]
+  },
+  {
+    "seed": 20261212,
+    "run": 7,
+    "events": [
+      {
+        "id": "run7-0",
+        "type": "money/cut",
+        "at": "2026-03-02T09:00:00Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "250.00",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run7-1",
+        "type": "money/balance",
+        "at": "2026-03-02T09:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ]
+      },
+      {
+        "id": "run7-2",
+        "type": "money/flow",
+        "at": "2026-03-02T09:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "-422.05",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run7-3",
+        "type": "money/balance",
+        "at": "2026-04-01T19:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "6113.10",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run7-4",
+        "type": "money/flow",
+        "at": "2026-04-01T19:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "-803.74",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run7-5",
+        "type": "money/below_floor",
+        "at": "2026-04-06T01:43:26Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ]
+      },
+      {
+        "id": "run7-6",
+        "type": "money/balance",
+        "at": "2026-05-02T05:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "5309.36",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run7-7",
+        "type": "money/flow",
+        "at": "2026-05-02T05:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "415.88",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run7-8",
+        "type": "money/balance",
+        "at": "2026-06-01T15:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "5725.24",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run7-9",
+        "type": "money/flow",
+        "at": "2026-06-01T15:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "438.52",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run7-10",
+        "type": "money/below_floor",
+        "at": "2026-06-20T16:23:26Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ]
+      }
+    ]
+  },
+  {
+    "seed": 20261212,
+    "run": 8,
+    "events": [
+      {
+        "id": "run8-0",
+        "type": "money/cut",
+        "at": "2026-03-02T09:00:00Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "250.00",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run8-1",
+        "type": "money/balance",
+        "at": "2026-03-02T09:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ]
+      },
+      {
+        "id": "run8-2",
+        "type": "money/flow",
+        "at": "2026-03-02T09:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "-589.61",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run8-3",
+        "type": "money/below_floor",
+        "at": "2026-03-29T23:34:23Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ]
+      },
+      {
+        "id": "run8-4",
+        "type": "money/balance",
+        "at": "2026-04-01T19:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "5945.54",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run8-5",
+        "type": "money/flow",
+        "at": "2026-04-01T19:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "192.63",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run8-6",
+        "type": "money/below_floor",
+        "at": "2026-04-10T09:23:04Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ]
+      },
+      {
+        "id": "run8-7",
+        "type": "money/balance",
+        "at": "2026-05-02T05:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "6138.17",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run8-8",
+        "type": "money/flow",
+        "at": "2026-05-02T05:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "478.45",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run8-9",
+        "type": "money/balance",
+        "at": "2026-06-01T15:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "6616.62",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run8-10",
+        "type": "money/flow",
+        "at": "2026-06-01T15:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "247.68",
+          "currency": "USD"
+        }
+      }
+    ]
+  },
+  {
+    "seed": 20261212,
+    "run": 9,
+    "events": [
+      {
+        "id": "run9-0",
+        "type": "money/cut",
+        "at": "2026-03-02T09:00:00Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "250.00",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run9-1",
+        "type": "money/balance",
+        "at": "2026-03-02T09:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ]
+      },
+      {
+        "id": "run9-2",
+        "type": "money/flow",
+        "at": "2026-03-02T09:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "734.18",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run9-3",
+        "type": "money/balance",
+        "at": "2026-04-01T19:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "7269.33",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run9-4",
+        "type": "money/flow",
+        "at": "2026-04-01T19:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "545.92",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run9-5",
+        "type": "money/balance",
+        "at": "2026-05-02T05:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "7815.25",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run9-6",
+        "type": "money/flow",
+        "at": "2026-05-02T05:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "-198.77",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run9-7",
+        "type": "money/balance",
+        "at": "2026-06-01T15:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "7616.48",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run9-8",
+        "type": "money/flow",
+        "at": "2026-06-01T15:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "851.44",
+          "currency": "USD"
+        }
+      }
+    ]
+  },
+  {
+    "seed": 20261212,
+    "run": 10,
+    "events": [
+      {
+        "id": "run10-0",
+        "type": "money/cut",
+        "at": "2026-03-02T09:00:00Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "250.00",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run10-1",
+        "type": "money/balance",
+        "at": "2026-03-02T09:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ]
+      },
+      {
+        "id": "run10-2",
+        "type": "money/flow",
+        "at": "2026-03-02T09:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "-594.74",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run10-3",
+        "type": "money/below_floor",
+        "at": "2026-03-29T17:51:28Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ]
+      },
+      {
+        "id": "run10-4",
+        "type": "money/balance",
+        "at": "2026-04-01T19:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "5940.41",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run10-5",
+        "type": "money/flow",
+        "at": "2026-04-01T19:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "552.61",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run10-6",
+        "type": "money/below_floor",
+        "at": "2026-04-05T01:43:08Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ]
+      },
+      {
+        "id": "run10-7",
+        "type": "money/balance",
+        "at": "2026-05-02T05:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "6493.02",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run10-8",
+        "type": "money/flow",
+        "at": "2026-05-02T05:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "830.88",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run10-9",
+        "type": "money/balance",
+        "at": "2026-06-01T15:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "7323.90",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run10-10",
+        "type": "money/flow",
+        "at": "2026-06-01T15:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "790.73",
+          "currency": "USD"
+        }
+      }
+    ]
+  },
+  {
+    "seed": 20261212,
+    "run": 11,
+    "events": [
+      {
+        "id": "run11-0",
+        "type": "money/cut",
+        "at": "2026-03-02T09:00:00Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "250.00",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run11-1",
+        "type": "money/balance",
+        "at": "2026-03-02T09:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ]
+      },
+      {
+        "id": "run11-2",
+        "type": "money/flow",
+        "at": "2026-03-02T09:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "583.50",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run11-3",
+        "type": "money/balance",
+        "at": "2026-04-01T19:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "7118.65",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run11-4",
+        "type": "money/flow",
+        "at": "2026-04-01T19:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "839.86",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run11-5",
+        "type": "money/balance",
+        "at": "2026-05-02T05:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "7958.51",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run11-6",
+        "type": "money/flow",
+        "at": "2026-05-02T05:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "-662.55",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run11-7",
+        "type": "money/balance",
+        "at": "2026-06-01T15:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "7295.96",
+          "currency": "USD"
+        }
+      },
+      {
+        "id": "run11-8",
+        "type": "money/flow",
+        "at": "2026-06-01T15:00:01Z",
+        "recorded_at": "2026-03-02T09:00:00Z",
+        "entities": [
+          "everyday"
+        ],
+        "fields": {
+          "amount": "-949.68",
+          "currency": "USD"
+        }
+      }
+    ]
+  }
+]

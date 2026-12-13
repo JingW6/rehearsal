@@ -1,0 +1,5 @@
+choice: money/wait
+for: money/account
+about: do nothing for now
+change: nothing
+opens: [money/under_floor_by-v1, money/balance_on-v1]

@@ -1,0 +1,9 @@
+# A provider's notices as CSV, the renewals only: one row a term that came up for
+# renewal, with the columns Renews and Contract.
+source: money/csv_renewals
+about: one row a renewal, as a provider's notices download writes it; the Contract column holds the contract's id in the app
+event: money/renewal
+at: {column: Renews, format: "%Y-%m-%d", zone: UTC}
+entities:
+  - {column: Contract}
+key: [Contract, Renews]

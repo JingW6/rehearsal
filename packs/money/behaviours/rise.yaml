@@ -1,0 +1,17 @@
+# The rise at renewal: how much a contract's price moves when it renews, drawn from what
+# your contracts did. The knots are the eleven rises in fixtures/world.yaml (the first
+# charge after each renewal less the last before it), at the shares 0, 10%, 25%, 50%,
+# 75%, 90% and 100%. One fit across your contracts, so a large contract and a small one
+# draw from the same rises.
+behaviour: money/rise-v1
+kind: money/contract
+about: when it renews, its price moves by an amount drawn from how much your contracts' prices moved at their renewals
+governs: {event: money/rise}
+form: amount
+form_version: "1"
+grounding: fitted
+backtest: fitted on the 11 renewals of the fixtures; no refit of the amount form on your own contracts yet
+on: [money/renewal]
+reads: [currency]
+emits: [money/rise]
+params: {q0: "-2.30", q10: "0.00", q25: "3.45", q50: "5.00", q75: "10.65", q90: "18.25", q100: "60.00", currency: currency}

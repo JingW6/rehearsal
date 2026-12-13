@@ -1,0 +1,77 @@
+# An invented household: an everyday account with a year of month-end balances, a
+# joint account opened in February, and five contracts that charge each period: four
+# bills with their past renewals, and a lease. Every name, account number, amount and
+# date here is made up.
+entities:
+  - {id: everyday, kind: money/account, keys: {account: "00004217", name: Everyday account}, stated: {floor: "6000.00"}}
+  - {id: joint, kind: money/account, keys: {account: "00007730", name: Joint account}, stated: {floor: "1500.00"}}
+  - {id: power, kind: money/contract, keys: {payee: INVENTED POWER CO, name: Power tariff}}
+  - {id: broadband, kind: money/contract, keys: {payee: INVENTED FIBRE LTD, name: Broadband plan}}
+  - {id: phone, kind: money/contract, keys: {payee: INVENTED MOBILE, name: Phone plan}}
+  - {id: insurance, kind: money/contract, keys: {payee: INVENTED HOME COVER, name: Contents insurance}}
+  - {id: lease, kind: money/contract, keys: {payee: JUNIPER LETTINGS, name: Flat lease}, stated: {ceiling: "2200.00"}}
+relations: []
+# The observed log. A balance is the statement's closing balance, at the end of its
+# day; an alert carries the time the bank sent it. `recorded_at` is when the app
+# learned of each event.
+events:
+  # The everyday account: twelve month-end balances, eleven monthly net flows.
+  - {id: ev-01, type: money/balance, at: 2025-03-31T23:59:00Z, recorded_at: 2025-03-31T23:59:00Z, entities: [everyday], fields: {amount: "8940.25", currency: USD}}
+  - {id: ev-02, type: money/balance, at: 2025-04-30T23:59:00Z, recorded_at: 2025-04-30T23:59:00Z, entities: [everyday], fields: {amount: "9352.55", currency: USD}}
+  - {id: ev-03, type: money/balance, at: 2025-05-31T23:59:00Z, recorded_at: 2025-05-31T23:59:00Z, entities: [everyday], fields: {amount: "8696.75", currency: USD}}
+  - {id: ev-04, type: money/balance, at: 2025-06-30T23:59:00Z, recorded_at: 2025-06-30T23:59:00Z, entities: [everyday], fields: {amount: "8835.20", currency: USD}}
+  - {id: ev-05, type: money/balance, at: 2025-07-31T23:59:00Z, recorded_at: 2025-07-31T23:59:00Z, entities: [everyday], fields: {amount: "7930.10", currency: USD}}
+  - {id: ev-06, type: money/balance, at: 2025-08-31T23:59:00Z, recorded_at: 2025-08-31T23:59:00Z, entities: [everyday], fields: {amount: "8204.70", currency: USD}}
+  - {id: ev-07, type: money/low_balance, at: 2025-09-24T14:10:00Z, recorded_at: 2025-09-24T14:10:00Z, entities: [everyday]}
+  - {id: ev-08, type: money/balance, at: 2025-09-30T23:59:00Z, recorded_at: 2025-09-30T23:59:00Z, entities: [everyday], fields: {amount: "7063.95", currency: USD}}
+  - {id: ev-09, type: money/balance, at: 2025-10-31T23:59:00Z, recorded_at: 2025-10-31T23:59:00Z, entities: [everyday], fields: {amount: "7570.15", currency: USD}}
+  - {id: ev-10, type: money/low_balance, at: 2025-11-18T09:40:00Z, recorded_at: 2025-11-18T09:40:00Z, entities: [everyday]}
+  - {id: ev-11, type: money/balance, at: 2025-11-30T23:59:00Z, recorded_at: 2025-11-30T23:59:00Z, entities: [everyday], fields: {amount: "6319.80", currency: USD}}
+  - {id: ev-12, type: money/low_balance, at: 2025-12-21T16:05:00Z, recorded_at: 2025-12-21T16:05:00Z, entities: [everyday]}
+  - {id: ev-13, type: money/below_floor, at: 2025-12-22T08:30:00Z, recorded_at: 2025-12-22T08:30:00Z, entities: [everyday]}
+  - {id: ev-14, type: money/balance, at: 2025-12-31T23:59:00Z, recorded_at: 2025-12-31T23:59:00Z, entities: [everyday], fields: {amount: "6221.40", currency: USD}}
+  - {id: ev-15, type: money/balance, at: 2026-01-31T23:59:00Z, recorded_at: 2026-01-31T23:59:00Z, entities: [everyday], fields: {amount: "6845.30", currency: USD}}
+  - {id: ev-16, type: money/low_balance, at: 2026-02-26T11:20:00Z, recorded_at: 2026-02-26T11:20:00Z, entities: [everyday]}
+  - {id: ev-17, type: money/balance, at: 2026-02-28T23:59:00Z, recorded_at: 2026-02-28T23:59:00Z, entities: [everyday], fields: {amount: "6535.15", currency: USD}}
+  # The joint account, opened in February.
+  - {id: ev-18, type: money/balance, at: 2026-02-28T23:59:00Z, recorded_at: 2026-02-28T23:59:00Z, entities: [joint], fields: {amount: "2410.00", currency: USD}}
+  # broadband
+  - {id: ev-19, type: money/charged, at: 2024-05-20T06:00:00Z, recorded_at: 2024-05-20T06:00:00Z, entities: [broadband], fields: {amount: "45.00", currency: USD}}
+  - {id: ev-20, type: money/renewal, at: 2024-06-15T00:00:00Z, recorded_at: 2024-06-15T00:00:00Z, entities: [broadband]}
+  - {id: ev-21, type: money/charged, at: 2024-06-19T06:00:00Z, recorded_at: 2024-06-19T06:00:00Z, entities: [broadband], fields: {amount: "52.85", currency: USD}}
+  - {id: ev-22, type: money/charged, at: 2025-05-20T06:00:00Z, recorded_at: 2025-05-20T06:00:00Z, entities: [broadband], fields: {amount: "52.85", currency: USD}}
+  - {id: ev-23, type: money/renewal, at: 2025-06-15T00:00:00Z, recorded_at: 2025-06-15T00:00:00Z, entities: [broadband]}
+  - {id: ev-24, type: money/charged, at: 2025-06-19T06:00:00Z, recorded_at: 2025-06-19T06:00:00Z, entities: [broadband], fields: {amount: "57.85", currency: USD}}
+  # insurance
+  - {id: ev-25, type: money/charged, at: 2023-10-06T06:00:00Z, recorded_at: 2023-10-06T06:00:00Z, entities: [insurance], fields: {amount: "41.20", currency: USD}}
+  - {id: ev-26, type: money/renewal, at: 2023-11-01T00:00:00Z, recorded_at: 2023-11-01T00:00:00Z, entities: [insurance]}
+  - {id: ev-27, type: money/charged, at: 2023-11-05T06:00:00Z, recorded_at: 2023-11-05T06:00:00Z, entities: [insurance], fields: {amount: "52.60", currency: USD}}
+  - {id: ev-28, type: money/charged, at: 2024-10-06T06:00:00Z, recorded_at: 2024-10-06T06:00:00Z, entities: [insurance], fields: {amount: "52.60", currency: USD}}
+  - {id: ev-29, type: money/renewal, at: 2024-11-01T00:00:00Z, recorded_at: 2024-11-01T00:00:00Z, entities: [insurance]}
+  - {id: ev-30, type: money/charged, at: 2024-11-05T06:00:00Z, recorded_at: 2024-11-05T06:00:00Z, entities: [insurance], fields: {amount: "70.85", currency: USD}}
+  - {id: ev-31, type: money/charged, at: 2025-10-06T06:00:00Z, recorded_at: 2025-10-06T06:00:00Z, entities: [insurance], fields: {amount: "70.85", currency: USD}}
+  - {id: ev-32, type: money/renewal, at: 2025-11-01T00:00:00Z, recorded_at: 2025-11-01T00:00:00Z, entities: [insurance]}
+  - {id: ev-33, type: money/charged, at: 2025-11-05T06:00:00Z, recorded_at: 2025-11-05T06:00:00Z, entities: [insurance], fields: {amount: "80.75", currency: USD}}
+  # lease
+  - {id: ev-34, type: money/charged, at: 2025-07-06T06:00:00Z, recorded_at: 2025-07-06T06:00:00Z, entities: [lease], fields: {amount: "1940.00", currency: USD}}
+  - {id: ev-35, type: money/renewal, at: 2025-08-01T00:00:00Z, recorded_at: 2025-08-01T00:00:00Z, entities: [lease]}
+  - {id: ev-36, type: money/charged, at: 2025-08-05T06:00:00Z, recorded_at: 2025-08-05T06:00:00Z, entities: [lease], fields: {amount: "2000.00", currency: USD}}
+  # phone
+  - {id: ev-37, type: money/charged, at: 2024-08-06T06:00:00Z, recorded_at: 2024-08-06T06:00:00Z, entities: [phone], fields: {amount: "30.00", currency: USD}}
+  - {id: ev-38, type: money/renewal, at: 2024-09-01T00:00:00Z, recorded_at: 2024-09-01T00:00:00Z, entities: [phone]}
+  - {id: ev-39, type: money/charged, at: 2024-09-05T06:00:00Z, recorded_at: 2024-09-05T06:00:00Z, entities: [phone], fields: {amount: "30.00", currency: USD}}
+  - {id: ev-40, type: money/charged, at: 2025-08-06T06:00:00Z, recorded_at: 2025-08-06T06:00:00Z, entities: [phone], fields: {amount: "30.00", currency: USD}}
+  - {id: ev-41, type: money/renewal, at: 2025-09-01T00:00:00Z, recorded_at: 2025-09-01T00:00:00Z, entities: [phone]}
+  - {id: ev-42, type: money/charged, at: 2025-09-05T06:00:00Z, recorded_at: 2025-09-05T06:00:00Z, entities: [phone], fields: {amount: "33.60", currency: USD}}
+  # power
+  - {id: ev-43, type: money/charged, at: 2023-03-06T06:00:00Z, recorded_at: 2023-03-06T06:00:00Z, entities: [power], fields: {amount: "85.10", currency: USD}}
+  - {id: ev-44, type: money/renewal, at: 2023-04-01T00:00:00Z, recorded_at: 2023-04-01T00:00:00Z, entities: [power]}
+  - {id: ev-45, type: money/charged, at: 2023-04-05T06:00:00Z, recorded_at: 2023-04-05T06:00:00Z, entities: [power], fields: {amount: "88.40", currency: USD}}
+  - {id: ev-46, type: money/charged, at: 2024-03-06T06:00:00Z, recorded_at: 2024-03-06T06:00:00Z, entities: [power], fields: {amount: "88.40", currency: USD}}
+  - {id: ev-47, type: money/renewal, at: 2024-04-01T00:00:00Z, recorded_at: 2024-04-01T00:00:00Z, entities: [power]}
+  - {id: ev-48, type: money/charged, at: 2024-04-05T06:00:00Z, recorded_at: 2024-04-05T06:00:00Z, entities: [power], fields: {amount: "92.50", currency: USD}}
+  - {id: ev-49, type: money/charged, at: 2025-03-06T06:00:00Z, recorded_at: 2025-03-06T06:00:00Z, entities: [power], fields: {amount: "92.50", currency: USD}}
+  - {id: ev-50, type: money/renewal, at: 2025-04-01T00:00:00Z, recorded_at: 2025-04-01T00:00:00Z, entities: [power]}
+  - {id: ev-51, type: money/charged, at: 2025-04-05T06:00:00Z, recorded_at: 2025-04-05T06:00:00Z, entities: [power], fields: {amount: "90.20", currency: USD}}
+  # The lease's charge this month.
+  - {id: ev-52, type: money/charged, at: 2026-02-05T06:00:00Z, recorded_at: 2026-02-05T06:00:00Z, entities: [lease], fields: {amount: "2000.00", currency: USD}}

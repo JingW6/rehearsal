@@ -1,0 +1,10 @@
+# A bank's alerts download, the low-balance warnings only: one row an alert, with the
+# columns Sent and Account. The warning level is the one you set with the bank, above
+# your floor.
+source: money/alerts_low
+about: one row a low-balance warning, as a bank's alerts download writes it; the Account column holds the account's id in the app
+event: money/low_balance
+at: {column: Sent, format: "%Y-%m-%d %H:%M", zone: UTC}
+entities:
+  - {column: Account}
+key: [Account, Sent]

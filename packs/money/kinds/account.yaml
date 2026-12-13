@@ -1,0 +1,59 @@
+# An account: a stock of money with flows in and out, as a bank's statements record it.
+# Amounts are decimal strings, such as -1234.50, from the statement to the score; none is
+# a float. The balance a run plays is the last known one plus each month's net flow.
+kind: money/account
+version: 1
+about: a bank or card account whose statements you import, such as an invented everyday account
+keys: [account, name]
+attributes:
+  balance:
+    type: text
+    about: its balance, the latest a statement or a run gives, as a decimal string such as 6535.15
+    observer: {latest: {event: money/balance, field: amount}}
+  currency:
+    type: text
+    about: the currency of its balance, such as USD, from the same statement
+    observer: {latest: {event: money/balance, field: currency}}
+  floor:
+    type: text
+    about: the least you want in it, as a decimal string, such as three months of your spending, 6000.00; stated for each account
+  cut:
+    type: text
+    about: how much less a month you chose to spend from it, as a decimal string such as 250.00; unknown until you choose to cut back
+    observer: {latest: {event: money/cut, field: amount}}
+events:
+  money/balance:
+    version: 1
+    about: its balance on a date, from a statement or the bank's balance history, or a month on as a run plays it; one with no amount marks a month starting, and the latest known balance stands
+    fields:
+      amount: {type: text}
+      currency: {type: text}
+  money/flow:
+    version: 1
+    about: its net flow over the month that starts, money in less money out, as a run plays it
+    fields:
+      amount: {type: text}
+      currency: {type: text}
+  money/moved:
+    version: 1
+    about: one line of a statement, money in, or money out when negative, with the balance after it where the statement writes one
+    fields:
+      amount: {type: text}
+      currency: {type: text}
+      payee: {type: text}
+      balance: {type: text}
+  money/low_balance:
+    version: 1
+    about: the bank warned that its balance fell under the warning level you set with the bank, above your floor
+  money/below_floor:
+    version: 1
+    about: its balance went under your floor, from the bank's alert set at your floor, or as a run plays it
+  money/question:
+    version: 1
+    about: you asked before deciding, such as whoever shares the account where it stands, or a provider what it will charge
+  money/cut:
+    version: 1
+    about: you chose to spend this much less from it each month
+    fields:
+      amount: {type: text}
+      currency: {type: text}

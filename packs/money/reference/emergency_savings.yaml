@@ -1,0 +1,12 @@
+# Where to start before your own accounts have settled: the share of US adults without
+# emergency savings that would cover three months of expenses, which is the floor the
+# money view draws. It is the chance of the first outcome, "yes", of
+# money/under_floor_by-v1. A share of people below the floor at one time stands in for
+# the chance of going under it within 90 days. Grounded as assumed and pinned; replaced
+# when your own settled accounts beat it in a backtest (learn, reference data).
+name: money/emergency_savings
+origin: "Board of Governors of the Federal Reserve System, Economic Well-Being of U.S. Households in 2024 (May 2025), from the Survey of Household Economics and Decisionmaking; section Savings and Investments"
+date: "survey fielded in October 2024; published May 2025"
+population: US adults in the survey; 55% had emergency savings that would cover three months of expenses, so 45% did not
+licence: a single figure from a US government publication, quoted with its citation; no text of the report is copied
+rates: {money/under_floor_by-v1: 0.45}

@@ -1,0 +1,44 @@
+# Each case reads one question over the world's observed events as of `now`, with every
+# source read up to `read_to`, and names the reading it must give.
+# The everyday account's balance 35 days after its December statement: January's.
+- question: money/balance_on-v1
+  subject: everyday
+  opened: 2025-12-31T23:59:00Z
+  now: 2026-02-10T09:00:00Z
+  read_to: 2026-02-10T09:00:00Z
+  expect: {value: {unit: USD, amount: "6845.30"}}
+# The joint account opened in February; its next statement has not come.
+- question: money/balance_on-v1
+  subject: joint
+  opened: 2026-02-28T23:59:00Z
+  now: 2026-03-02T09:00:00Z
+  read_to: 2026-03-02T09:00:00Z
+  expect: not_yet
+# The bank's floor alert came on 22 December, inside 90 days of November's statement.
+- question: money/under_floor_by-v1
+  subject: everyday
+  opened: 2025-11-30T23:59:00Z
+  now: 2025-12-31T09:00:00Z
+  read_to: 2025-12-31T09:00:00Z
+  expect: {value: "yes"}
+# No floor alert in the 90 days after April's statement.
+- question: money/under_floor_by-v1
+  subject: everyday
+  opened: 2025-04-30T23:59:00Z
+  now: 2025-08-15T09:00:00Z
+  read_to: 2025-08-15T09:00:00Z
+  expect: {value: "no"}
+# Contents insurance renewed on 1 November and charged 80.75 four days later.
+- question: money/charge_after-v1
+  subject: insurance
+  opened: 2025-11-01T00:00:00Z
+  now: 2025-12-20T09:00:00Z
+  read_to: 2025-12-20T09:00:00Z
+  expect: {value: {unit: USD, amount: "80.75"}}
+# The lease renewed on 1 August at 2000.00.
+- question: money/charge_after-v1
+  subject: lease
+  opened: 2025-08-01T00:00:00Z
+  now: 2025-09-20T09:00:00Z
+  read_to: 2025-09-20T09:00:00Z
+  expect: {value: {unit: USD, amount: "2000.00"}}

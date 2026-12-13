@@ -1,0 +1,14 @@
+# A statement in OFX or QFX: each transaction line, its amount as the file writes it.
+# ACCTID, the account number in the file, is the account's id in the app.
+source: money/ofx_statement
+about: each transaction line of an OFX statement; its ACCTID is the account's id in the app
+event: money/moved
+ofx: transactions
+at: {column: DTPOSTED, format: ofx}
+entities:
+  - {column: ACCTID}
+fields:
+  amount: {column: TRNAMT, type: decimal}
+  currency: {column: CURDEF}
+  payee: {column: NAME}
+key: [ACCTID, FITID]

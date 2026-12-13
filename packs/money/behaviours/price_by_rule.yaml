@@ -1,0 +1,14 @@
+# The price after renewal, by rule: the price plus the rise, no more than its ceiling,
+# charged when the new term starts. A ceiling comes from the contract's terms or a rule,
+# such as a covered rent's cap in reference/rent_caps; with none stated, none binds.
+behaviour: money/price_by_rule-v1
+kind: money/contract
+about: when its price moves at renewal, it charges its price plus the rise, never above its ceiling
+governs: {variable: payment}
+form: arithmetic
+form_version: "1"
+grounding: rule
+on: [money/rise]
+reads: [payment, ceiling, currency]
+emits: [money/charged]
+params: {op: add, amount: trigger.amount, cap: ceiling, currency: currency, emit: money/charged, field: amount}

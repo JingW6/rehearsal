@@ -1,0 +1,35 @@
+# A contract: something that charges you on a term and comes up for renewal, such as a
+# power tariff, a broadband plan or a lease. Its price after renewal is its price plus a
+# rise fitted on your past renewals, kept under the most a rule lets it be.
+kind: money/contract
+version: 1
+about: an agreement that charges you each period and renews, such as an invented broadband plan
+keys: [payee, name]
+attributes:
+  payment:
+    type: text
+    about: what it charges each period, the latest charge, as a decimal string such as 52.85
+    observer: {latest: {event: money/charged, field: amount}}
+  currency:
+    type: text
+    about: the currency it charges in, such as USD, from the same charge
+    observer: {latest: {event: money/charged, field: currency}}
+  ceiling:
+    type: text
+    about: the most it may charge after it renews, as a decimal string, from its terms or a rule such as a rent cap in reference/rent_caps; stated, and with none stated no ceiling binds
+events:
+  money/charged:
+    version: 1
+    about: it charged you, from the provider's payment history, or as a run plays it
+    fields:
+      amount: {type: text}
+      currency: {type: text}
+  money/renewal:
+    version: 1
+    about: its term came up for renewal, from the provider's notices
+  money/rise:
+    version: 1
+    about: how much its price moves at renewal, as a run plays it; a fall is negative
+    fields:
+      amount: {type: text}
+      currency: {type: text}
