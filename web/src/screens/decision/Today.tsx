@@ -246,10 +246,10 @@ export function LiveToday() {
   const [describe, open] = useState(() => new URLSearchParams(location.search).has("describe"));
   const [newId, added] = useState("");
   const board = v?.board;
-  const grouped = board?.grouped ?? [];
   // The delivery schedule controls unsolicited suggestions. Keep a question
   // the user just asked visible while its simulation runs, even between batches.
   const described = new Set(v?.cards.filter((c) => c.trigger === "advisor/described").map((c) => c.id));
+  const grouped = board?.grouped.filter((n) => n.kind !== "situation" || !described.has(n.of)) ?? [];
   const later = board?.later.filter((n) => n.kind === "situation" && n.eligible && !described.has(n.of)) ?? [];
   const missed = board?.missed ?? [];
   const held = v?.cards.filter((c) => c.verdict?.shown === "held_back") ?? [];

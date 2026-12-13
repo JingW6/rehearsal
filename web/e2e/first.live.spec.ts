@@ -1060,3 +1060,22 @@ test("a missing subject in a populated World never falls back to Maya", async ({
     await expect(page.locator(".km-open")).toContainText("Maya");
   });
 });
+
+test("a decision I requested stays actionable when delivery groups it for today", async ({page}) => {
+  // Hold the scheduling state fixed so this also runs outside the local batch window.
+  await page.route("**/view/today", async route => {
+    const response = await route.fetch();
+    const data = await response.json();
+    const card = data.cards.find((c: {trigger:string}) => c.trigger === "advisor/described");
+    if (card) {
+      card.verdict = null;
+      data.board.grouped = [{kind:"situation", eligible:true, of:card.id, due:card.deadline}];
+    }
+    await route.fulfill({response,json:data});
+  });
+  await withLauncher(page,"field",async()=>{
+    await expect(page.locator("main")).toContainText("Cedar Ridge");
+    await expect(page.getByRole("article").getByRole("link",{name:"Compare choices"})).toBeVisible();
+    await expect(page.getByText("Grouped for today")).toHaveCount(0);
+  });
+});
