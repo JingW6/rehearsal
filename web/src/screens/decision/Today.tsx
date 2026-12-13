@@ -347,7 +347,7 @@ export function LiveToday() {
                 >
                   <SituationFields people={v.people} starters={v.starters} />
                   <div className="actions">
-                    <button disabled={busy} className="btn btn-p">
+                    <button disabled={busy} className="btn btn-p" data-simulating={busy}>
                       {busy ? "Simulating…" : "Add situation"}
                     </button>
                     <button className="btn" type="button" onClick={() => open(false)}>

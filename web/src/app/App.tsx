@@ -73,6 +73,12 @@ function Side({ shell, current }: { shell: ViewState<ShellView>; current: Screen
           ))}
         </ul>
       </nav>
+      <div
+        key={current}
+        className="pixel-window"
+        data-scene={current === "compare" || current === "rehearse" ? "write" : current === "ledger" || current === "runs" ? "reflect" : "read"}
+        aria-hidden="true"
+      />
       <div className="side-foot">
         {foot.map((f) => (
           <p key={f}>{f}</p>

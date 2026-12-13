@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { Link } from "../../app/Link";
 import { navigate } from "../../app/router";
+import { RunTimeline } from "../../parts/RunTimeline";
 import { ShareBar } from "../../parts/ShareBar";
 import { type Base, date, key, percent, pretty, sentence, pathSummary, fidelityReason, rehearsal, Screen, Section, useRemote } from "./shared";
 import type { Paths } from "./Compare";
@@ -117,7 +118,7 @@ function PastEvidence({ answer }: { answer: Answer }) {
 }
 function Timeline({ steps }: { steps: Step[] }) {
   return (
-    <ol className="tl">
+    <RunTimeline>
       {steps.map((e, i) => (
         <li key={i} data-kind={"engine" in e ? "engine" : "simulated"}>
           <time>{date(e.at)}</time>
@@ -146,7 +147,7 @@ function Timeline({ steps }: { steps: Step[] }) {
           )}
         </li>
       ))}
-    </ol>
+    </RunTimeline>
   );
 }
 function Messages({ turns, reason, actions }: { turns: Turn[]; reason: string; actions?: (t: Turn) => React.ReactNode }) {

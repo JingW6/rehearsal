@@ -4,6 +4,7 @@ import { Frame } from "../app/App";
 import { Btn, Head, summaryOf } from "../app/common";
 import { Panel } from "../parts/Panel";
 import { ShareBar } from "../parts/ShareBar";
+import { RunTimeline } from "../parts/RunTimeline";
 
 /** The paths, flattened in order: each branch, then its children, indented. */
 function rows(items: Branch[], level: 1 | 2): Array<{ b: Branch; level: 1 | 2 }> {
@@ -65,7 +66,7 @@ export function Runs({ which }: { which: string }) {
         </Panel>
         <Panel id="runs.run" title="Run" heading={(d) => ({ title: d.heading, note: d.note })} panel={p((v) => v.panels.run)} isEmpty={(d) => d.events.length === 0} empty="No run is selected.">
           {(d) => (
-            <ol className="tl">
+            <RunTimeline>
               {d.events.map((e, i) => (
                 <li key={i} data-kind={e.kind}>
                   <time>{e.time}</time>
@@ -97,7 +98,7 @@ export function Runs({ which }: { which: string }) {
                   </div>
                 </li>
               ))}
-            </ol>
+            </RunTimeline>
           )}
         </Panel>
       </div>

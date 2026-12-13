@@ -207,7 +207,13 @@ export function LiveCompare({ id }: { id: string }) {
       }
     >
       {v && (
-        <div className="stack">
+        <div className="stack" data-job={p?.state}>
+          {p && p.state !== "done" && p.runs.asked > 0 && (
+            <div className="run-meter" role="progressbar" aria-label="Runs done" aria-valuemin={0}
+              aria-valuemax={p.runs.asked} aria-valuenow={p.runs.done}>
+              <i style={{ width: Math.min(100, 100 * p.runs.done / p.runs.asked) + "%" }} />
+            </div>
+          )}
           {paths && <MoneyPaths m={paths} />}
           {outcomes && (
           <Section
