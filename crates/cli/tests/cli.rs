@@ -27,14 +27,34 @@ fn scratch(name: &str) -> PathBuf {
     dir
 }
 
+/// Runs a program to its end and returns what it printed. The output goes to files, not
+/// pipes: on macOS a pipe made on one thread can leak into a child spawned at that moment
+/// on another. A server that `up` leaves running then keeps a copy of some other call's
+/// pipe open, and reading that pipe to its end would wait as long as the server runs.
+fn run(command: &mut Command) -> Output {
+    let dir = scratch("output");
+    fs::create_dir_all(&dir).unwrap();
+    let (stdout, stderr) = (dir.join("stdout"), dir.join("stderr"));
+    let status = command
+        .stdin(Stdio::null())
+        .stdout(fs::File::create(&stdout).unwrap())
+        .stderr(fs::File::create(&stderr).unwrap())
+        .status()
+        .expect("the program runs");
+    let out = Output {
+        status,
+        stdout: fs::read(&stdout).unwrap(),
+        stderr: fs::read(&stderr).unwrap(),
+    };
+    let _ = fs::remove_dir_all(&dir);
+    out
+}
+
 fn rehearsal(root: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_rehearsal"))
+    run(Command::new(env!("CARGO_BIN_EXE_rehearsal"))
         .arg("--data")
         .arg(root)
-        .args(args)
-        .stdin(Stdio::null())
-        .output()
-        .expect("the binary runs")
+        .args(args))
 }
 
 fn text(out: &Output) -> String {
@@ -62,10 +82,7 @@ impl Drop for Folder {
 
 /// The server processes running on this folder, from the process list.
 fn servers(root: &Path) -> usize {
-    let out = Command::new("ps")
-        .args(["-ax", "-o", "command="])
-        .output()
-        .expect("ps runs");
+    let out = run(Command::new("ps").args(["-ax", "-o", "command="]));
     let marker = root.display().to_string();
     String::from_utf8_lossy(&out.stdout)
         .lines()
@@ -129,6 +146,19 @@ fn four_up_at_once_leave_one_server_and_down_stops_it() {
     eventually("the server process ends", || servers(&root) == 0);
     assert!(!root.join(folder::SERVER_FILE).exists());
     assert!(folder::lock_is_free(&root));
+}
+
+/// What a leak does, made certain: `up` gets a copy of its own output as descriptor 3, and
+/// the server it starts inherits it and keeps it open. Reading `up` must still end.
+#[test]
+fn reading_up_to_the_end_does_not_wait_for_the_server_it_started() {
+    let folder = Folder::new("held");
+    let up = run(Command::new("/bin/sh")
+        .args(["-c", r#"exec "$0" --data "$1" up 3>&1"#])
+        .arg(env!("CARGO_BIN_EXE_rehearsal"))
+        .arg(&folder.0));
+    assert!(up.status.success(), "{}", text(&up));
+    url_in(&up);
 }
 
 #[test]
