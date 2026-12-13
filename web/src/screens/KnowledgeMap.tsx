@@ -79,7 +79,9 @@ export function KnowledgeMap({ graph }: { graph: Graph }) {
           </div>
         )}
       </div>
-      {mine ? <MyConnections graph={graph} /> : <Neighbourhood key={focus.id} focus={focus} visit={visit} />}
+      {mine ? <MyConnections graph={graph} /> : (
+        <Neighbourhood key={focus.id} focus={focus} visit={visit} focusPin={requested !== null && !browsing} />
+      )}
       {!mine && graph.edges.length > 0 && (
         <div className="relation-list km-links">
           {graph.edges.map((e, i) => {
@@ -206,7 +208,7 @@ function MyConnections({ graph }: { graph: Graph }) {
   );
 }
 
-function Neighbourhood({ focus, visit }: { focus: GraphNode; visit: (id: string) => void }) {
+function Neighbourhood({ focus, visit, focusPin }: { focus: GraphNode; visit: (id: string) => void; focusPin: boolean }) {
   const state = useView<EntityView>("entity", focus.id);
   const [selection, select] = useState("focus");
   const [walking, walk] = useState(false);
@@ -503,6 +505,7 @@ function Neighbourhood({ focus, visit }: { focus: GraphNode; visit: (id: string)
           <MapDiagram
             pins={pins}
             active={selected}
+            focusPin={focusPin}
             choose={(id) => {
               select(id);
               walk(false);
@@ -628,7 +631,12 @@ function Decision({ decision, results = false }: { decision: NonNullable<Overvie
   );
 }
 
-function MapDiagram({ pins, active, choose }: { pins: Pin[]; active: Pin; choose: (id: string) => void }) {
+function MapDiagram({ pins, active, choose, focusPin = false }: {
+  pins: Pin[];
+  active: Pin;
+  choose: (id: string) => void;
+  focusPin?: boolean;
+}) {
   const edges = pins
     .filter((p) => p.id !== "focus")
     .map((child) => ({ child, parent: pins.find((p) => p.id === (child.parent ?? "focus"))! }));
@@ -670,7 +678,7 @@ function MapDiagram({ pins, active, choose }: { pins: Pin[]; active: Pin; choose
           type="button"
           key={p.id}
           className="km-pin"
-          autoFocus={p.id==="focus" && new URLSearchParams(location.search).has("focus")}
+          autoFocus={p.id === "focus" && focusPin}
           style={{ left: p.x + "%", top: p.y + "%" }}
           data-tone={p.tone}
           aria-label={p.title + " · " + p.label}

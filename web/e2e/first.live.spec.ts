@@ -1079,3 +1079,27 @@ test("a decision I requested stays actionable when delivery groups it for today"
     await expect(page.getByText("Grouped for today")).toHaveCount(0);
   });
 });
+
+test("a late card response cannot steal focus while searching the map", async ({page}) => {
+  await withLauncher(page,"map",async()=>{
+    // Let the launch navigation finish before holding back the next card.
+    await expect(page.locator(".km-open")).toContainText("Maya");
+    let release!: () => void;
+    const ready = new Promise<void>(resolve => { release=resolve; });
+    await page.route("**/view/entity/maya", async route => {
+      await ready;
+      await route.continue();
+    });
+    const started = page.waitForRequest("**/view/entity/maya",{timeout:5000});
+    await page.goto(new URL("/world?focus=maya",page.url()).href);
+    await started;
+    const search = page.getByRole("searchbox",{name:"Find an entity"});
+    await search.fill("Packing");
+    await expect(page.locator(".km-results")).toContainText("Packing time");
+    release();
+    await expect(page.locator(".km-open")).toContainText("Maya");
+    await expect(search).toBeFocused();
+    await page.getByRole("button",{name:"Show Packing time",exact:true}).click({timeout:5000});
+    await expect(page.locator(".km-pin[aria-pressed=true]")).toBeFocused();
+  });
+});
