@@ -20,9 +20,13 @@ rusqlite = { version = "0.44.0", default-features = false, features = ["bundled"
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.149"
 sha2 = "0.11.0"
+# Package 6.3: blobs are sealed one by one, with a key the folder's key derives.
+chacha20poly1305 = "0.10.1"
+getrandom = "0.3.4"
+zeroize = "1.9.2"
 
 [dev-dependencies]
 # The tests turn the first-wording switches on; the app never does.
-store = { path = ".", features = ["first-wording"] }
+store = { path = ".", features = ["first-wording", "encryption"] }
 spec = { path = "../../spec" }
 proptest = "1.12.0"

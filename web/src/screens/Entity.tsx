@@ -2,6 +2,7 @@ import { served } from "../data/source";
 import { useState, type CSSProperties } from "react";
 import type { EntityView, Panel as PanelState } from "../view";
 import { useIntake } from "./intake";
+import { useForget } from "./erase";
 import { isLive, pick, useView } from "../data/source";
 import { Frame } from "../app/App";
 import { Btn, Head, summaryOf } from "../app/common";
@@ -18,6 +19,7 @@ export function Entity({ which, entity }: { which: string; entity: string }) {
   const p = <T,>(f: (v: EntityView) => PanelState<T>) => pick(vs, f);
   const v = vs.status === "ready" ? vs.view : null;
   const title = v?.name ?? "Entity card";
+  const forget = useForget(entity, title);
   const nonPerson = live && v && v.kind !== "person";
   const between = p((x) => x.panels.between);
   const showBetween = !nonPerson || between.status !== "ready" || between.data.figures.length > 0;
@@ -45,7 +47,10 @@ export function Entity({ which, entity }: { which: string; entity: string }) {
         actions={
           <>
             {live && served("rehearse") && v?.kind === "person" && <Btn action={{ label: "Rehearse", href: "/chat/" + encodeURIComponent(entity) }} />}
-            {live ? <button type="button" className="btn" disabled={busy || !v} onClick={() => act("rebuild", { entity })}>Rebuild card</button> : <>
+            {live ? <>
+              <button type="button" className="btn" disabled={busy || !v} onClick={() => act("rebuild", { entity })}>Rebuild card</button>
+              {v?.kind === "person" && forget.button}
+            </> : <>
               <Btn action={{ label: "Rebuild card" }} />
               <Btn action={{ label: "Forget this person" }} />
             </>}
@@ -54,6 +59,7 @@ export function Entity({ which, entity }: { which: string; entity: string }) {
       />
       <div className="stack">
         {notice}
+        {live && forget.dialog}
         <Panel id="entity.beliefs" title="What the model believes" heading={(d) => ({ note: d.note })} flush panel={p((x) => x.panels.beliefs)} isEmpty={(d) => d.rows.length === 0} empty={nonPerson ? "No beliefs recorded yet." : "No beliefs yet. They are written once enough messages are read."}>
           {(d) => (
             <>

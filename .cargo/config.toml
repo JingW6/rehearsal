@@ -1,0 +1,5 @@
+# Everything cargo runs here keeps data-folder keys as files in target/keychain, never in
+# this computer's system keychain (package 6.3). The binary itself uses the system
+# keychain unless $REHEARSAL_KEYCHAIN names a folder.
+[env]
+REHEARSAL_KEYCHAIN = { value = "target/keychain", relative = true }

@@ -100,8 +100,8 @@ async function sourcesScreen(page: Page) {
   // One primary action, and it works: it opens the file chooser.
   await expect(page.locator("main .btn-p")).toHaveText(["Add a source"]);
   await expect(page.getByRole("button", { name: "Add a source" })).toBeEnabled();
-  // Nothing offered that does nothing yet.
-  await expect(page.getByRole("button", { name: /everything/ })).toHaveCount(0);
+  // Nothing offered that does nothing yet: Where data lives exports and deletes (package 6.3).
+  await expect(page.getByRole("button", { name: /everything/ })).toHaveText(["Export everything", "Delete everything"]);
   await expect(nav(page)).toHaveText(["Today", "World", "Ledger", "Sources"]);
   await expect(nav(page).filter({ hasText: "Sources" })).toHaveAttribute("aria-current", "page");
   // No live link names an example situation, run or entity.

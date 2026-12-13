@@ -348,6 +348,7 @@ fn home(db: &Db, root: &Path, sources: usize) -> Result<DataHome, String> {
         .cloned()
         .unwrap_or_else(|| "local".into());
     let n = |x: i64| format::count(usize::try_from(x).unwrap_or(0));
+    let mine = crate::privacy_routes::home(db).map_err(|e| format!("{e:#}"))?;
     Ok(DataHome {
         figures: vec![
             Figure {
@@ -356,7 +357,16 @@ fn home(db: &Db, root: &Path, sources: usize) -> Result<DataHome, String> {
             },
             Figure {
                 label: "Size".into(),
-                value: format::bytes(size),
+                // Package 6.3: the folder is encrypted once it has a key.
+                value: format!(
+                    "{}, {}",
+                    format::bytes(size),
+                    if mine.encrypted {
+                        "encrypted"
+                    } else {
+                        "not encrypted"
+                    }
+                ),
             },
             Figure {
                 label: "Raw files kept".into(),
@@ -378,7 +388,24 @@ fn home(db: &Db, root: &Path, sources: usize) -> Result<DataHome, String> {
                 label: "Outbound actions".into(),
                 value: "none".into(),
             },
-        ],
+        ]
+        .into_iter()
+        .chain(mine.phrase_waiting.then(|| Figure {
+            label: "Recovery phrase".into(),
+            value: "not shown yet: run rehearsal up in a terminal to see it, once".into(),
+        }))
+        .chain((!mine.exports.is_empty()).then(|| Figure {
+            label: "Exports made".into(),
+            value: format!(
+                "{} · yours to delete",
+                mine.exports
+                    .iter()
+                    .map(|p| shown(Path::new(p)))
+                    .collect::<Vec<_>>()
+                    .join(" · ")
+            ),
+        }))
+        .collect(),
         deletes: vec![
             format!(
                 "{} records from {} {}",

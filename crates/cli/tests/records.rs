@@ -192,7 +192,7 @@ fn a_bad_page_is_refused_and_says_which_record() {
 fn retention_reviews_before_erasing_and_preserves_allowed_citations() {
     use kernel::api::{Cut, LogId, Row, Store};
     use kernel::nouns::{EntityId, SourceId, Time};
-    use store::{Db, rusqlite::Connection};
+    use store::Db;
 
     let folder = Folder(scratch("retention"));
     let root = &folder.0;
@@ -313,8 +313,10 @@ fn retention_reviews_before_erasing_and_preserves_allowed_citations() {
     assert_eq!(fs::read(inbox.join("first.mbox")).unwrap(), b"unrelated");
     #[cfg(unix)]
     assert!(inbox.join("link.mbox").is_symlink());
+    // The folder is encrypted (6.3): each copy opens with its key.
+    let keyed = Db::open(root).unwrap();
     for path in [&live, &snapshot] {
-        let c = Connection::open(path).unwrap();
+        let c = keyed.open_copy(path).unwrap();
         let count = |sql: &str| c.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap();
         assert_eq!(count("SELECT count(*) FROM observed"), 2);
         assert_eq!(

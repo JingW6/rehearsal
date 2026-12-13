@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+# One release archive for this machine (design §15 "Release"; package 6.3, sentence 6),
+# run by hand at release, once on each platform. Nothing runs on push or on a pull
+# request.
+#
+#   release/build [--out DIR] [--base-url URL] [--pins FILE] [--binary FILE] [--unsigned]
+#
+# 1. Builds the screens, then the one binary with the screens inside it
+#    (`cargo build --release --locked -p cli`), unless --binary names one already built.
+# 2. On macOS, signs it with the Developer ID in $REHEARSAL_SIGN_IDENTITY (hardened
+#    runtime, secure timestamp).
+# 3. Packs `rehearsal-<version>-<target>.tar.gz`, holding only `rehearsal`.
+# 4. On macOS, sends the archive to Apple's notary service with the notarytool
+#    keychain profile named in $REHEARSAL_NOTARY_PROFILE, and waits. Apple cannot staple
+#    a ticket to a bare binary, so the download is the notarized archive.
+# 5. Adds the archive's line to SHA256SUMS in DIR, and signs that file with the SSH key
+#    in $REHEARSAL_SIGNING_KEY (`ssh-keygen -Y sign`, namespace `file`): SHA256SUMS.sig.
+# 6. Pins the archive's hash in the Claude Code plugin (integrations/claude/
+#    release.pins, or --pins FILE): the plugin's launcher runs nothing else.
+#
+# Without the signing identity, the notary profile or the SSH key the build stops,
+# unless --unsigned is given; an unsigned archive is for a test, never for a release.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+out=target/release-archives
+base=
+pins=integrations/claude/release.pins
+binary=
+unsigned=false
+while (($#)); do
+  case $1 in
+    --out) out=$2; shift 2 ;;
+    --base-url) base=$2; shift 2 ;;
+    --pins) pins=$2; shift 2 ;;
+    --binary) binary=$2; shift 2 ;;
+    --unsigned) unsigned=true; shift ;;
+    *) printf 'release/build: unknown argument %s\n' "$1" >&2; exit 2 ;;
+  esac
+done
+
+need() {
+  if [[ -z ${!1:-} ]] && ! $unsigned; then
+    printf 'release/build: set %s, or pass --unsigned for a test archive\n' "$1" >&2
+    exit 1
+  fi
+}
+
+version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
+target=$(rustc -vV | sed -n 's/^host: //p')
+os=$(uname -s)
+[[ $os == Darwin ]] && need REHEARSAL_SIGN_IDENTITY && need REHEARSAL_NOTARY_PROFILE
+need REHEARSAL_SIGNING_KEY
+
+if [[ -z $binary ]]; then
+  npm --prefix web ci
+  npm --prefix web run build
+  cargo build --release --locked -p cli
+  binary=target/release/rehearsal
+fi
+[[ -x $binary ]] || { printf 'release/build: no binary at %s\n' "$binary" >&2; exit 1; }
+
+mkdir -p "$out"
+stage=$(mktemp -d)
+trap 'rm -rf "$stage"' EXIT
+cp "$binary" "$stage/rehearsal"
+chmod 755 "$stage/rehearsal"
+
+if [[ $os == Darwin && -n ${REHEARSAL_SIGN_IDENTITY:-} ]]; then
+  codesign --force --options runtime --timestamp --sign "$REHEARSAL_SIGN_IDENTITY" "$stage/rehearsal"
+  codesign --verify --strict "$stage/rehearsal"
+fi
+
+archive="rehearsal-$version-$target.tar.gz"
+# The same bytes for the same binary: a fixed time and owner, and no file name in gzip.
+touch -t 200001010000 "$stage/rehearsal"
+if tar --version 2>/dev/null | grep -q bsdtar; then
+  owner=(--uid 0 --gid 0 --uname root --gname root)
+else
+  owner=(--owner 0 --group 0 --numeric-owner)
+fi
+COPYFILE_DISABLE=1 tar -C "$stage" "${owner[@]}" -cf - rehearsal | gzip -n -9 > "$out/$archive"
+
+if [[ $os == Darwin && -n ${REHEARSAL_NOTARY_PROFILE:-} ]]; then
+  # notarytool takes zip, pkg or dmg: the zip goes to Apple, the archive beside it is
+  # the same signed binary.
+  (cd "$stage" && ditto -c -k --keepParent rehearsal rehearsal.zip)
+  xcrun notarytool submit "$stage/rehearsal.zip" --keychain-profile "$REHEARSAL_NOTARY_PROFILE" --wait
+fi
+
+if command -v sha256sum >/dev/null 2>&1; then
+  sum=$(sha256sum "$out/$archive" | awk '{ print $1 }')
+else
+  sum=$(shasum -a 256 "$out/$archive" | awk '{ print $1 }')
+fi
+
+# One line per archive: this one replaces any older line of the same name.
+line="$sum  $archive"
+touch "$out/SHA256SUMS"
+{ grep -v "  $archive\$" "$out/SHA256SUMS" || true; echo "$line"; } | sort -k2 > "$out/SHA256SUMS.new"
+mv "$out/SHA256SUMS.new" "$out/SHA256SUMS"
+if [[ -n ${REHEARSAL_SIGNING_KEY:-} ]]; then
+  rm -f "$out/SHA256SUMS.sig"
+  ssh-keygen -Y sign -f "$REHEARSAL_SIGNING_KEY" -n file "$out/SHA256SUMS"
+fi
+
+# The plugin's pins: this version, where it is fetched from, and each archive's hash.
+old_version=$(sed -n 's/^version //p' "$pins" 2>/dev/null || true)
+old_base=$(sed -n 's/^base //p' "$pins" 2>/dev/null || true)
+{
+  echo "version $version"
+  echo "base ${base:-$old_base}"
+  if [[ $old_version == "$version" ]]; then
+    grep -E '^[0-9a-f]{64}  ' "$pins" | grep -v "  $archive\$" || true
+  fi
+  echo "$line"
+} > "$pins.new"
+mv "$pins.new" "$pins"
+
+printf 'release/build: %s\n  %s\n' "$out/$archive" "$line"
+$unsigned && printf '  unsigned: for a test only\n'
+exit 0

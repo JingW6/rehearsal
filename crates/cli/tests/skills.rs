@@ -1,0 +1,381 @@
+//! Package 6.3, the plugin's skills in `integrations/claude/` and the Codex skills in
+//! `integrations/codex/` (design §11). The checkout's own skill in `integrations/skills/`
+//! helps someone working in this repository and is not one of them.
+//!
+//! - every skill sets `disable-model-invocation: true`, and every Codex skill sets
+//!   `allow_implicit_invocation: false` in `agents/openai.yaml` (sentence 12). A skill
+//!   file without them fails this test, and so the preflight (done when 5);
+//! - each Claude Code skill's `allowed-tools` is its row of the table in section 11,
+//!   read from docs/design.html (done when 3); recommend, simulate and rehearse add the
+//!   sync row's tools, as they sync first (sentence 13);
+//! - no tool an agent can reach erases, installs a pack, allows code or changes a
+//!   setting, and no skill may run any command but `rehearsal up` (done when 4);
+//! - the Codex skills say the same steps as the Claude Code ones.
+
+use std::collections::BTreeSet;
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+use serde_json::{Value, json};
+
+const VERBS: [&str; 7] = [
+    "recommend",
+    "simulate",
+    "rehearse",
+    "context",
+    "sync",
+    "add",
+    "ledger",
+];
+/// The skills that begin with a sync when the last one is over 30 minutes old.
+const SYNC_FIRST: [&str; 3] = ["recommend", "simulate", "rehearse"];
+const PREFIX: &str = "mcp__plugin_rehearsal_rehearsal__";
+/// The one command a skill may run: starting the server.
+const UP: &str = "Bash(rehearsal up *)";
+
+fn repo() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn integrations() -> PathBuf {
+    repo().join("integrations")
+}
+
+/// A SKILL.md: its frontmatter, as YAML, and the text after it.
+fn skill(path: &Path) -> Result<(Value, String), String> {
+    let text = fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let rest = text
+        .strip_prefix("---\n")
+        .ok_or_else(|| format!("{}: no frontmatter", path.display()))?;
+    let (front, body) = rest
+        .split_once("\n---\n")
+        .ok_or_else(|| format!("{}: the frontmatter does not end", path.display()))?;
+    let front: Value =
+        serde_saphyr::from_str(front).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok((front, body.to_owned()))
+}
+
+fn files_named(dir: &Path, name: &str, into: &mut Vec<PathBuf>) {
+    for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+        let p = entry.path();
+        if p.is_dir() {
+            files_named(&p, name, into);
+        } else if p.file_name().is_some_and(|n| n == name) {
+            into.push(p);
+        }
+    }
+}
+
+/// What is wrong with the plugin's and the Codex skills under `dir`: each SKILL.md must
+/// set `disable-model-invocation: true`, and each Codex skill must set
+/// `allow_implicit_invocation: false` in its `agents/openai.yaml`.
+fn problems(dir: &Path) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut skills = Vec::new();
+    for part in ["claude", "codex"] {
+        files_named(&dir.join(part), "SKILL.md", &mut skills);
+    }
+    if skills.is_empty() {
+        found.push(format!("{}: no skills", dir.display()));
+    }
+    for path in &skills {
+        match skill(path) {
+            Err(e) => found.push(e),
+            Ok((front, _)) => {
+                if front["disable-model-invocation"] != json!(true) {
+                    found.push(format!(
+                        "{}: does not set disable-model-invocation: true",
+                        path.display()
+                    ));
+                }
+            }
+        }
+        if path.starts_with(dir.join("codex")) {
+            let yaml = path.with_file_name("agents").join("openai.yaml");
+            let policy: Result<Value, String> = fs::read_to_string(&yaml)
+                .map_err(|e| e.to_string())
+                .and_then(|t| serde_saphyr::from_str(&t).map_err(|e| e.to_string()));
+            match policy {
+                Ok(v) if v["policy"]["allow_implicit_invocation"] == json!(false) => {}
+                Ok(_) => found.push(format!(
+                    "{}: does not set policy.allow_implicit_invocation: false",
+                    yaml.display()
+                )),
+                Err(e) => found.push(format!("{}: {e}", yaml.display())),
+            }
+        }
+    }
+    found
+}
+
+#[test]
+fn every_skill_is_run_only_by_the_user() {
+    let dir = integrations();
+    assert_eq!(problems(&dir), Vec::<String>::new());
+    for verb in VERBS {
+        let (front, _) = skill(&dir.join(format!("claude/skills/{verb}/SKILL.md"))).unwrap();
+        assert_eq!(front["name"], verb);
+        let (front, _) =
+            skill(&dir.join(format!("codex/skills/rehearsal-{verb}/SKILL.md"))).unwrap();
+        assert_eq!(front["name"], format!("rehearsal-{verb}"));
+    }
+}
+
+fn copy(from: &Path, to: &Path) {
+    fs::create_dir_all(to).unwrap();
+    for entry in fs::read_dir(from).unwrap().flatten() {
+        let (a, b) = (entry.path(), to.join(entry.file_name()));
+        if a.is_dir() {
+            copy(&a, &b);
+        } else {
+            fs::copy(&a, &b).unwrap();
+        }
+    }
+}
+
+#[test]
+fn a_skill_the_model_could_run_by_itself_is_caught() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("cli-skills")
+        .join(format!("caught-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    copy(&integrations(), &dir);
+    assert!(problems(&dir).is_empty());
+
+    // The line removed from one Claude Code skill.
+    let ledger = dir.join("claude/skills/ledger/SKILL.md");
+    let text = fs::read_to_string(&ledger).unwrap();
+    fs::write(
+        &ledger,
+        text.replace("disable-model-invocation: true\n", ""),
+    )
+    .unwrap();
+    // Set to false in one Codex skill.
+    let sync = dir.join("codex/skills/rehearsal-sync/SKILL.md");
+    let text = fs::read_to_string(&sync).unwrap();
+    fs::write(
+        &sync,
+        text.replace(
+            "disable-model-invocation: true",
+            "disable-model-invocation: false",
+        ),
+    )
+    .unwrap();
+    // Implicit invocation allowed in one Codex skill.
+    let yaml = dir.join("codex/skills/rehearsal-add/agents/openai.yaml");
+    let text = fs::read_to_string(&yaml).unwrap();
+    fs::write(
+        &yaml,
+        text.replace(
+            "allow_implicit_invocation: false",
+            "allow_implicit_invocation: true",
+        ),
+    )
+    .unwrap();
+
+    let found = problems(&dir);
+    assert_eq!(found.len(), 3, "{found:#?}");
+    assert!(
+        found.iter().any(|p| p.contains("ledger/SKILL.md")),
+        "{found:#?}"
+    );
+    assert!(
+        found
+            .iter()
+            .any(|p| p.contains("rehearsal-add/agents/openai.yaml"))
+    );
+    assert!(found.iter().any(|p| p.contains("rehearsal-sync/SKILL.md")));
+}
+
+/// The table of section 11: each verb and the tools it may call, as the design states
+/// them. "connector read tools" are the user's own connectors, named by no skill.
+fn table() -> Vec<(String, BTreeSet<String>)> {
+    let html = fs::read_to_string(repo().join("docs/design.html")).unwrap();
+    let head = "<th>Tools it may call</th>";
+    let at = html.find(head).expect("section 11's table");
+    let body = &html[at..html[at..].find("</tbody>").unwrap() + at];
+    body.split("<tr>")
+        .skip(1)
+        .filter_map(|row| {
+            let cells: Vec<&str> = row.split("<td").skip(1).collect();
+            let verb = cells
+                .first()?
+                .split('>')
+                .nth(1)?
+                .split('<')
+                .next()?
+                .to_owned();
+            let tools = cells
+                .get(4)?
+                .split("<code>")
+                .skip(1)
+                .filter_map(|c| c.split("</code>").next())
+                .map(str::to_owned)
+                .collect();
+            Some((verb, tools))
+        })
+        .collect()
+}
+
+#[test]
+fn each_skill_may_call_only_the_tools_section_11_gives_it() {
+    let rows = table();
+    let verbs: Vec<&str> = rows.iter().map(|(v, _)| v.as_str()).collect();
+    assert_eq!(verbs, VERBS, "the table names the seven commands");
+    let sync = rows.iter().find(|(v, _)| v == "sync").unwrap().1.clone();
+    for (verb, tools) in &rows {
+        let mut want: BTreeSet<String> = tools.iter().map(|t| format!("{PREFIX}{t}")).collect();
+        if SYNC_FIRST.contains(&verb.as_str()) {
+            want.extend(sync.iter().map(|t| format!("{PREFIX}{t}")));
+        }
+        if verb == "sync" || SYNC_FIRST.contains(&verb.as_str()) {
+            want.insert(UP.into());
+        }
+        let path = integrations().join(format!("claude/skills/{verb}/SKILL.md"));
+        let (front, _) = skill(&path).unwrap();
+        let got: BTreeSet<String> = front["allowed-tools"]
+            .as_array()
+            .unwrap_or_else(|| panic!("{verb}: no allowed-tools"))
+            .iter()
+            .map(|t| t.as_str().unwrap().to_owned())
+            .collect();
+        assert_eq!(got, want, "{verb}");
+    }
+}
+
+/// The tools `rehearsal mcp` lists, on a fresh data folder.
+fn mcp_tools(root: &Path) -> Vec<String> {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_rehearsal"))
+        .arg("--data")
+        .arg(root)
+        .arg("mcp")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    for line in [
+        json!({"jsonrpc":"2.0","method":"initialize","params":{"protocolVersion":"2025-06-18"},"id":1}),
+        json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
+        json!({"jsonrpc":"2.0","method":"tools/list","id":2}),
+    ] {
+        writeln!(input, "{line}").unwrap();
+    }
+    drop(input);
+    let out = child.wait_with_output().unwrap();
+    let _ = Command::new(env!("CARGO_BIN_EXE_rehearsal"))
+        .arg("--data")
+        .arg(root)
+        .arg("down")
+        .output();
+    assert!(out.status.success(), "{out:?}");
+    let reply: Value = String::from_utf8(out.stdout)
+        .unwrap()
+        .lines()
+        .map(|l| serde_json::from_str::<Value>(l).unwrap())
+        .find(|v| v["id"] == 2)
+        .expect("a reply to tools/list");
+    reply["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["name"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[test]
+fn no_skill_can_erase_install_a_pack_allow_code_or_change_a_setting() {
+    let root = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("cli-skills")
+        .join(format!("mcp-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    let offered = mcp_tools(&root);
+    assert!(offered.contains(&"get_scope".to_owned()), "{offered:?}");
+    // No tool an agent can reach does what only you may do.
+    for name in &offered {
+        for word in [
+            "forget",
+            "purge",
+            "erase",
+            "wipe",
+            "delete",
+            "export",
+            "snapshot",
+            "pack",
+            "install",
+            "allow",
+            "code",
+            "set",
+            "setting",
+            "retention",
+            "scope_",
+        ] {
+            assert!(
+                !name.split('_').any(|part| part == word) && !name.starts_with(word),
+                "{name} is offered to agents"
+            );
+        }
+    }
+    for verb in VERBS {
+        let path = integrations().join(format!("claude/skills/{verb}/SKILL.md"));
+        let (front, body) = skill(&path).unwrap();
+        for tool in front["allowed-tools"].as_array().unwrap() {
+            let tool = tool.as_str().unwrap();
+            match tool.strip_prefix(PREFIX) {
+                // Every tool a skill names is one the server offers.
+                Some(name) => assert!(offered.contains(&name.to_owned()), "{verb}: {tool}"),
+                // And the one command it may run starts the server.
+                None => assert_eq!(tool, UP, "{verb}"),
+            }
+        }
+        for command in [
+            "forget",
+            "purge",
+            "wipe",
+            "pack ",
+            "rehearsal set",
+            "service",
+        ] {
+            assert!(!body.contains(command), "{verb} mentions {command}");
+        }
+    }
+}
+
+#[test]
+fn the_codex_skills_say_the_same_steps() {
+    for verb in VERBS {
+        let (claude, claude_body) =
+            skill(&integrations().join(format!("claude/skills/{verb}/SKILL.md"))).unwrap();
+        let (codex, codex_body) =
+            skill(&integrations().join(format!("codex/skills/rehearsal-{verb}/SKILL.md"))).unwrap();
+        assert_eq!(codex_body, claude_body, "{verb}");
+        assert_eq!(codex["description"], claude["description"], "{verb}");
+    }
+}
+
+#[test]
+fn the_plugin_runs_its_server_through_its_launcher() {
+    let plugin = integrations().join("claude");
+    let manifest: Value = serde_json::from_str(
+        &fs::read_to_string(plugin.join(".claude-plugin/plugin.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(manifest["name"], "rehearsal");
+    let mcp: Value =
+        serde_json::from_str(&fs::read_to_string(plugin.join(".mcp.json")).unwrap()).unwrap();
+    assert_eq!(
+        mcp["mcpServers"]["rehearsal"],
+        json!({"command": "${CLAUDE_PLUGIN_ROOT}/bin/rehearsal", "args": ["mcp"]})
+    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = fs::metadata(plugin.join("bin/rehearsal"))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o111, 0o111, "the launcher runs");
+    }
+}

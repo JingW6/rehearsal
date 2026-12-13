@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "rehearsal": {
+      "command": "${CLAUDE_PLUGIN_ROOT}/bin/rehearsal",
+      "args": ["mcp"]
+    }
+  }
+}

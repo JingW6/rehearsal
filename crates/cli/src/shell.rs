@@ -1,7 +1,7 @@
 //! The server shell's commands (design §11, "Every command and tool"): `up`, `down`,
 //! `status` and `set`, and `serve`, the detached server that `up` starts.
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, IsTerminal, Write};
 use std::process::{Command as Process, ExitCode, Stdio};
 use std::sync::mpsc;
 use std::thread;
@@ -64,11 +64,19 @@ fn up(ctx: &Context, args: &[String]) -> ExitCode {
         return ExitCode::from(2);
     }
     let root = &ctx.data;
+    // Package 6.3: a folder whose key is gone opens again with its recovery phrase.
+    if folder::lock_is_free(root) && privacy::keys::is_locked(root) {
+        if let Err(why) = restore_key(root) {
+            eprintln!("rehearsal up: {why}");
+            return ExitCode::FAILURE;
+        }
+    }
     let deadline = Instant::now() + READY_WAIT;
     loop {
         if let Some(file) = client::running_server(root) {
             println!("Rehearsal is running at {}", file.url);
             screens_link(&file);
+            show_phrase(root);
             return ExitCode::SUCCESS;
         }
         if folder::lock_is_free(root) {
@@ -78,6 +86,7 @@ fn up(ctx: &Context, args: &[String]) -> ExitCode {
                     if let Some(file) = folder::read_server_file(root) {
                         screens_link(&file);
                     }
+                    show_phrase(root);
                     return ExitCode::SUCCESS;
                 }
                 Launch::Held => {}
@@ -97,6 +106,62 @@ fn up(ctx: &Context, args: &[String]) -> ExitCode {
         }
         thread::sleep(Duration::from_millis(50));
     }
+}
+
+/// Package 6.3, build 9: the recovery phrase of a key made with no terminal to show it
+/// on, shown once, on the first `up` in a terminal.
+fn show_phrase(root: &std::path::Path) {
+    if !std::io::stdout().is_terminal() {
+        return;
+    }
+    match privacy::keys::take_waiting_phrase(root) {
+        Ok(Some(phrase)) => {
+            println!();
+            println!(
+                "Your data is encrypted. This is the recovery phrase of its key, shown this once:"
+            );
+            println!();
+            let words: Vec<&str> = phrase.split_whitespace().collect();
+            for row in words.chunks(6) {
+                println!("    {}", row.join(" "));
+            }
+            println!();
+            println!(
+                "Write it down and keep it apart from this computer. If the key is lost from \
+                 {}, only this phrase opens your data again.",
+                privacy::keys::kept_in()
+            );
+        }
+        Ok(None) => {}
+        Err(e) => eprintln!("rehearsal up: the recovery phrase could not be shown: {e}"),
+    }
+}
+
+/// Package 6.3: ask for the recovery phrase of a folder whose key is not in the keychain,
+/// and put the key back.
+fn restore_key(root: &std::path::Path) -> Result<(), String> {
+    let gone = format!(
+        "the data in {} is encrypted and its key is not in {}",
+        root.display(),
+        privacy::keys::kept_in()
+    );
+    if !std::io::stdin().is_terminal() {
+        return Err(format!(
+            "{gone}. Run `rehearsal up` in a terminal to enter its recovery phrase."
+        ));
+    }
+    println!("{gone}.");
+    print!("Type its recovery phrase, 24 words: ");
+    let _ = std::io::stdout().flush();
+    let mut line = String::new();
+    std::io::stdin()
+        .lock()
+        .read_line(&mut line)
+        .map_err(|e| e.to_string())?;
+    let line = zeroize::Zeroizing::new(line);
+    privacy::keys::restore(root, &line)?;
+    println!("The key is back in {}.", privacy::keys::kept_in());
+    Ok(())
 }
 
 /// The link that opens the screens in a browser (package 2.4): it carries the token once,
@@ -174,6 +239,19 @@ fn serve(ctx: &Context, _args: &[String]) -> ExitCode {
         let _ = writeln!(out, "{}", line.replace('\n', " "));
         let _ = out.flush();
     };
+    // Package 6.3: the folder's key, made and its data encrypted before anything opens
+    // it, holding the folder lock.
+    match prepare(&ctx.data) {
+        Ok(true) => {}
+        Ok(false) => {
+            say("held".into());
+            return ExitCode::SUCCESS;
+        }
+        Err(e) => {
+            say(format!("error {e}"));
+            return ExitCode::FAILURE;
+        }
+    }
     let options = Options::new(&ctx.data, ctx.version)
         .routes(modules::routes())
         .jobs(modules::jobs());
@@ -197,12 +275,39 @@ fn serve(ctx: &Context, _args: &[String]) -> ExitCode {
         Ok(running) => {
             say(format!("ready {}", running.info().url));
             running.wait();
+            // Package 6.3: "Delete everything" on the Sources screen, once stopped.
+            if let Ok(Some(_lock)) = folder::FolderLock::try_take(&ctx.data)
+                && let Err(e) = server::privacy_routes::wipe_if_asked(&ctx.data)
+            {
+                eprintln!("rehearsal serve: the wipe did not finish: {e:#}");
+                return ExitCode::FAILURE;
+            }
             ExitCode::SUCCESS
         }
         Err(e) => {
             say(format!("error {e}"));
             ExitCode::FAILURE
         }
+    }
+}
+
+/// Give the folder its key and encrypt what was written before, holding its lock. False
+/// when another process holds the lock.
+fn prepare(root: &std::path::Path) -> Result<bool, String> {
+    std::fs::create_dir_all(root).map_err(|e| format!("{}: {e}", root.display()))?;
+    let Some(_lock) = folder::FolderLock::try_take(root).map_err(|e| e.to_string())? else {
+        return Ok(false);
+    };
+    server::privacy_routes::forget_stale_wipe(root);
+    match privacy::keys::prepare(root, false) {
+        Ok(_) => Ok(true),
+        Err(privacy::keys::PrepareError::Locked) => Err(format!(
+            "the data in {} is encrypted and its key is not in {}. Run `rehearsal up` in a \
+             terminal to enter its recovery phrase; nothing was changed.",
+            root.display(),
+            privacy::keys::kept_in()
+        )),
+        Err(privacy::keys::PrepareError::Failed(why)) => Err(why),
     }
 }
 

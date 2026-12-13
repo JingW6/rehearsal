@@ -12,7 +12,7 @@ Ask **“Start the calibration demo”** to open the [three-month reply example]
 
 In the demo, ask **“Compare sending Maya the request now with asking her first. Show me the reply window and uncertainty. Leave the decision open.”** The agent can run the [CLI commands](../docs/tour.html#commands) directly. Rehearsal runs the simulations locally.
 
-An existing MCP client can instead start `rehearsal --data "$folder" mcp` over standard input and output. Use `simulate` to start a comparison, `job_status` to check completion and `get_run` to read the result. A session restricted to source handoff exposes only `get_scope` and `ingest_records`. The standalone plugin and signed distribution are tracked in [#34](https://github.com/windoliver/rehearsal/issues/34).
+An existing MCP client can instead start `rehearsal --data "$folder" mcp` over standard input and output. Use `simulate` to start a comparison, `job_status` to check completion and `get_run` to read the result. A session restricted to source handoff exposes only `get_scope` and `ingest_records`. The standalone plugin and the signed release are described [below](#the-plugin-and-the-codex-skills).
 
 ## Use an existing connector
 
@@ -35,3 +35,33 @@ For a one-time import, [Codex](https://developers.openai.com/codex/mcp/) or [Cla
 Expect two unchanged records. **Sources** shows one person and two records under `demo-mail`. In the review rehearsal, **Ask about Maya** can cite her message about the river survey. In **World**, open Maya or Cedar from the arrow labelled **Reviews**.
 
 **Sync now** for a configured handoff is a separate Claude Code plugin path. [Scheduled handoff](../crates/sources/src/live/README.md#agent-hand-off) starts off. Direct connectors and file imports remain available for sources that need them.
+
+## The plugin and the Codex skills
+
+Thin launchers for the local server, for use outside this checkout (design §06, §11).
+
+Seven commands, one per job: recommend, simulate, rehearse, context, sync, add and ledger. Each runs only when you type it: every skill sets `disable-model-invocation: true`, and each Codex skill sets `allow_implicit_invocation: false` in `agents/openai.yaml`. No skill can erase, install a pack, allow code or change a setting; those are commands you type in a terminal.
+
+### Claude Code
+
+`claude/` is the plugin. `bin/rehearsal` fetches the release archive for this machine on first use, checks it against the hash pinned in `release.pins`, and runs it; `.mcp.json` starts `rehearsal mcp` through it. Commands: `/recommend`, `/simulate`, `/rehearse`, `/rehearsal:context`, `/sync`, `/add`, `/ledger`.
+
+```bash
+claude --plugin-dir integrations/claude
+```
+
+### Codex
+
+Put the `rehearsal` binary on your PATH, copy or link the seven folders in `codex/skills/` into `~/.agents/skills/`, and add the server to `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.rehearsal]
+command = "rehearsal"
+args = ["mcp"]
+```
+
+Mention a skill to run it: `$rehearsal-sync`.
+
+### Release
+
+`release/build` makes one signed archive for this machine, notarized on macOS, adds it to `SHA256SUMS`, and pins its hash in `claude/release.pins`. Run it once on each platform at release.
