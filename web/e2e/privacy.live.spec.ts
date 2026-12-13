@@ -190,8 +190,11 @@ test("Where data lives exports, takes a snapshot, and deletes everything on the 
   expect(readdirSync(keychain)).toContain(key);
   await del.click();
   await ask.getByRole("button", { name: "Delete everything for good" }).click();
-  await expect(home.getByRole("status")).toContainText("The server is stopping");
+  // Said in the screen's own note, which stays when the panels can no longer be read.
+  const said = page.locator("p[data-note]");
+  await expect(said).toContainText("The server is stopping");
   // The server stops, then deletes everything but its lock, and the key.
   await expect.poll(() => readdirSync(up.data), { timeout: 30_000 }).toEqual([".lock"]);
   expect(readdirSync(keychain)).not.toContain(key);
+  await expect(said).toContainText("deletes everything once it has");
 });
