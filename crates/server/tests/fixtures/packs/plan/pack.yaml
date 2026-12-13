@@ -5,7 +5,7 @@
 # a real project, person or date.
 pack: plan
 version: 0.1.0
-kernel: ">=0.1 <0.2"
+kernel: ">=1.0 <2.0"
 purpose: test that a pack's dated event opens its question in the production loop, over stored relations
 not_modelled: [scope, budget, how a slip spreads past one project, anything a person writes]
 uses: []

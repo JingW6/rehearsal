@@ -2,7 +2,7 @@
 # message with a message. No real names, addresses or text.
 pack: fx
 version: 0.1.0
-kernel: ">=0.1 <0.2"
+kernel: ">=1.0 <2.0"
 purpose: test that the engine forecasts a reply a pack behaviour emits
 not_modelled: [what the reply says]
 uses: []

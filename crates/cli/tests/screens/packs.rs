@@ -120,7 +120,7 @@ fn refuses_incompatible_or_unsafe_folders_before_publishing_any_files() {
     let f = fresh("rejected");
     let src = scratch("bad-pack");
     copy(&fixture(), &src);
-    edit(&src, "pack.yaml", ">=0.1 <0.2", ">=71");
+    edit(&src, "pack.yaml", ">=1.0 <2.0", ">=71");
     let out = add(&f.root, &src);
     assert!(!out.status.success());
     assert!(
@@ -128,7 +128,7 @@ fn refuses_incompatible_or_unsafe_folders_before_publishing_any_files() {
         "{out:?}"
     );
     assert!(!f.root.join("packs/plan").exists());
-    edit(&src, "pack.yaml", ">=71", ">=0.1 <0.2");
+    edit(&src, "pack.yaml", ">=71", ">=1.0 <2.0");
     edit(&src, "kinds/person.yaml", "plan/person", "people/person");
     assert!(!add(&f.root, &src).status.success());
     assert!(!f.root.join("packs/plan").exists());
@@ -260,7 +260,7 @@ fn upgrade_restarts_only_the_changed_template_and_disables_code() {
         })
         .unwrap()
     };
-    assert_eq!(code(), (true, false, ">=0.1 <0.2".into()));
+    assert_eq!(code(), (true, false, ">=1.0 <2.0".into()));
     earn(&db);
     world(&f.root);
     let before = badges(&db);
@@ -296,7 +296,7 @@ fn upgrade_restarts_only_the_changed_template_and_disables_code() {
                 && p["tier"] == 2
                 && p["detail"].as_str().unwrap().contains("code off"))
     );
-    edit(&src, "pack.yaml", ">=0.1 <0.2", ">=72");
+    edit(&src, "pack.yaml", ">=1.0 <2.0", ">=72");
     assert!(!add(&f.root, &src).status.success());
     assert_eq!(badges(&db), after);
     assert!(
@@ -318,7 +318,7 @@ fn a_changed_form_also_rekeys_the_other_pack_that_uses_it() {
     fs::create_dir_all(report.join("questions")).unwrap();
     fs::write(
         report.join("pack.yaml"),
-        "pack: report\nversion: 0.1.0\nkernel: '>=0.1 <0.2'\nuses: [plan]\n",
+        "pack: report\nversion: 0.1.0\nkernel: '>=1.0 <2.0'\nuses: [plan]\n",
     )
     .unwrap();
     let q = fs::read_to_string(src.join("questions/lands_within.yaml")).unwrap();

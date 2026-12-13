@@ -11,7 +11,7 @@ use kernel::nouns::EventType;
 use kernel::schema::{Pack, load_pack};
 
 const MANIFEST: &str =
-    "pack: fx\nversion: 0.1.0\nkernel: \">=0.1 <0.2\"\npurpose: test the record types\n";
+    "pack: fx\nversion: 0.1.0\nkernel: \">=1.0 <2.0\"\npurpose: test the record types\n";
 
 const PERSON: &str = "kind: fx/person\nversion: 1\nabout: someone you write to\nkeys: [email]\n";
 
@@ -135,7 +135,7 @@ fn a_pack_that_uses_another_holds_each_record_type_once() {
         ),
         &[],
     );
-    let manifest = "pack: fy\nversion: 0.1.0\nkernel: \">=0.1 <0.2\"\nuses: [fx]\n";
+    let manifest = "pack: fy\nversion: 0.1.0\nkernel: \">=1.0 <2.0\"\nuses: [fx]\n";
     let reply = REPLY.replace("fx/reply-v1", "fy/reply-v1");
     let dir = pack(
         "uses-top",

@@ -24,7 +24,7 @@ use crate::questions::{
 use crate::schema::{Grounding, Target};
 
 /// The version of this surface. A pack states the kernel range it supports.
-pub const API_VERSION: &str = "0.1.0";
+pub const API_VERSION: &str = "1.0.0";
 
 // ---------------------------------------------------------------------------
 // The five traits
