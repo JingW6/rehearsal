@@ -2,7 +2,7 @@
 
 Your project is two weeks behind. Tell Maya today, ask Daniel first, or wait until Thursday?
 
-In the film, Maya hears about the delay from Daniel. The clock rewinds. You still have time to decide who to tell first and what to say. Open [Play Monday](../monday.html) in a local checkout to try all three choices. The tour replays recorded examples without sending a message.
+In the film, Maya hears about the delay from Daniel. The clock rewinds. You still have time to decide who to tell first and what to say. Try all three choices in [Play Monday](../monday.html) or in the [full offline tour](../tour.html#monday). The tour replays recorded examples without sending a message.
 
 In this [fictional example](../../web/public/fixtures/today/filled.json), you want Maya to hear the news from you. [Compare](../../web/public/fixtures/compare/atlas-slip.filled.json) shows how often someone else tells her first across 200 simulations per choice.
 

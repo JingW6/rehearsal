@@ -7,7 +7,7 @@ pub(crate) mod runs;
 use crate::{Route, RouteModule, Shared, views::format, wire};
 use advisor::{
     delivery::Delivery,
-    rehearse::Wire,
+    rehearse::{Wire, is_person},
     runs::Runner,
     situations::{self, Advisor},
     triggers,
@@ -185,6 +185,7 @@ async fn today<V: Wire>(State(s): State<Shared>) -> Response {
                 }
             }
             cards.push(json!({"id":sit.id,"text":sit.text,"subject":sit.subject,
+                "canRehearse":is_person(&w,&sit.subject),
                 "deadline":sit.deadline,"trigger":sit.trigger,"quote":quote,"record":sit.raised_by,
                 "choices":sit.choices,"verdict":verdict,"note":sit.note,"asked":sit.asked}));
         }
@@ -210,6 +211,7 @@ async fn compare<V: Wire>(State(s): State<Shared>, Path(id): Path<String>) -> Re
         let card = a.card(&id, now)?;
         let sit = &card.situation;
         let mut data = json!({"id":id,"settings":settings(s),"text":sit.text,"subject":sit.subject,
+            "canRehearse":is_person(&w,&sit.subject),
             "choices":sit.choices,"open":sit.state.pending() && now<=sit.deadline,
             "record":card.record,"note":sit.note,"methods":methods::applicable(s,sit)?});
         if let Some(job) = &sit.job {

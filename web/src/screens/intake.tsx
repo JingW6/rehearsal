@@ -55,26 +55,33 @@ export function useIntake() {
 }
 
 type Act = ReturnType<typeof useIntake>["act"];
-export type Start = { draft?: PendingDraft; name?: string; id?: string };
+export type Start = { draft?: PendingDraft; name?: string; id?: string; mode?: InterviewMode };
 
 export function Interview({
   intake,
   nodes,
+  kinds,
   start,
   open,
   act,
   busy,
+  onConfirmed,
 }: {
   intake: Intake;
   nodes: GraphNode[];
+  kinds: string[];
   start?: Start;
   open: (s?: Start) => void;
   act: Act;
   busy: boolean;
+  onConfirmed: (mode: InterviewMode) => void;
 }) {
   const input = start?.draft?.input;
-  const [mode, setMode] = useState<InterviewMode>(input?.mode ?? "thing");
+  const [mode, setMode] = useState<InterviewMode>(input?.mode ?? start?.mode ?? "thing");
   const [account, setAccount] = useState(input?.mode === "person" ? input.answers[0] : "");
+  const [from, setFrom] = useState(input?.from ?? "");
+  const [to, setTo] = useState(input?.to ?? "");
+  const entityName = (id: string) => nodes.find((node) => node.id === id)?.label ?? id;
   const prompts = intake.prompts!;
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -108,7 +115,9 @@ export function Interview({
               <option value="kind">A kind</option>
               <option value="person">A person</option>
               <option value="number">An entity with a number</option>
-              <option value="link">A link between entities</option>
+              <option value="link" disabled={nodes.length < 2}>
+                A link between entities{nodes.length < 2 && " (confirm two entities first)"}
+              </option>
             </select>
           </label>
           <label>
@@ -118,17 +127,21 @@ export function Interview({
           {(mode === "thing" || mode === "number") && (
             <label>
               What kind is it?
-              <input required name="kind" defaultValue={input?.kind} placeholder="e.g. vendor" />
+              <input required name="kind" defaultValue={input?.kind} list="known-kinds" aria-describedby="kind-hint" />
+              <datalist id="known-kinds">
+                {kinds.map((kind) => <option key={kind} value={kind} />)}
+              </datalist>
             </label>
           )}
           {mode === "link" &&
             ["from", "to"].map((key) => (
               <label key={key}>
                 {key === "from" ? "From" : "To"}
-                <select name={key} required defaultValue={key === "from" ? input?.from : input?.to}>
+                <select name={key} required value={key === "from" ? from : to}
+                  onChange={(e) => (key === "from" ? setFrom : setTo)(e.target.value)}>
                   <option value="">Choose an entity</option>
                   {nodes.map((n) => (
-                    <option key={n.id} value={n.id}>
+                    <option key={n.id} value={n.id} disabled={n.id === (key === "from" ? to : from)}>
                       {n.label}
                     </option>
                   ))}
@@ -136,6 +149,11 @@ export function Interview({
               </label>
             ))}
         </div>
+        {(mode === "thing" || mode === "number") && (
+          <div className="src" id="kind-hint">
+            Choose a listed kind to use its model{kinds.includes("work/project") && ", for example work/project"}. Type a new kind such as vendor to start with your own assumptions.
+          </div>
+        )}
         <div className="src">Interview · {prompts[mode].length} questions</div>
         {prompts[mode].map((q, i) =>
           mode === "person" && i > 0 && !account.trim() ? null : (
@@ -197,7 +215,7 @@ export function Interview({
               <>
                 <dt>Relation</dt>
                 <dd>
-                  {d.from} → {d.to}
+                  {entityName(d.from)} → {entityName(d.to)}
                 </dd>
               </>
             )}
@@ -210,7 +228,9 @@ export function Interview({
           </dl>
           {d.mode === "number" && <span className="src">Each end of the range will widen by 10% of its width.</span>}
           <div className="actions">
-            <button type="button" disabled={busy} className="btn btn-p" onClick={() => act("confirm", { id })}>
+            <button type="button" disabled={busy} className="btn btn-p" onClick={async () => {
+              if (await act("confirm", { id })) onConfirmed(d.mode);
+            }}>
               Confirm
             </button>
             <button type="button" disabled={busy} className="btn" onClick={() => open({ draft: intake.pending![n] })}>

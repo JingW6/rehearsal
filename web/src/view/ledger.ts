@@ -85,7 +85,23 @@ export interface Bin {
   n: number;
 }
 
+export interface CalibrationMonth {
+  month: Text;
+  count: number;
+  error: number;
+  brier: number;
+  bins: Bin[];
+}
+
+export interface CalibrationTrack {
+  setup: Text;
+  question: Text;
+  count: number;
+  months: CalibrationMonth[];
+}
+
 export interface Reliability {
+  tracks?: CalibrationTrack[];
   note: Text;
   bins: Bin[];
   caption: Text;

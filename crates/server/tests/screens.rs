@@ -289,6 +289,17 @@ fn every_screen_and_its_files_are_served_from_inside_the_binary() {
             .count(),
         assets
     );
+    // The illustrations shared with the offline tour have stable names.
+    if dist.join("pixel").exists() {
+        for entry in fs::read_dir(dist.join("pixel")).unwrap().flatten() {
+            let name = entry.file_name().into_string().unwrap();
+            let (code, head, body) =
+                exchange(file.port, &format!("GET /pixel/{name}"), &good(&file), b"");
+            assert_eq!(code, 200, "{name}");
+            assert_eq!(body, fs::read(entry.path()).unwrap());
+            assert_eq!(header(&head, "cache-control"), Some("no-store"));
+        }
+    }
     // The screens' own fixtures are invented data and stay out.
     assert!(server::screens::files().all(|p| !p.starts_with("fixtures/")));
     assert_eq!(get(&file, "/fixtures/ledger/filled.json").0, 404);
@@ -1043,7 +1054,18 @@ fn ledger_pages_keep_groups_ties_citations_and_whole_history_scores() {
         assert_eq!(tile(v, "Scored, last 30 days")["value"], "102");
         assert_eq!(tile(v, "Brier score")["value"], "0.125");
         assert_eq!(tile(v, "Calibration error")["value"], "0.25");
-        let bins = &v["panels"]["reliability"]["data"]["bins"];
+        let data = &v["panels"]["reliability"]["data"];
+        let tracks = data["tracks"].as_array().expect("per-setup history");
+        assert_eq!(tracks.len(), 1);
+        let track = &tracks[0];
+        assert_eq!(track["count"], 103, "no backtest or superseded answers");
+        let months = track["months"].as_array().unwrap();
+        assert_eq!(months.len(), 2);
+        assert_eq!(months[0]["count"], 1);
+        assert_eq!(months[1]["count"], 102);
+        assert_eq!(months[1]["error"], 0.25);
+        assert_eq!(months[1]["brier"], 0.125);
+        let bins = &data["bins"];
         assert_eq!(
             bins[0],
             serde_json::json!({"n":103,"stated":75.0,"observed":100.0})
@@ -1112,5 +1134,112 @@ fn ledger_pages_keep_groups_ties_citations_and_whole_history_scores() {
     assert_eq!(rows(&refreshed), rows(&middle));
     assert_eq!(tile(&refreshed, "Open forecasts")["value"], "2");
     clock.set(now.plus(kernel::nouns::Span(30 * 86_400)));
-    assert_eq!(tile(&read(53), "Scored, last 30 days")["value"], "0");
+    let aged = read(53);
+    assert_eq!(tile(&aged, "Scored, last 30 days")["value"], "0");
+    assert_eq!(
+        aged["panels"]["reliability"], first["panels"]["reliability"],
+        "an open forecast and aging out of the tile leave the comparison intact"
+    );
+}
+
+#[test]
+fn calibration_keeps_setup_changes_apart_and_corrects_the_original_month() {
+    use kernel::api::{LogId, Row};
+    use kernel::ledger::{
+        Correction, Loss, Resolution, Resolved, Rule, Score, SettledBy, SetupKey,
+    };
+    use kernel::nouns::Value;
+
+    let root = world_folder("calibration-history");
+    let clock = clock();
+    let running = screens_server(&root, &clock);
+    let db = running.shared().db();
+    let world = wire::Loop::read(db).unwrap();
+    let template = world.world.schema.questions.values().next().unwrap();
+    let mut setup = SetupKey::for_template(
+        &world.world.schema,
+        &template.question,
+        &world.scoring().observer_keys,
+        None,
+        None,
+    )
+    .unwrap();
+    // Thirteen months followed by a new model answering the same question.
+    // A late correction then changes the first visible month of the old model.
+    let mut replace = None;
+    for i in 0..14 {
+        let at = t(&format!("{}-{:02}-05T12:00:00Z", 2027 + i / 12, 1 + i % 12));
+        if i == 13 {
+            setup.model = Some("revised".into());
+        }
+        let f = history::forecast(template, &setup, i, at);
+        let answer = Resolution {
+            id: format!("answer-{i}"),
+            forecast: f.id.clone(),
+            found: Resolved::Value(Value::Text("yes".into())),
+            by: SettledBy::Rule,
+            cites: vec![],
+            as_of: at,
+            recorded_at: at,
+        };
+        let score = Score {
+            id: format!("score-{i}"),
+            forecast: f.id.clone(),
+            of: answer.id.clone(),
+            rule: Rule::Brier,
+            value: Loss::Number(0.0625),
+            baselines: BTreeMap::new(),
+            setup: setup.digest(),
+            recorded_at: at,
+        };
+        if i == 1 {
+            replace = Some(score.clone());
+        }
+        db.append(
+            LogId::Ledger,
+            at,
+            &[Row::Forecast(f), Row::Resolution(answer), Row::Score(score)],
+            None,
+        )
+        .unwrap();
+    }
+    let at = t("2028-03-01T12:00:00Z");
+    let mut score = replace.unwrap();
+    let correction = Correction {
+        id: "revised".into(),
+        forecast: score.forecast.clone(),
+        replaces: score.of,
+        found: Resolved::Value(Value::Text("no".into())),
+        by: SettledBy::Rule,
+        cites: vec![],
+        as_of: at,
+        recorded_at: at,
+    };
+    score.id = "corrected-score".into();
+    score.of = correction.id.clone();
+    score.value = Loss::Number(0.5625);
+    score.recorded_at = at;
+    db.append(
+        LogId::Ledger,
+        at,
+        &[Row::Correction(correction), Row::Score(score)],
+        None,
+    )
+    .unwrap();
+    clock.set(at);
+    let v = view(running.info(), "ledger");
+    let tracks = v["panels"]["reliability"]["data"]["tracks"]
+        .as_array()
+        .unwrap();
+    assert_eq!(tracks.len(), 2);
+    assert_eq!(tracks[0]["count"], 1);
+    assert_eq!(tracks[1]["count"], 13);
+    let months = tracks[1]["months"].as_array().unwrap();
+    assert_eq!(months.len(), 12);
+    assert_eq!(months[0]["month"], "2027-02");
+    assert_eq!(months[0]["count"], 1);
+    assert_eq!(months[0]["error"], 0.75);
+    assert_eq!(months[0]["brier"], 0.5625);
+    assert_eq!(months[11]["month"], "2028-01");
+    assert_eq!(months[11]["error"], 0.25);
 }

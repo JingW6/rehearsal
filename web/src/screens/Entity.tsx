@@ -18,6 +18,9 @@ export function Entity({ which, entity }: { which: string; entity: string }) {
   const p = <T,>(f: (v: EntityView) => PanelState<T>) => pick(vs, f);
   const v = vs.status === "ready" ? vs.view : null;
   const title = v?.name ?? "Entity card";
+  const nonPerson = live && v && v.kind !== "person";
+  const between = p((x) => x.panels.between);
+  const showBetween = !nonPerson || between.status !== "ready" || between.data.figures.length > 0;
   return (
     <Frame vs={vs} title={title} settings={v?.settings}>
       <Head
@@ -51,7 +54,7 @@ export function Entity({ which, entity }: { which: string; entity: string }) {
       />
       <div className="stack">
         {notice}
-        <Panel id="entity.beliefs" title="What the model believes" heading={(d) => ({ note: d.note })} flush panel={p((x) => x.panels.beliefs)} isEmpty={(d) => d.rows.length === 0} empty="No beliefs yet. They are written once enough messages are read.">
+        <Panel id="entity.beliefs" title="What the model believes" heading={(d) => ({ note: d.note })} flush panel={p((x) => x.panels.beliefs)} isEmpty={(d) => d.rows.length === 0} empty={nonPerson ? "No beliefs recorded yet." : "No beliefs yet. They are written once enough messages are read."}>
           {(d) => (
             <>
               <Table className={live ? "beliefs live-beliefs" : "beliefs"} label="Beliefs" head={["When", live ? "Then" : "Then she", "Confidence", "Evidence", "Last seen", "State", ...(live ? ["Actions"] : [])]}>
@@ -108,13 +111,13 @@ export function Entity({ which, entity }: { which: string; entity: string }) {
             </>
           )}
         </Panel>
-        <Panel id="entity.goals" title="Stated goals" note={live ? "in their own words · dated" : "in her words, with dates · never guessed"} panel={p((x) => x.panels.goals)} isEmpty={(d) => d.items.length === 0} empty={live ? "No stated goals yet." : "No goal stated in her own words yet. Goals are never guessed."}>
+        <Panel id="entity.goals" title="Stated goals" note={nonPerson ? undefined : live ? "in their own words · dated" : "in her words, with dates · never guessed"} panel={p((x) => x.panels.goals)} isEmpty={(d) => d.items.length === 0} empty={live ? "No stated goals yet." : "No goal stated in her own words yet. Goals are never guessed."}>
           {(d) => <ItemList items={d.items.map((g) => ({ title: g.title, detail: [{ quote: g.quote }, ` ${g.source}`] }))} />}
         </Panel>
         <Panel id="entity.changes" title="Change log" note="automatic unless marked" panel={p((x) => x.panels.changes)} isEmpty={(d) => d.items.length === 0} empty="Nothing has changed on this card yet.">
           {(d) => <ItemList items={d.items} />}
         </Panel>
-        <div className="three">
+        <div className={nonPerson ? "stack" : "three"}>
           <Panel id="entity.communicates" title={live ? "Measured figures" : "How she communicates"} note={live ? undefined : "measured"} panel={p((x) => x.panels.communicates)} isEmpty={(d) => d.figures.length === 0} empty="Nothing measured yet: no messages are read.">
             {(d) => {
               const top = d.hours.map((h, i) => [h, i] as const).sort((a, b) => b[0] - a[0]).slice(0, 3).map(([, i]) => `${String(i).padStart(2, "0")}:00`);
@@ -141,12 +144,12 @@ export function Entity({ which, entity }: { which: string; entity: string }) {
               );
             }}
           </Panel>
-          <Panel id="entity.between" title="Between you" panel={p((x) => x.panels.between)} isEmpty={(d) => d.figures.length === 0} empty="Nothing counted between you yet.">
+          {showBetween && <Panel id="entity.between" title="Between you" panel={between} isEmpty={(d) => d.figures.length === 0} empty="Nothing counted between you yet.">
             {(d) => <Figures figures={d.figures} />}
-          </Panel>
-          <Panel id="entity.fidelity" title="Fidelity" heading={(d) => ({ note: d.note })} panel={p((x) => x.panels.fidelity)} isEmpty={(d) => d.figures.length === 0} empty={live ? "Fidelity applies to people." : "Not tested yet: a person needs 300 replies before the backtest runs."}>
+          </Panel>}
+          {!nonPerson && <Panel id="entity.fidelity" title="Fidelity" heading={(d) => ({ note: d.note })} panel={p((x) => x.panels.fidelity)} isEmpty={(d) => d.figures.length === 0} empty="Not tested yet: a person needs 300 replies before the backtest runs.">
             {(d) => <Figures figures={d.figures} />}
-          </Panel>
+          </Panel>}
         </div>
       </div>
     </Frame>

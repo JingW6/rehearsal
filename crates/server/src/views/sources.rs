@@ -232,6 +232,10 @@ fn row(db: &Db, scope: &SourceScope, now: Time) -> Result<SourceRow, String> {
         )
     } else {
         match s.watermark {
+            None if s.records > 0 => (
+                badge("Imported", "neutral"),
+                Some("No coverage date. Missing replies stay unconfirmed.".into()),
+            ),
             None => (badge("Not read yet", "neutral"), None),
             Some(w) if now.since(w) > STALE_AFTER => (
                 badge("Stale", "warn"),
@@ -274,10 +278,11 @@ fn never(scopes: &[SourceScope]) -> NeverRead {
             items.push(format!("{} by hand-off: sensitive", scope.source));
         }
         if scope.marks.work && !scope.enabled {
-            items.push(format!(
-                "{}: a work source, off until you enable it",
-                scope.source
-            ));
+            items.push(if scope.marks.sensitive {
+                format!("{} is a work source and is off", scope.source)
+            } else {
+                format!("{}: a work source, off until you enable it", scope.source)
+            });
         }
     }
     // Attachments are read by type: PDF, calendar, CSV and OFX on; images off (§08).

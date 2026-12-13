@@ -4,7 +4,8 @@
 //!
 //!     live_screens <empty data folder> <crates/server/tests/fixtures>
 //!
-//! It prints one line, `ready <url> <token>`, and serves until killed.
+//! With a final `--calibration`, prepare only the three-month replay and exit.
+//! No example routes or connectors run in that mode. Otherwise it prints one line, `ready <url> <token>`, and serves until killed.
 //!
 //! - The world: the invented pack `fx` in `packs/`, and two invented people, Maya and
 //!   Dan, in the store.
@@ -121,11 +122,10 @@ fn copy_dir(from: &Path, to: &Path) {
     }
 }
 
-fn setup(root: &Path, fixtures: &Path) {
+fn setup(root: &Path, fixtures: &Path, replay: bool) {
     let db = Db::create(root).expect("an empty data folder");
     copy_dir(&fixtures.join("packs/fx"), &root.join("packs/fx"));
-    fs::copy(fixtures.join("mail/mailbox.mbox"), root.join(MAILBOX)).unwrap();
-    let at = Time::parse("2026-12-01T09:00:00Z").unwrap();
+    let at = Time::parse("2026-09-01T09:00:00Z").unwrap();
     let packs = wire::packs(root).expect("the fixture pack loads");
     for kind in packs[0].schema.kinds.values() {
         db.put_kind(kind, at).unwrap();
@@ -142,6 +142,11 @@ fn setup(root: &Path, fixtures: &Path) {
         )
         .unwrap();
     }
+    if replay {
+        calibration::populate(&db);
+        return;
+    }
+    fs::copy(fixtures.join("mail/mailbox.mbox"), root.join(MAILBOX)).unwrap();
     ingest::Ingest::open(&db).unwrap();
     let book = Book::open(&db).unwrap();
     let mailbox = SourceId::new("mailbox");
@@ -245,6 +250,9 @@ async fn add_then(State(shared): State<Shared>, uri: Uri, Json(asked): Json<AddM
     Json(serde_json::json!({ "added": added.counts.added })).into_response()
 }
 
+#[path = "../tests/fixtures/calibration.rs"]
+mod calibration;
+
 #[path = "../tests/fixtures/history.rs"]
 mod history;
 
@@ -286,12 +294,18 @@ async fn seed_history(State(shared): State<Shared>, uri: Uri) -> StatusCode {
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    if let [_, root, fixtures, mode] = args.as_slice()
+        && mode == "--calibration"
+    {
+        setup(Path::new(root), Path::new(fixtures), true);
+        return;
+    }
     let [_, root, fixtures] = args.as_slice() else {
         eprintln!("usage: live_screens <empty data folder> <crates/server/tests/fixtures>");
         std::process::exit(2);
     };
     let (root, fixtures) = (PathBuf::from(root), PathBuf::from(fixtures));
-    setup(&root, &fixtures);
+    setup(&root, &fixtures, false);
     let clock = Arc::new(ManualClock::new(
         Time::parse("2026-12-07T10:30:00Z").unwrap(),
     ));

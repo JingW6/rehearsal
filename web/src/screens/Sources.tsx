@@ -110,8 +110,14 @@ function isMail(file: File) {
   return /\.(mbox|pst)$/i.test(file.name);
 }
 
-/** Read a dropped or chosen export using the importer for its file extension. */
+// The Export file picker uses /drop (server::screens::importer_for).
+// Files dropped on the Inbox use /inbox/file, which reads their contents.
+const exportsByName = [".mbox", ".pst", ".ics", ".ofx", ".qfx", ".beancount", ".journal", ".hledger", ".ledger", ".pdf"];
+
 async function dropFile(f: File, addresses: string): Promise<string> {
+  if (!exportsByName.some((ext) => f.name.toLowerCase().endsWith(ext))) {
+    return `${f.name} was not imported. Drop it in the Inbox to check its contents and review the receipt.`;
+  }
   const headers = new Headers();
   if (addresses && isMail(f)) headers.set("X-Rehearsal-Me", addresses);
   const res = await fetch(`/drop?name=${encodeURIComponent(f.name)}`, { method: "POST", headers, body: f });
@@ -254,7 +260,7 @@ export function Sources({ which }: { which: string }) {
       <Head
         title="Sources"
         summary={vs.status === "failed" ? `Could not load this screen. ${vs.error}` : live
-          ? "Choose a source type, then Add a source. Each connection is read-only."
+          ? "Use your coding agent, connect a read-only source or import a file."
           : "Read-only. Each source lists exactly which people and channels it may read."}
         actions={
           <>
@@ -281,6 +287,7 @@ export function Sources({ which }: { which: string }) {
                   type="file"
                   hidden
                   multiple
+                  accept={exportsByName.join(",")}
                   aria-label="An export file to add"
                   onChange={(e) => {
                     files(e.currentTarget.files);
@@ -300,6 +307,16 @@ export function Sources({ which }: { which: string }) {
         </p>
       )}
       <div className="stack">
+        {live && (
+          <details className="agent-import">
+            <summary>Use a connector in Claude Code or Codex</summary>
+            <p>For a one-time import, ask your agent in this checkout. It reads through a connector you’ve already enabled and passes only the selected records to Rehearsal. Your sign-in stays with the agent.</p>
+            <label htmlFor="agent-request">Copy this request to your agent</label>
+            <textarea id="agent-request" readOnly rows={4} onFocus={(event) => event.currentTarget.select()}
+              value="Help me import a conversation into Rehearsal. Ask which connector, account, person and folder to use. Read only our messages from the last 7 days. Show the scope before importing. Draft the people, projects and links for my review in World." />
+            <p>Check the record count here. In <b>World → Add something</b>, confirm the entities before drawing a link. Sensitive sources block agent hand-off.</p>
+          </details>
+        )}
         <Panel id="sources.sources" title="Sources" headless flush panel={p((v) => v.panels.sources)} isEmpty={(d) => d.rows.length === 0} empty={live ? "No source yet. Choose Add a source to connect an account or import an export file." : "No source is connected. Add one, or drop an export into the inbox."}>
           {(d) => (
             <>
@@ -344,7 +361,7 @@ export function Sources({ which }: { which: string }) {
           <Panel
             id="sources.inbox"
             title="Inbox"
-            note={live ? (adding ? "add a read-only connection" : "drop a file here or choose Add a source") : "drop a file, paste a link, or let a coding agent push records"}
+            note={live ? (adding ? "add a read-only connection" : "Drop a file or paste text or a link") : "drop a file, paste a link, or let a coding agent push records"}
             panel={p((v) => v.panels.inbox)}
             isEmpty={(d) => !live && d.items.length === 0}
             empty="The inbox is empty. Drop a file into ~/Rehearsal/inbox."
@@ -354,12 +371,13 @@ export function Sources({ which }: { which: string }) {
             ) : live ? (
               <>
                 <div className="inbox-import">
-                  <p>Mail, calendar and bank exports are read at once. Only unrestricted sources keep a copy in the inbox folder.</p>
+                  <p>Drop a file here to see its receipt. Paste outside a field to add text or fetch a public link once.</p>
+                  <p><b>Export file</b> imports {exportsByName.join(", ")} directly. Only unrestricted sources keep a copy in the inbox folder.</p>
                   <div className="actions">
                     <label htmlFor="mail-addresses">Your email addresses</label>
                     <input id="mail-addresses" ref={email} type="email" multiple disabled={busy}
                       autoComplete="off" placeholder="you@example.com" aria-describedby="mail-hint" />
-                    <span id="mail-hint">Optional. Separate addresses with commas to identify new mail you sent.</span>
+                    <span id="mail-hint">To identify mail you sent, enter your addresses separated by commas, then choose Export file and Add a source.</span>
                   </div>
                 </div>
                 {d.items.length > 0 && (
