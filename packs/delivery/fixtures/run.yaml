@@ -1,0 +1,10 @@
+# The seeded run: PO-201 placed today, the day its trigger fires, played 40 times.
+frame:
+  as_of: 2026-12-03T09:00:00Z
+  recorded_at: 2026-12-03T09:00:00Z
+  horizon: 2027-02-01T09:00:00Z
+  seed: 5003
+question: delivery/lead_days-v1
+choice: {template: delivery/place_now, subject: po-201}
+runs: 40
+expected: run.json

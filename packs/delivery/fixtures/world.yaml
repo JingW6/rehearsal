@@ -1,0 +1,54 @@
+# A tiny invented world: two suppliers and six orders. Every name and number is made up.
+# The quotes, orders and receipts here are the rows of fixtures/exports/, read through the
+# pack's own layouts. The one cancellation has no export and is written here directly.
+entities:
+  - {id: kestrel, kind: delivery/supplier, keys: {supplier_id: KES, name: Kestrel Fasteners}}
+  - {id: wren, kind: delivery/supplier, keys: {supplier_id: WRN, name: Wren Packaging}}
+  - {id: po-101, kind: delivery/order, keys: {order_id: PO-101}}
+  - {id: po-102, kind: delivery/order, keys: {order_id: PO-102}}
+  - {id: po-103, kind: delivery/order, keys: {order_id: PO-103}}
+  - {id: po-104, kind: delivery/order, keys: {order_id: PO-104}}
+  - {id: po-201, kind: delivery/order, keys: {order_id: PO-201}}
+  - {id: po-202, kind: delivery/order, keys: {order_id: PO-202}}
+relations:
+  - {type: delivery/placed_with, from: po-101, to: kestrel, since: 2026-09-01T09:00:00Z}
+  - {type: delivery/placed_with, from: po-102, to: wren, since: 2026-09-10T09:00:00Z}
+  - {type: delivery/placed_with, from: po-103, to: kestrel, since: 2026-10-01T09:00:00Z}
+  - {type: delivery/placed_with, from: po-104, to: wren, since: 2026-10-20T09:00:00Z}
+  - {type: delivery/placed_with, from: po-201, to: kestrel, since: 2026-11-30T09:00:00Z}
+  - {type: delivery/placed_with, from: po-202, to: wren, since: 2026-12-01T09:00:00Z}
+events:
+  # PO-101: quoted 5 days, received 6 days after it was placed.
+  - {id: q-101, type: delivery/quoted, at: 2026-09-01T09:00:00Z, recorded_at: 2026-09-01T09:00:00Z,
+     entities: [po-101, kestrel], fields: {days: 5}}
+  - {id: o-101, type: delivery/ordered, at: 2026-09-02T10:00:00Z, recorded_at: 2026-09-02T10:00:00Z,
+     entities: [po-101, kestrel], fields: {quantity: 200}}
+  - {id: r-101, type: delivery/received, at: 2026-09-08T10:00:00Z, recorded_at: 2026-09-08T10:00:00Z,
+     entities: [po-101, kestrel], fields: {quantity: 200}}
+  # PO-102: quoted 7 days, received after 19.
+  - {id: q-102, type: delivery/quoted, at: 2026-09-10T09:00:00Z, recorded_at: 2026-09-10T09:00:00Z,
+     entities: [po-102, wren], fields: {days: 7}}
+  - {id: o-102, type: delivery/ordered, at: 2026-09-11T10:00:00Z, recorded_at: 2026-09-11T10:00:00Z,
+     entities: [po-102, wren], fields: {quantity: 500}}
+  - {id: r-102, type: delivery/received, at: 2026-09-30T10:00:00Z, recorded_at: 2026-09-30T10:00:00Z,
+     entities: [po-102, wren], fields: {quantity: 500}}
+  # PO-103: cancelled a week after it was placed.
+  - {id: q-103, type: delivery/quoted, at: 2026-10-01T09:00:00Z, recorded_at: 2026-10-01T09:00:00Z,
+     entities: [po-103, kestrel], fields: {days: 5}}
+  - {id: o-103, type: delivery/ordered, at: 2026-10-02T10:00:00Z, recorded_at: 2026-10-02T10:00:00Z,
+     entities: [po-103, kestrel], fields: {quantity: 150}}
+  - {id: c-103, type: delivery/cancelled, at: 2026-10-09T10:00:00Z, recorded_at: 2026-10-09T10:00:00Z,
+     entities: [po-103, kestrel]}
+  # PO-104: placed, never received.
+  - {id: q-104, type: delivery/quoted, at: 2026-10-20T09:00:00Z, recorded_at: 2026-10-20T09:00:00Z,
+     entities: [po-104, wren], fields: {days: 7}}
+  - {id: o-104, type: delivery/ordered, at: 2026-10-21T10:00:00Z, recorded_at: 2026-10-21T10:00:00Z,
+     entities: [po-104, wren], fields: {quantity: 300}}
+  # PO-201: quoted, not placed. Its quote raises the decision the seeded run plays.
+  - {id: q-201, type: delivery/quoted, at: 2026-11-30T09:00:00Z, recorded_at: 2026-11-30T09:00:00Z,
+     entities: [po-201, kestrel], fields: {days: 5}}
+  # PO-202: quoted and placed the next day.
+  - {id: q-202, type: delivery/quoted, at: 2026-12-01T09:00:00Z, recorded_at: 2026-12-01T09:00:00Z,
+     entities: [po-202, wren], fields: {days: 7}}
+  - {id: o-202, type: delivery/ordered, at: 2026-12-02T10:00:00Z, recorded_at: 2026-12-02T10:00:00Z,
+     entities: [po-202, wren], fields: {quantity: 400}}

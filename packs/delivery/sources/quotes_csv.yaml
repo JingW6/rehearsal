@@ -1,0 +1,8 @@
+source: delivery/quotes_csv
+about: one row a quote, as a purchasing spreadsheet lists them
+event: delivery/quoted
+at: {column: quoted on, format: "%Y-%m-%d %H:%M", zone: UTC}
+entities: [{column: order}, {column: supplier}]
+fields:
+  days: {column: lead days, type: number}
+key: [order, quoted on]

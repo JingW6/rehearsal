@@ -1,0 +1,12 @@
+trigger: delivery/quote_unplaced
+about: delivery/order
+text: A supplier quoted for this order three days ago and it has not been placed.
+after: delivery/quoted
+within: 3d
+fires_unless: {event_by: {event: delivery/ordered}}
+raises: situation
+opens:
+  questions: [delivery/received_by-v1, delivery/lead_days-v1]
+  choices: [delivery/place_now, delivery/place_next_week, delivery/hold]
+weights:
+  delivery/received_by-v1/yes: 1.0

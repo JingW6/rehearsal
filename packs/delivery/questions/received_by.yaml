@@ -1,0 +1,9 @@
+question: delivery/received_by-v1
+about: delivery/order
+text: Are the goods received within 14 days?
+answer: {outcomes: ["yes", "no"]}
+horizon: 14d
+settle: {event_by: {event: delivery/received}}
+void_if:
+  - {event: delivery/cancelled}
+controlled_by: others

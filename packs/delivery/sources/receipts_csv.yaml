@@ -1,0 +1,8 @@
+source: delivery/receipts_csv
+about: one row a goods receipt, as a stock room logs deliveries
+event: delivery/received
+at: {column: received on, format: "%Y-%m-%d %H:%M", zone: UTC}
+entities: [{column: order}, {column: supplier}]
+fields:
+  quantity: {column: qty received, type: number}
+key: [order, received on]
