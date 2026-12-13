@@ -447,3 +447,6 @@ fn a_real_reply_forecast_can_only_see_confirmed_recipients() {
 
 #[path = "screens/packs.rs"]
 mod packs;
+
+#[path = "screens/delivery_pack.rs"]
+mod delivery_pack;

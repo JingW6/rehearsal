@@ -131,6 +131,7 @@ fn reply_behaviour() -> BehaviourDef {
         form_version: "1".into(),
         grounding: Grounding::Fitted,
         on: vec![EventType::new("message")],
+        resumes: false,
         reads: Vec::new(),
         emits: vec![EventType::new("message")],
         settable: Vec::new(),

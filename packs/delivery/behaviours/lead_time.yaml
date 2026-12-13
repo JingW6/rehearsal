@@ -1,0 +1,20 @@
+# When the goods arrive once an order is placed. It starts from the reference table
+# delivery/lead_time_slip_2026, so it is grounded as assumed: the order's own quote is
+# the centre, and the table's range says how far early or late a delivery lands around
+# a five-day quote. A fitted lead time replaces it once your own receipts beat it in a
+# backtest.
+behaviour: delivery/lead_time-v1
+kind: delivery/order
+about: the goods arrive around the quoted lead time, more often late than early
+governs: {event: delivery/received}
+form: stated_range
+form_version: "1"
+grounding: assumed
+on: [delivery/ordered]
+reads: [quoted_days]
+emits: [delivery/received]
+params:
+  chance: 0.96
+  delay: quoted_days
+  unit: days
+assumed: {param: delay, low: 4, best: 5, high: 11, sure: 0.8}

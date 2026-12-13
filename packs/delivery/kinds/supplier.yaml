@@ -1,0 +1,15 @@
+kind: delivery/supplier
+version: 1
+about: a business you buy goods from, such as a maker of fasteners or packaging
+keys: [supplier_id, name]
+attributes:
+  orders:
+    type: number
+    unit: orders
+    about: orders placed with this supplier, counted in your records
+    observer: {count: {event: delivery/ordered}}
+  receipts:
+    type: number
+    unit: receipts
+    about: deliveries received from this supplier, counted in your records
+    observer: {count: {event: delivery/received}}

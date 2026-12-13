@@ -2,7 +2,7 @@
 # question a reply settles. Nothing in it is a real person or message.
 pack: fx
 version: 0.1.0
-kernel: ">=0.1 <0.2"
+kernel: ">=1.0 <2.0"
 purpose: test the Ledger and Sources screens on two invented people
 not_modelled: [what the people write, anything but whether they reply]
 uses: []

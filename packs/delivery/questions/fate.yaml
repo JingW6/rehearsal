@@ -1,0 +1,12 @@
+# You can cancel the order and the supplier decides when it ships, so both of you control
+# how it ends.
+question: delivery/fate-v1
+about: delivery/order
+text: Within 30 days, is the order received, cancelled, or still open?
+answer: {outcomes: [received, cancelled, open]}
+horizon: 30d
+settle:
+  first_of:
+    events: {received: delivery/received, cancelled: delivery/cancelled}
+    otherwise: open
+controlled_by: both

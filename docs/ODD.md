@@ -7,6 +7,51 @@ made it. What a field models (people, work, money) is in each pack's own `ODD.md
 file covers the engine and the run sets around it (package 4.1), which every pack
 shares.
 
+## Engine 1.0.0
+
+The contract frozen at 1.0. A run is played as in 0.1.0 below, with one change: it
+carries what the history left under way. Each part says what differs.
+
+### Purpose
+
+As in 0.1.0.
+
+### Entities
+
+As in 0.1.0. A behaviour definition may also say `resumes: true`, so that a run picks it
+up where the history left it.
+
+### Scheduling
+
+As in 0.1.0, with one step before the first:
+
+0. For every entity, in name order, and every active behaviour of its kind that resumes,
+   in the order of the behaviours' ids: the latest event in the history that reaches the
+   entity and that the behaviour listens for is played again, on the view the entity had
+   then, unless an event of a type the behaviour emits has reached the entity since. What
+   it returns must land at or after the as-of time, because an event before it did not
+   happen: a draw that does not is drawn again, up to 1,000 times, and if none does,
+   nothing is carried. What is kept is checked as in step 5 and queued.
+
+### Initialisation
+
+As in 0.1.0.
+
+### Inputs
+
+As in 0.1.0. A choice that sets an input of a behaviour that resumes changes what that
+behaviour carries for the choice's subject.
+
+### Submodels
+
+As in 0.1.0.
+
+### Left out
+
+As in 0.1.0. A behaviour that resumes picks up only its latest trigger. A choice still
+cannot both inject events and set an input, and the events it injects name only its
+subject, so a choice cannot involve a second entity.
+
 ## Engine 0.1.0
 
 ### Purpose

@@ -300,6 +300,7 @@ pub fn behaviour(id: &str, target: Target, grounding: Grounding, form: &str) -> 
         form_version: "1".into(),
         grounding,
         on: Vec::new(),
+        resumes: false,
         reads: Vec::new(),
         emits: Vec::new(),
         settable: Vec::new(),

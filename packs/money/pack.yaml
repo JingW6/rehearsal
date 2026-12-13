@@ -6,7 +6,7 @@
 # amount, kept under the ceiling a rule sets.
 pack: money
 version: 0.1.0
-kernel: ">=0.1 <0.2"
+kernel: ">=1.0 <2.0"
 purpose: forecast an account's balance by a date, whether it goes under the floor you set, and what a contract charges once it renews, from your own statements
 not_modelled: [investments and their returns, loans and interest, taxes, transfers between your own accounts as one movement, accounts in a currency other than US dollars, why money moves, live bank connections]
 uses: []

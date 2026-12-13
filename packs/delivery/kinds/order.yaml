@@ -1,0 +1,34 @@
+kind: delivery/order
+version: 1
+about: one purchase order for goods, from the supplier's quote until the goods arrive
+keys: [order_id]
+attributes:
+  quoted_days:
+    type: number
+    unit: days
+    about: the lead time the supplier quoted for this order
+    observer: {latest: {event: delivery/quoted, field: days}}
+events:
+  delivery/quoted:
+    version: 1
+    about: the supplier quoted a lead time for the order
+    fields:
+      days: {type: number, unit: days}
+  delivery/ordered:
+    version: 1
+    about: the order was placed with the supplier
+    fields:
+      quantity: {type: number, unit: units}
+  delivery/received:
+    version: 1
+    about: the goods were received
+    fields:
+      quantity: {type: number, unit: units}
+  delivery/cancelled:
+    version: 1
+    about: the order was cancelled before the goods arrived
+relations:
+  delivery/placed_with:
+    version: 1
+    about: the supplier the order is placed with
+    to: delivery/supplier

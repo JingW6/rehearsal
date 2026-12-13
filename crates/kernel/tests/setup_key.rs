@@ -24,7 +24,7 @@ use kernel::schema::fixtures::load_fixtures;
 use kernel::schema::{Pack, Schema, load_pack};
 
 const MANIFEST: &str =
-    "pack: fy\nversion: 0.1.0\nkernel: \">=0.1 <0.2\"\npurpose: test the set-up key\n";
+    "pack: fy\nversion: 0.1.0\nkernel: \">=1.0 <2.0\"\npurpose: test the set-up key\n";
 
 const PERSON: &str = "\
 kind: fy/person

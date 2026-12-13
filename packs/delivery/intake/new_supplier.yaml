@@ -1,0 +1,9 @@
+intake: delivery/new_supplier
+about: delivery/supplier
+questions:
+  - What do you buy from this supplier?
+  - What lead time do they usually quote, in days?
+  - What is the shortest and the longest you have waited for an order?
+  - How sure are you of that range, in percent?
+  - Where do their quotes, orders and deliveries show up?
+count: [delivery/quoted, delivery/ordered, delivery/received]

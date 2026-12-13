@@ -2,7 +2,7 @@
 # fills it. Every shipped form runs in it once.
 pack: _forms
 version: 0.1.0
-kernel: ">=0.1 <0.2"
+kernel: ">=1.0 <2.0"
 purpose: run every shipped form through the kernel's own seeded replay
 not_modelled: [prices, a second supplier, parts taken out unevenly]
 uses: []

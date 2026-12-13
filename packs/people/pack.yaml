@@ -4,7 +4,7 @@
 # crates/judge. Nothing here is a type, a trait or a reading of character.
 pack: people
 version: 0.1.0
-kernel: ">=0.1 <0.2"
+kernel: ">=1.0 <2.0"
 purpose: forecast whether and when people reply to you and the stance their reply takes, from their own record
 not_modelled: [character, personality types, trait scores, sincerity, feelings, how members' replies become a team decision]
 uses: []

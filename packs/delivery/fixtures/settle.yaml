@@ -1,0 +1,31 @@
+# What each question reads over the fixture world. Each opens when its order was placed.
+# Received within 14 days?
+- {question: delivery/received_by-v1, subject: po-101, opened: 2026-09-02T10:00:00Z,
+   now: 2026-09-20T00:00:00Z, read_to: 2026-09-20T00:00:00Z, expect: {value: "yes"}}
+- {question: delivery/received_by-v1, subject: po-102, opened: 2026-09-11T10:00:00Z,
+   now: 2026-10-01T00:00:00Z, read_to: 2026-10-01T00:00:00Z, expect: {value: "no"}}
+- {question: delivery/received_by-v1, subject: po-104, opened: 2026-10-21T10:00:00Z,
+   now: 2026-10-25T00:00:00Z, read_to: 2026-10-25T00:00:00Z, expect: not_yet}
+- {question: delivery/received_by-v1, subject: po-103, opened: 2026-10-02T10:00:00Z,
+   now: 2026-10-20T00:00:00Z, read_to: 2026-10-20T00:00:00Z,
+   expect: {void: {condition: delivery/cancelled}}}
+# No source read past the due time, and the grace has run out.
+- {question: delivery/received_by-v1, subject: po-104, opened: 2026-10-21T10:00:00Z,
+   now: 2026-11-20T00:00:00Z, read_to: 2026-10-25T00:00:00Z, expect: {void: not_observable}}
+# Days until received.
+- {question: delivery/lead_days-v1, subject: po-101, opened: 2026-09-02T10:00:00Z,
+   now: 2026-09-20T00:00:00Z, read_to: 2026-09-20T00:00:00Z, expect: {value: 6.0}}
+- {question: delivery/lead_days-v1, subject: po-102, opened: 2026-09-11T10:00:00Z,
+   now: 2026-10-01T00:00:00Z, read_to: 2026-10-01T00:00:00Z, expect: {value: 19.0}}
+- {question: delivery/lead_days-v1, subject: po-103, opened: 2026-10-02T10:00:00Z,
+   now: 2026-10-20T00:00:00Z, read_to: 2026-10-20T00:00:00Z,
+   expect: {void: {condition: delivery/cancelled}}}
+- {question: delivery/lead_days-v1, subject: po-104, opened: 2026-10-21T10:00:00Z,
+   now: 2026-12-21T00:00:00Z, read_to: 2026-12-21T00:00:00Z, expect: {void: unanswered}}
+# Received, cancelled or still open after 30 days.
+- {question: delivery/fate-v1, subject: po-101, opened: 2026-09-02T10:00:00Z,
+   now: 2026-09-20T00:00:00Z, read_to: 2026-09-20T00:00:00Z, expect: {value: received}}
+- {question: delivery/fate-v1, subject: po-103, opened: 2026-10-02T10:00:00Z,
+   now: 2026-10-20T00:00:00Z, read_to: 2026-10-20T00:00:00Z, expect: {value: cancelled}}
+- {question: delivery/fate-v1, subject: po-104, opened: 2026-10-21T10:00:00Z,
+   now: 2026-11-21T00:00:00Z, read_to: 2026-11-21T00:00:00Z, expect: {value: open}}

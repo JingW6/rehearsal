@@ -1,0 +1,21 @@
+reference: delivery/lead_time_slip_2026
+version: 1
+about: >-
+  How far a delivery lands from the supplier's quoted lead time, stated for a five-day
+  quote: received between 4 and 11 days, most likely on the fifth, for 80% of orders;
+  and the share of placed orders that arrive at all. The lead-time behaviour applies the
+  same spread around each order's own quote.
+origin: >-
+  Invented starting values for this pack. No survey or dataset stands behind them. Your
+  own receipts replace them once a fitted lead time beats them in a backtest.
+date: 2026-12-12
+population: purchase orders a small business places with its regular suppliers (invented)
+licence: Apache-2.0, as the rest of this repository
+grounding: assumed
+values:
+  arrives_share: 0.96
+  low_days: 4
+  best_days: 5
+  high_days: 11
+  sure: 0.8
+used_by: [delivery/lead_time-v1]

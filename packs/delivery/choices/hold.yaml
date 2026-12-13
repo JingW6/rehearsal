@@ -1,0 +1,6 @@
+# Do nothing: the order is not placed, so nothing is on its way.
+choice: delivery/hold
+for: delivery/order
+about: do not place the order
+change: nothing
+opens: [delivery/received_by-v1, delivery/fate-v1]

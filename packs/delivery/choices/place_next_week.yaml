@@ -1,0 +1,7 @@
+choice: delivery/place_next_week
+for: delivery/order
+about: place the quoted order in a week, such as with the next batch of orders
+change:
+  inject:
+    - {event: delivery/ordered, after: 7d}
+opens: [delivery/received_by-v1, delivery/lead_days-v1, delivery/fate-v1]

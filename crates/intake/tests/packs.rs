@@ -15,7 +15,7 @@ fn listed_components_stay_off_and_bad_upload_paths_never_escape() {
     assert!(folder.put("../outside", b"no").is_err());
     assert!(folder.put("/absolute", b"no").is_err());
     assert!(folder.put("code/../../outside", b"no").is_err());
-    folder.put("pack.yaml", b"pack: component\nversion: 1.0.0\nkernel: '>=0.1 <0.2'\ncode:\n  - {name: test, hash: invented}\n").unwrap();
+    folder.put("pack.yaml", b"pack: component\nversion: 1.0.0\nkernel: '>=1.0 <2.0'\ncode:\n  - {name: test, hash: invented}\n").unwrap();
     folder
         .put("kinds/batch.yaml", b"kind: component/batch\nversion: 1\n")
         .unwrap();
@@ -76,7 +76,7 @@ fn failed_pin_write_restores_the_previous_folder() {
         folder
             .put(
                 "pack.yaml",
-                format!("pack: demo\nversion: {version}\nkernel: '>=0.1 <0.2'\n").as_bytes(),
+                format!("pack: demo\nversion: {version}\nkernel: '>=1.0 <2.0'\n").as_bytes(),
             )
             .unwrap();
         packs::add(&db, folder, &[])

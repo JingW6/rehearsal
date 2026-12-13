@@ -36,6 +36,7 @@ fn def(
         form_version: "1".into(),
         grounding,
         on: vec!["_t/ask".into()],
+        resumes: false,
         reads: reads.iter().map(|r| (*r).to_owned()).collect(),
         emits: emits.iter().map(|e| EventType::new(*e)).collect(),
         settable: Vec::new(),

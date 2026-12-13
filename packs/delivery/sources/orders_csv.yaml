@@ -1,0 +1,8 @@
+source: delivery/orders_csv
+about: one row a purchase order placed, as a purchasing spreadsheet lists them
+event: delivery/ordered
+at: {column: ordered on, format: "%Y-%m-%d %H:%M", zone: UTC}
+entities: [{column: order}, {column: supplier}]
+fields:
+  quantity: {column: qty, type: number}
+key: [order]

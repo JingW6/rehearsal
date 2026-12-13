@@ -158,6 +158,12 @@ pub struct BehaviourDef {
     /// The event types it reacts to.
     #[serde(default)]
     pub on: Vec<EventType>,
+    /// Whether a run picks it up where the history left it: its latest trigger before the
+    /// as-of time is played again at the start of a run, if nothing it emits has followed.
+    /// A draw that puts an event before the as-of time is drawn again, since that event
+    /// did not happen.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub resumes: bool,
     /// Attributes it reads: `name` on its own kind, or `pack/kind.name` on a related kind.
     #[serde(default)]
     pub reads: Vec<String>,
