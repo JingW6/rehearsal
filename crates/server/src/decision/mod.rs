@@ -96,13 +96,10 @@ fn settings(s: &Shared) -> Vec<crate::views::SettingLine> {
         .unwrap_or_default()
 }
 
-// Offer the pack's own moves as editable examples. Send the wording once
-// per kind, even when many people or accounts share it. No simulation runs
-// until the user submits the form.
-fn starters(db: &store::Db, w: &World, a: &Advisor<'_>) -> Result<Value> {
+fn reviewed_names(db: &store::Db) -> Result<std::collections::BTreeMap<String, String>> {
     // Transcript identities are deliberately opaque and local to a document.
     // Reuse the reviewed card name when available, including after a rename.
-    let names: std::collections::BTreeMap<String, String> = db.read_sql(|c| {
+    Ok(db.read_sql(|c| {
         if !c.query_row(
             "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='intake_versions')",
             [],
@@ -117,7 +114,14 @@ fn starters(db: &store::Db, w: &World, a: &Advisor<'_>) -> Result<Value> {
         )?
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
         .collect()
-    })?;
+    })?)
+}
+
+// Offer the pack's own moves as editable examples. Send the wording once
+// per kind, even when many people or accounts share it. No simulation runs
+// until the user submits the form.
+fn starters(db: &store::Db, w: &World, a: &Advisor<'_>) -> Result<Value> {
+    let names = reviewed_names(db)?;
     let mut kinds = serde_json::Map::new();
     let mut subjects = serde_json::Map::new();
     for (id, entity) in &w.entities {
@@ -250,7 +254,14 @@ async fn compare<V: Wire>(State(s): State<Shared>, Path(id): Path<String>) -> Re
             let shown = runner.shown(job, now)?;
             data["job"] = json!(job);
             data["progress"] = json!({"state":shown.state,"partial":shown.partial,"runs":shown.runs,"budget":shown.needs_budget});
-            data["weakest"] = runs::weakest::<V>(s, &plan, job)?;
+            let names = reviewed_names(s.db())?;
+            if is_person(&w, &sit.subject) {
+                data["weakest"] = runs::weakest::<V>(s, &plan, job, &names)?;
+            } else {
+                data["subjectName"] = json!(names.get(sit.subject.as_str())
+                    .or_else(|| w.entities.get(&sit.subject)?.keys.get("name"))
+                    .map_or(sit.subject.as_str(), String::as_str));
+            }
             if let Some(why) = runs::withheld::<V>(s, &plan, job)?.or(card.withheld) {
                 data["withheld"] = json!(why);
             } else {

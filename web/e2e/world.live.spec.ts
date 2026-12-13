@@ -27,6 +27,8 @@ test("a new quoted order reaches a four-choice delivery simulation", async ({ pa
     await expect(choices).toHaveCount(4);
     await expect(take.getByRole("button",{name:"I’m taking this"})).toBeEnabled({timeout:120_000});
     await expect(page.locator(".cmp")).toContainText("80% interval");
+    await expect(page.locator('[data-panel="compare.trust"]')).not.toContainText(/replies|personal|voice/i);
+    await expect(page.locator('[data-panel="compare.trust"]')).toContainText("PO-201");
     for (const choice of await choices.all()) {
       await choice.check();
       await expect(take.getByRole("button", { name: "I’m taking this" })).toHaveCount(1);

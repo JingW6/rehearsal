@@ -50,6 +50,7 @@ export type Comparison = Base & {
   job?: string;
   subject: string;
   canRehearse: boolean;
+  subjectName?: string;
   text: string;
   open: boolean;
   choices: Choice[];
@@ -553,10 +554,10 @@ export function LiveCompare({ id }: { id: string }) {
                   ))}
                 </ul>
               </Section>
-              <Section id="compare.trust" title="How far to trust this">
-                {v.weakest && (
+              <Section id="compare.trust" title={v.subjectName ? "How far to trust this · " + v.subjectName : "How far to trust this"}>
+                {v.canRehearse && v.weakest && (
                   <p>
-                    <b>Least certain model · {sentence(v.weakest.name)}</b>
+                    <b>Least certain model · {v.weakest.name}</b>
                     <br />
                     {v.weakest.replies} replies · {fidelityReason(v.weakest.why)}
                   </p>
