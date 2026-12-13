@@ -207,6 +207,13 @@ export function Section({
     </Panel>
   );
 }
+/** A set of choices can be valid even when its questions cannot be ranked together. */
+export function simulationNote(why: string) {
+  return why.includes("no question with outcomes is opened by every choice")
+    ? "These choices have no shared outcome the simulator can rank. You can still review them and record your decision."
+    : why;
+}
+
 export function Pick({ verdict, choices }: { verdict?: Verdict; choices: Choice[] }) {
   if (!verdict) return <span>Waiting for simulation results.</span>;
   const picked = choices.find((c) => c.choice === verdict.choice);
@@ -219,7 +226,7 @@ export function Pick({ verdict, choices }: { verdict?: Verdict; choices: Choice[
   return (
     <>
       <b>{picked ? "Pick · " + sentence(picked.about) : verdict.shown === "held_back" ? "Recommendation held back" : "No recommendation"}</b> ·{" "}
-      {reason}
+      {simulationNote(reason)}
     </>
   );
 }

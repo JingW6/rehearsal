@@ -116,7 +116,12 @@ pub fn populate(db: &Db, now: Time, count: usize) {
     assert_eq!(db.erase(&Target::Entity(forgotten)).unwrap().records, 1);
 }
 
-fn forecast(template: &QuestionTemplate, setup: &SetupKey, i: usize, at: Time) -> Forecast {
+pub(super) fn forecast(
+    template: &QuestionTemplate,
+    setup: &SetupKey,
+    i: usize,
+    at: Time,
+) -> Forecast {
     let opened = at.plus(Span(-60 * (i as i64 % 10 + 1)));
     let question = template.fill(EntityId::new(format!("reader{i}")), opened, vec![]);
     let frame = Frame {

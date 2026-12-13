@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# Source checkout quickstart. Use REHEARSAL_BIN for an already built binary.
+set -euo pipefail
+cd "$(dirname "$0")"
+opener=xdg-open
+if [[ $OSTYPE == darwin* ]]; then opener=open; fi
+if [[ $# -eq 1 && $1 == tour ]]; then
+  "$opener" "$PWD/docs/tour.html" || printf 'Open %s/docs/tour.html in a browser.\n' "$PWD"
+  exit 0
+fi
+if [[ $# -gt 0 && ( $# != 1 || $1 != demo && $1 != calibration ) ]]; then
+  echo 'Usage: ./start [demo|tour|calibration]' >&2
+  exit 2
+fi
+
+bin=${REHEARSAL_BIN:-./target/debug/rehearsal}
+if [[ -z ${REHEARSAL_BIN:-} ]]; then
+  for tool in node npm cargo; do
+    if ! command -v "$tool" >/dev/null; then
+      echo "Missing $tool. See the build requirements in README.md." >&2
+      exit 1
+    fi
+  done
+  # Cargo embeds the screens at compile time.
+  npm --prefix web ci --prefer-offline --no-audit --no-fund
+  npm --prefix web run build
+  cargo build --locked -p cli --target-dir target
+  if [[ ${1:-} == calibration ]]; then
+    cargo build --locked -p server --example live_screens --target-dir target
+  fi
+fi
+
+umask 077
+screen=Today
+if [[ ${1:-} == calibration ]]; then
+  data=$(mktemp -d "${TMPDIR:-/tmp}/rehearsal-calibration.XXXXXXXX")
+  echo 'Scoring three months of invented mail in a new temporary folder…'
+  ./target/debug/examples/live_screens "$data" crates/server/tests/fixtures --calibration
+  screen=Ledger
+elif [[ ${1:-} == demo ]]; then
+  data=$(mktemp -d "${TMPDIR:-/tmp}/rehearsal-demo.XXXXXXXX")
+  # A failed demo must not leave its server running.
+  trap '"$bin" --data "$data" down >/dev/null' EXIT
+  echo 'Preparing an example in a new temporary folder…'
+  # Replay exactly what the agent would hand in, without reading any account.
+  "$bin" --data "$data" scope add demo-mail >/dev/null
+  "$bin" --data "$data" scope allow demo-mail person maya@example.org >/dev/null
+  "$bin" --data "$data" ingest --stdin < integrations/examples/cedar-review.json >/dev/null
+  # Use the same interview as a person at the terminal. Only these invented
+  # answers in the fresh demo get an automatic confirmation.
+  interview() { printf '%s\n' "$@" yes | "$bin" --data "$data" intake >/dev/null; }
+  interview 'Maya reviews the river survey.' person Maya 'I asked Maya to check the last draft.' \
+    'When the draft was ready' 'Replied that afternoon' maya@example.org demo-mail
+  interview 'Cedar is the river survey project.' thing Cedar work/project 'A milestone slips' \
+    'Maya reviews the draft' 'Will it land on time?' demo-mail
+  interview 'Maya reviews Cedar before publication.' link Reviews maya cedar up medium
+  interview 'Supplies wooden boxes.' thing 'Cedar Mill' vendor 'Dispatches an order' \
+    'Number in stock' 'When an order ships' 'Purchase orders'
+  interview 'Time to pack a crate.' number 'Packing time' delay 'Minutes per crate' 10 30 20 80
+  interview 'The supplier can increase packing time.' link 'Adds delay' cedar-mill packing-time up strong
+  "$bin" --data "$data" recommend "Demo · Should I ask Maya to review section two today?" --about maya --wait 0 >/dev/null
+else
+  data=${REHEARSAL_HOME:-"$HOME/Rehearsal"}
+  # On case-insensitive disks, ~/Rehearsal can be the checkout itself.
+  if [[ -z ${REHEARSAL_HOME:-} && -e $data/.git ]]; then data="$HOME/.rehearsal"; fi
+fi
+
+# Only the local browser gets the sign-in link. Keep it out of agent transcripts.
+output=$("$bin" --data "$data" up)
+link=${output##*Open the screens: }
+if [[ $screen == Ledger ]]; then
+  host=${link%%\?*}
+  link="${host%/}/ledger?${link#*\?}"
+fi
+trap - EXIT
+printf 'Data folder: %s\nStop with: %q --data %q down\n' "$data" "$bin" "$data"
+if [[ $link == http://127.0.0.1:*\?token=* ]] && "$opener" "$link" >/dev/null 2>&1; then
+  echo "Opening $screen in your browser."
+else
+  printf 'No browser opened. Run this in a private terminal and follow “Open the screens”:\n%q --data %q up\n' "$bin" "$data"
+fi

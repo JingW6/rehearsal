@@ -1,6 +1,7 @@
+import { Calibration } from "./Calibration";
 import { SpotCheck } from "./decision/Library";
 import { Component, useCallback, useState, type ReactNode } from "react";
-import type { ForecastGuidance, ForecastPage, Forecasts, LedgerRow, LedgerView, Panel as PanelState, Reliability, Said } from "../view";
+import type { ForecastGuidance, ForecastPage, Forecasts, LedgerRow, LedgerView, Panel as PanelState, Said } from "../view";
 import { isLive, pick, served, useView } from "../data/source";
 import { Frame } from "../app/App";
 import { Btn, Buttons, Head } from "../app/common";
@@ -20,7 +21,9 @@ function emptyForecasts(guide?: ForecastGuidance): string {
   }
   if (guide?.state !== "empty") return "No forecasts yet. Each prediction is written here before its answer is known.";
   const { messages, setup } = guide;
-  const pack = "No pack in this folder forecasts replies. Pack setup is unavailable in this version.";
+  const pack = served("world")
+    ? "No pack in this folder opens reply forecasts from mail. To enable them, add a compatible pack in World before importing new mail."
+    : "No pack in this folder forecasts replies. Pack setup is unavailable in this version.";
   if (messages !== "sent") {
     const next = messages === "none"
       ? "No messages are stored yet. In Sources, enter your email addresses and choose a new export that includes sent mail."
@@ -29,6 +32,7 @@ function emptyForecasts(guide?: ForecastGuidance): string {
   }
   if (setup === "noPack") return `Sent messages recognized. ${pack} You can review your import in Sources.`;
   if (setup === "noRecipient") {
+    if (served("world")) return "Sent messages recognized. No recipient matches a person modeled for replies. Check the person’s address and pack in World before importing new mail.";
     return "Sent messages recognized. No recipient matches a person modeled for replies. Recipient setup is unavailable in this version. You can review your import in Sources.";
   }
   const known = setup === "available" ? "A recipient matches the current setup." : "Sent messages recognized.";
@@ -56,41 +60,6 @@ function Result({ r }: { r: LedgerRow }) {
       </span>
       {r.outcomeNote && <small>{r.outcomeNote}</small>}
     </>
-  );
-}
-
-function ReliabilityChart({ d }: { d: Reliability }) {
-  const W = 300, H = 230, L = 56, R = 14, T = 12, B = 40, pw = W - L - R, ph = H - T - B;
-  const X = (p: number) => L + (pw * p) / 100;
-  const Y = (p: number) => T + ph * (1 - p / 100);
-  return (
-    <svg className="viz" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Reliability diagram: observed frequency against stated probability in ${d.bins.length} bins. ${d.caption}`}>
-      {[0, 25, 50, 75, 100].map((v) => (
-        <g key={v}>
-          <line className="g" x1={L} x2={L + pw} y1={Y(v)} y2={Y(v)} />
-          <text x={L - 6} y={Y(v) + 3.5} textAnchor="end">
-            {v}%
-          </text>
-          <text x={X(v)} y={T + ph + 15} textAnchor="middle">
-            {v}%
-          </text>
-        </g>
-      ))}
-      <line className="ax" x1={L} x2={L + pw} y1={Y(0)} y2={Y(0)} />
-      <line className="ax" x1={X(0)} y1={Y(0)} x2={X(100)} y2={Y(100)} />
-      <text x={L + pw / 2} y={H - 6} textAnchor="middle">
-        stated probability
-      </text>
-      <text x={10} y={T + ph / 2} textAnchor="middle" transform={`rotate(-90 10 ${T + ph / 2})`}>
-        came true
-      </text>
-      <path className="rel" d={`M${d.bins.map((b) => `${X(b.stated).toFixed(1)} ${Y(b.observed).toFixed(1)}`).join("L")}`} />
-      {d.bins.map((b) => (
-        <circle key={b.stated} className="reldot" cx={X(b.stated)} cy={Y(b.observed)} r={4.5}>
-          <title>{`Stated about ${b.stated}%, came true ${b.observed}%, ${b.n} forecasts`}</title>
-        </circle>
-      ))}
-    </svg>
   );
 }
 
@@ -219,6 +188,16 @@ export function Ledger({ which }: { which: string }) {
   const p = <T,>(f: (v: LedgerView) => PanelState<T>) => pick(vs, f);
   const forecasts = p((v) => v.panels.forecasts);
   const guide = forecasts.status === "ready" ? forecasts.data.guidance : undefined;
+  const needsSetup = guide?.state === "empty" && (guide.setup === "noPack" || guide.setup === "noRecipient");
+  const reliability = p((v) => v.panels.reliability);
+  const overTime = reliability.status === "ready" && reliability.data.tracks?.some((t) => t.months.length > 1);
+  const chart = (
+    <Panel id="ledger.reliability" title={overTime ? "Calibration over time" : "Said versus happened"}
+      heading={(d) => ({ note: overTime ? "By month made · UTC" : d.note })} panel={reliability} isEmpty={(d) => d.bins.length === 0}
+      empty="Nothing to plot until forecasts are scored.">
+      {(d) => <Calibration data={d} overTime={!!overTime} />}
+    </Panel>
+  );
   return (
     <Frame vs={vs} title="Ledger" settings={vs.status === "ready" ? vs.view.settings : undefined}>
       <Head
@@ -246,10 +225,16 @@ export function Ledger({ which }: { which: string }) {
             ))
           }
         </Panel>
+        {overTime && chart}
         <Panel
           id="ledger.forecasts"
           title="Forecasts"
-          note={guide ? <Btn action={{ label: "Open Sources", href: "/sources" }} small /> : "newest first"}
+          note={guide ? (
+            <span className="actions">
+              {needsSetup && served("world") && <Btn action={{ label: "Open World", href: "/world" }} small />}
+              <Btn action={{ label: "Open Sources", href: "/sources" }} small />
+            </span>
+          ) : "newest first"}
           flush
           panel={forecasts}
           isEmpty={(d) => d.rows.length === 0}
@@ -266,17 +251,8 @@ export function Ledger({ which }: { which: string }) {
             </>
           )}
         </Panel>
-        <div className="two">
-          <Panel id="ledger.reliability" title="Said versus happened" heading={(d) => ({ note: d.note })} panel={p((v) => v.panels.reliability)} isEmpty={(d) => d.bins.length === 0} empty="Nothing to plot until forecasts are scored.">
-            {(d) => (
-              <>
-                <ReliabilityChart d={d} />
-                <p className="src" style={{ margin: "6px 0 0" }}>
-                  {d.caption}
-                </p>
-              </>
-            )}
-          </Panel>
+        <div className={overTime ? "stack" : "two"}>
+          {!overTime && chart}
           <div className="stack">
             <Panel id="ledger.detection" title="How your choice was detected" panel={p((v) => v.panels.detection)} isEmpty={(d) => !d.text} empty="No choice has been detected from your messages yet.">
               {(d) => <p style={{ fontSize: "var(--t-sm)", margin: 0 }}>{d.text}</p>}

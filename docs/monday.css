@@ -47,11 +47,11 @@ video { display:block; width:100%; margin-bottom:10px; border-radius:10px; }
 @media(prefers-reduced-motion:no-preference) {
   .monday-stat i { animation:reveal-share .78s ease-out both; }
   .monday-stat + .monday-stat i { animation-delay:.13s; }
-  .monday-result > div {
+  .monday-result > div, .spread, .loop output > *, .correction [role=status], .explanation details[open] pre {
     animation:story-arrive .28s ease-out both;
   }
-  .monday button { transition:background-color .18s, border-color .18s, box-shadow .18s; }
-  .monday button:active { translate:0 1px; }
+  .loop button, .steps a, header a, .monday button { transition:background-color .18s, border-color .18s, box-shadow .18s; }
+  .monday button:active,.steps a:active,.loop button:active { translate:0 1px; }
   @keyframes reveal-share { from { clip-path:inset(0 100% 0 0); } to { clip-path:inset(0); } }
   @keyframes story-arrive { from { translate:0 5px; } to { translate:0 0; } }
 }

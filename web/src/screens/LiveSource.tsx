@@ -49,7 +49,8 @@ export function LiveSource({ kind, close }: { kind: keyof typeof connectors; clo
       const data = await res.json();
       if (!res.ok) report(data.error || "Check the account details and try again.");
       else if (data.authorize) signIn(data.authorize);
-      else close(data.enabled ? `${source} saved. Choose Sync now to read it.` : `${source} saved. Turn it on when you’re ready.`);
+      else if (kind === "handoff" && form.has("sensitive")) close(`${source} saved. Hand-off is blocked for sensitive sources.`);
+      else close(data.enabled ? `${source} saved. Choose Sync now to read it.` : `${source} saved. Check its scope and status in Sources.`);
     } catch {
       report("Could not save the connection. Check that Rehearsal is running.");
     } finally {
@@ -90,7 +91,7 @@ export function LiveSource({ kind, close }: { kind: keyof typeof connectors; clo
           <label>{kind === "slack" ? "History-only user token" : "Read token (optional)"}<input name="token" type="password" required={kind === "slack"} /></label>
         )}
       </div>
-      {kind === "handoff" && <span className="src">Sign in through Claude Code. Sync now uses your plan for one run per source every 30 minutes at most. Scheduled runs are off by default.</span>}
+      {kind === "handoff" && <span className="src">This form sets up Sync now through Claude Code. It needs the Rehearsal sync plugin and a signed-in connector. It uses your plan at most once per source every 30 minutes. For a one-time import with Claude Code or Codex, use the instructions above.</span>}
       {kind === "imessage" && <span className="src">Allow Full Disk Access on this Mac to read the local Messages database.</span>}
       {kind === "slack" && <span className="src">Use your workspace’s internal app with channels, groups, im and mpim history scopes only.</span>}
       {kind === "whatsapp" && <label className="check"><input type="checkbox" name="opt_in" required />I understand an unofficial bridge violates WhatsApp’s terms and may get my account banned.</label>}

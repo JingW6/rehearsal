@@ -1,17 +1,24 @@
 # Rehearsal screens
 
-The same React and TypeScript screens run in two modes. Use the [app quickstart](../README.md#quickstart) to import files or the [fixture preview](#fixture-preview) to explore all eight screens.
+[Run the demo](../README.md#quickstart) to use the real app with invented data. [Open the six stories](../docs/tour.html) from the checkout to explore screenshots and commands without installing anything.
 
-| How you start it | Where the data comes from |
+| Mode | What you see |
 |---|---|
-| `rehearsal up` | The Rust server reads your local folder. Start on **Today**. Open **Compare**, **Runs** and **Rehearse** from a decision, or an entity card from **World**. |
-| Vite or a standalone build of `dist/` | Every screen, including Sources and Ledger, reads invented JSON from `public/fixtures/`. Actions here leave the app's data folder untouched. |
+| **Live app** | The Rust binary serves all eight screens from the selected folder. Today, World, Ledger and Sources appear in navigation. Choose a situation for Compare, open one simulation for Runs, choose a person for Rehearse, or select a World node for its Entity card. |
+| **Fixture preview** | Vite and standalone builds read invented JSON from `public/fixtures/`. All eight destinations have example links. Preview actions leave the app’s data folder untouched. |
 
-Vite bundles scripts, styles and fonts in `dist/` so the screens can load entirely from `127.0.0.1`. The [server build](../crates/server/build.rs) embeds those files, excluding the fixtures. After a screen change, rebuild the web files first, then the binary. Node.js is only needed at build time.
+Vite bundles scripts, styles and fonts into `dist/`. [The server build](../crates/server/build.rs) embeds the result, excluding fixtures. After changing a screen, build the web files first and then rebuild and restart the binary. All live page requests use the local server. Enabled connectors can read external services.
 
-Follow the private **Open the screens** link from `up`. Choose **World** to add someone or **Sources** to import a file. To try a decision, choose **Describe a situation** on **Today** and select a subject. The example questions are editable. Nothing runs until you choose **Add situation**.
+On a new folder, **Today → Add a person** opens a person interview in **World**. Save and confirm the draft to return to the situation form. Choose a subject, try an editable example and select **Add situation** to submit it. A held-back recommendation still lets you compare and practise. In **Sources**, the export picker uses the sender addresses you enter. Dropping or pasting into the Inbox shows a receipt. **Ledger → Export CSV** covers Ledger rows. [Full export and erasure](https://github.com/windoliver/rehearsal/issues/34) are separate.
 
-Ledger's **Export CSV** downloads all Ledger rows, including corrections. The Sources preview shows **Export everything** and **Delete everything**. Those actions are planned in [#34](https://github.com/windoliver/rehearsal/issues/34) and hidden on the live screen.
+### First-use design and checks
+
+| Design decision | Reason | Check |
+|---|---|---|
+| Show a single primary action on an empty Today. Keep settings under a disclosure. | [Carbon’s empty states](https://carbondesignsystem.com/patterns/empty-states-pattern/) and [NN/g on progressive disclosure](https://www.nngroup.com/articles/progressive-disclosure/) guide the first step and placement of optional controls. | [First launch, keyboard, phone and reload](e2e/first.live.spec.ts) |
+| Show the actual names of both ends of a relationship before confirming it. Keep a saved draft available after refresh. | People need to recognise and correct what they entered. See [GOV.UK on reviewing answers](https://design-system.service.gov.uk/patterns/check-answers/). | [Supplier, numeric estimate and link](e2e/world.live.spec.ts) |
+| Pair the graph with linked names, and each tour image with text explaining the result. | [W3C guidance on complex images](https://www.w3.org/WAI/tutorials/images/complex/) calls for an accessible account of relationships and values. | [Offline stories at 320, 390 and 1,280 px](e2e/tour.spec.ts) |
+| Explain an unrankable set of choices immediately. Keep practice on people’s cards. | A missing shared outcome cannot turn into a result by waiting. A project cannot reply to a draft. | [Project, person and decision paths](e2e/decision.live.spec.ts) |
 
 ## Fixture preview
 
@@ -39,7 +46,18 @@ cargo build --locked -p server --example live_screens
 npm run e2e:live -- -g 'forecasts open'
 ```
 
-The [test](e2e/live.spec.ts) imports `first.mbox` with an invented pack and two people. A fixed predictor supplies 62% for Maya and 27% for Dan. The test advances the clock and adds `later.mbox` through Sources. Ledger shows a reply after two hours for Maya and no reply for Dan. The [production engine](../README.md#where-the-forecast-numbers-come-from) computes its own probabilities.
+The [test](e2e/live.spec.ts) imports `first.mbox` with an invented pack and two people. A fixed predictor supplies 62% for Maya and 27% for Dan. The test advances the clock and adds `later.mbox` through Sources. Ledger shows a reply after two hours for Maya and no reply for Dan. The [production scoring engine](../crates/server/src/wire.rs) plays the pack behaviours 40 times per eligible forecast. The [decision simulator](../crates/advisor/src/runs/) runs a separate comparison for each choice. The bundled people pack does not declare the mail replay’s `scoring/reply` observer.
+
+## Calibration over time
+
+Run `./start calibration` from the repository root. The [replay](../crates/server/tests/fixtures/calibration.rs) opens 30 requests per person each month, with one thread per request. A fixed predictor supplies 90% and 10% before adjustment. The [shadow forecaster](../crates/scoring/src/shadow.rs) commits each probability before any reply from that batch is stored. A later mailbox check lets the observer settle silence. The example process exits after preparing the data. The normal app serves Ledger.
+
+- **Monthly comparison.** Scored forecasts with two possible outcomes are grouped by their original UTC commit month and setup. The comparison appears when a setup spans two scored months. It shows up to 12 populated months for each of the three most recent setups with scores. The all-time chart remains available. The top tiles use a rolling 30 days by score date.
+- **Calibration error.** Group the committed probabilities into ten equal ranges. In each range, measure the absolute difference between the mean forecast and the observed frequency. Average the differences by group size. The comparison shows percentage points (pp) and rounds only for display. September’s two groups each missed by 30 points in opposite directions.
+- **Brier score.** For each binary forecast, square the difference between its probability and the result (1 or 0), then average. Lower is better. Scoring uses the current answer once per forecast, including after a correction. Open, void, backtest and numeric rows stay out of the monthly calculation.
+- **Adjustment.** The [weekly calibration map](../crates/scoring/src/calibrate.rs) needs at least 50 prior scores under the same setup and varying inputs. It adjusts future automatic forecasts. The [separate learning backtest](../crates/learn/src/calibration.rs) evaluates candidate changes. The monthly chart measures actual committed forecasts and cannot establish why performance changed.
+
+To reproduce the [browser check](e2e/first.live.spec.ts) after building the app and the example server, run `npm --prefix web run e2e:live -- -g 'calibration demo'` from the root. Set `CALIBRATION_SHOTS=1` to update the captures.
 
 ## Screenshots
 
@@ -54,20 +72,42 @@ When columns are out of view, a note above the table tells you which way to scro
 | Both ends of each table at 720 px | [Light](shots/width/tables-light.png) | [Dark](shots/width/tables-dark.png) |
 | All screens at 390 px | [Light](shots/width/phone-light.png) | [Dark](shots/width/phone-dark.png) |
 
-### Live Sources and Ledger
+### Live screens and scenarios
 
-The first two rows show the current first launch and navigation. The remaining examples use invented records and predate the sidebar change in [#54](https://github.com/windoliver/rehearsal/issues/54) and the binary Brier score change in [#58](https://github.com/windoliver/rehearsal/issues/58).
+The first pairs show production screens captured with invented inputs. Mail settlements and cash balances use a controlled clock. Older archive examples may show the earlier navigation or scoring format. The [tour](../docs/tour.html) labels each example.
 
 | Screen | Light | Dark |
 |---|---|---|
-| First launch on Sources | [Light](shots/live/first-sources-light.png) | [Dark](shots/live/first-sources-dark.png) |
-| Direct link to Today | [Light](shots/live/first-today-light.png) | [Dark](shots/live/first-today-dark.png) |
+| First launch on Today | [Light](shots/live/first-today-light.png) | [Dark](shots/live/first-today-dark.png) |
+| Person interview | [Light](shots/live/first-person-light.png) | [Dark](shots/live/first-person-dark.png) |
+| Empty Sources | [Light](shots/live/first-sources-light.png) | [Dark](shots/live/first-sources-dark.png) |
+| Mail and a sensitive work source | [Light](shots/live/connectors-light.png) | [Dark](shots/live/connectors-dark.png) |
+| World and a relationship | [Light](shots/live/tour-graph-light.png) | [Dark](shots/live/tour-graph-dark.png) |
+| A new supplier kind | [Light](shots/live/tour-kind-light.png) | [Dark](shots/live/tour-kind-dark.png) |
+| Relationship on a phone | [Light](shots/live/vendor-graph-light.png) | [Dark](shots/live/vendor-graph-dark.png) |
+| Packing time range | [Light](shots/live/tour-number-light.png) | [Dark](shots/live/tour-number-dark.png) |
+| Revised belief and evidence | [Light](shots/live/tour-card-light.png) | [Dark](shots/live/tour-card-dark.png) |
+| [One-time agent handoff](../integrations/README.md#use-an-existing-connector) | [Light](shots/live/tour-handoff-light.png) | [Dark](shots/live/tour-handoff-dark.png) |
+| Past evidence for Maya | [Light](shots/live/tour-evidence-light.png) | [Dark](shots/live/tour-evidence-dark.png) |
+| Maya’s question | [Light](shots/live/tour-decision-light.png) | [Dark](shots/live/tour-decision-dark.png) |
+| Tomas’s unanswered request | [Light](shots/live/tour-proactive-light.png) | [Dark](shots/live/tour-proactive-dark.png) |
+| Comparison and intervals | [Light](shots/live/tour-compare-light.png) | [Dark](shots/live/tour-compare-dark.png) |
+| An unranked project | [Light](shots/live/project-compare-light.png) | [Dark](shots/live/project-compare-dark.png) |
+| Run timeline | [Light](shots/live/tour-runs-light.png) | [Dark](shots/live/tour-runs-dark.png) |
+| Draft practice | [Light](shots/live/tour-practice-light.png) | [Dark](shots/live/tour-practice-dark.png) |
+| Recorded choice | [Light](shots/live/tour-ledger-light.png) | [Dark](shots/live/tour-ledger-dark.png) |
+| Method drafts and a claim | [Light](shots/live/tour-policy-light.png) | [Dark](shots/live/tour-policy-dark.png) |
+| Balance paths | [Light](shots/live/money-compare-light.png) | [Dark](shots/live/money-compare-dark.png) |
+| Recorded statement | [Light](shots/live/money-ledger-light.png) | [Dark](shots/live/money-ledger-dark.png) |
 | Sources after import | [Light](shots/live/sources-after-light.png) | [Dark](shots/live/sources-after-dark.png) |
 | Sources with stale data | [Light](shots/live/sources-stale-light.png) | [Dark](shots/live/sources-stale-dark.png) |
 | Ledger with open forecasts | [Light](shots/live/ledger-open-light.png) | [Dark](shots/live/ledger-open-dark.png) |
 | Ledger after settlement | [Light](shots/live/ledger-settled-light.png) | [Dark](shots/live/ledger-settled-dark.png) |
 | Ledger with an earlier reply | [Light](shots/live/ledger-earlier-reply-light.png) | [Dark](shots/live/ledger-earlier-reply-dark.png) |
 | Ledger with stale data | [Light](shots/live/ledger-stale-light.png) | [Dark](shots/live/ledger-stale-dark.png) |
+| [September · first 60 forecasts](../docs/tour.html#calibration) | [Light](shots/live/calibration-sep-light.png) | [Dark](shots/live/calibration-sep-dark.png) |
+| [October · after adjustment](../docs/tour.html#calibration/2) | [Light](shots/live/calibration-oct-light.png) | [Dark](shots/live/calibration-oct-dark.png) |
+| [November · changed behaviour](shots/live/calibration-nov-phone.png) | [Light](shots/live/calibration-nov-light.png) | [Dark](shots/live/calibration-nov-dark.png) |
 | [Ledger history](e2e/ledger-history.md) | [Light](shots/live/ledger-history-light.png) | [Dark](shots/live/ledger-history-dark.png) |
 
 ### Fixture screens beside the design

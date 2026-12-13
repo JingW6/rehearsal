@@ -1,9 +1,10 @@
 import { Methods } from "./decision/Library";
 import type { Graph, Panel as PanelState, Proposal, WorldView } from "../view";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AddPack } from "./AddPack";
 import { Interview, useIntake, type Start } from "./intake";
 import { Link } from "../app/Link";
+import { navigate } from "../app/router";
 import { isLive, pick, served, useView } from "../data/source";
 import { Frame } from "../app/App";
 import { Btn, Buttons, Head, summaryOf } from "../app/common";
@@ -13,17 +14,40 @@ import { ItemList } from "../parts/Lists";
 
 const NW = 130, NH = 40, PX = 45;
 
+/** Use the existing grid slots, placing connected nodes in edge order.
+ * Keep shared endpoints once and fill the remaining slots with isolated nodes. */
+export function layoutGraph(g: Graph, narrow: boolean) {
+  const byId = new Map(g.nodes.map((node) => [node.id, node]));
+  const order = new Set(g.edges.flatMap(({ from, to }) => [from, to]));
+  for (const id of byId.keys()) order.add(id);
+  return [...order].filter((id) => byId.has(id)).map((id, index) => {
+    const { row, col } = g.nodes[index];
+    return { ...byId.get(id)!, row: narrow ? col : row, col: narrow ? row : col };
+  });
+}
+
 /** Entities on a grid, joined by labelled arrows. Assumed entities are dashed, not only coloured. */
 function WorldGraph({ g }: { g: Graph }) {
   const live = isLive();
+  // Keep both ends of a first link readable on a phone, without scaling the text down.
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    const phone = matchMedia("(max-width: 520px)");
+    const update = () => setNarrow(phone.matches);
+    update();
+    phone.addEventListener("change", update);
+    return () => phone.removeEventListener("change", update);
+  }, []);
+  const nodes = live ? layoutGraph(g, narrow) : g.nodes;
   const DX = live ? 235 : 200;
   const DY = live ? 112 : 85;
   const PY = live && g.edges.length ? 51 : 20;
-  const cols = Math.max(...g.nodes.map((n) => n.col)) + 1;
-  const rowsN = Math.max(...g.nodes.map((n) => n.row)) + 1;
+  const cols = Math.max(...nodes.map((n) => n.col)) + 1;
+  const rowsN = Math.max(...nodes.map((n) => n.row)) + 1;
   const W = PX * 2 + DX * (cols - 1) + NW, H = PY * 2 + DY * (rowsN - 1) + NH;
-  const at = new Map(g.nodes.map((n) => [n.id, { x: PX + n.col * DX, y: PY + n.row * DY, n }]));
+  const at = new Map(nodes.map((n) => [n.id, { x: PX + n.col * DX, y: PY + n.row * DY, n }]));
   return (
+    <>
     <div className="wg-scroll" tabIndex={0} role="region" aria-label="Entities and relations">
       <svg className="wg" style={live ? { width: W, minWidth: W, margin: "auto" } : undefined} viewBox={`0 0 ${W} ${H}`} role={live ? "group" : "img"} aria-label={g.description}>
         <defs>
@@ -35,7 +59,14 @@ function WorldGraph({ g }: { g: Graph }) {
           const a = at.get(e.from), b = at.get(e.to);
           if (!a || !b) return null;
           let d: string, lx: number, ly: number, anchor: "start" | "middle";
-          if (live && a.n.row === b.n.row && Math.abs(a.n.col - b.n.col) > 1) {
+          const vertical = live && a.n.col === b.n.col && Math.abs(a.n.row - b.n.row) > 1;
+          if (vertical) {
+            // Leave the intervening cards clear on a phone.
+            const x = a.x - 20 - (index % 2) * 10;
+            const y1 = a.y + NH / 2, y2 = b.y + NH / 2;
+            d = `M${a.x} ${y1}H${x}V${y2}H${b.x - 2}`;
+            [lx, ly, anchor] = [x - 5, (y1 + y2) / 2, "middle"];
+          } else if (live && a.n.row === b.n.row && Math.abs(a.n.col - b.n.col) > 1) {
             // Route a long edge above the intervening nodes.
             const y = a.y - 21 - (index % 2) * 12;
             const x1 = a.x + NW / 2, x2 = b.x + NW / 2;
@@ -61,7 +92,7 @@ function WorldGraph({ g }: { g: Graph }) {
           return (
             <g key={`${e.from}-${e.to}-${index}`}>
               <path className="we" d={d} markerEnd="url(#arrow)" />
-              <text className="wl" x={lx} y={ly} textAnchor={anchor}>
+              <text className="wl" x={lx} y={ly} textAnchor={anchor} transform={vertical ? `rotate(-90 ${lx} ${ly})` : undefined}>
                 {live && label.length > 14 ? label.slice(0, 13) + "…" : label}
               </text>
             </g>
@@ -82,11 +113,14 @@ function WorldGraph({ g }: { g: Graph }) {
           </a>
         ))}
       </svg>
+    </div>
       {live && g.edges.length > 0 && <div className="src relation-list">{g.edges.map((e, index) => {
         const a = at.get(e.from)?.n, b = at.get(e.to)?.n;
-        return a && b && <div key={index}><Link href={`/world/${a.kind}/${a.id}`}>{a.label}</Link> → {b.label} · {e.label}</div>;
+        return a && b && <div key={index}>
+          <Link href={`/world/${a.kind}/${a.id}`}>{a.label}</Link> → <Link href={`/world/${b.kind}/${b.id}`}>{b.label}</Link> · {e.label}
+        </div>;
       })}</div>}
-    </div>
+    </>
   );
 }
 
@@ -111,8 +145,9 @@ function Proposals({ items, decide }: { items: Proposal[]; decide: (item: Propos
 
 export function World({ which }: { which: string }) {
   const live = isLive();
+  const guided = live && served("today") && new URLSearchParams(location.search).get("add") === "person";
   const { act, busy, notice } = useIntake();
-  const [start, setStart] = useState<Start>();
+  const [entry, setStart] = useState<Start | undefined>(guided ? { mode: "person" } : undefined);
   const [showFolder, setShowFolder] = useState(false);
   function open(s?: Start) {
     setStart(s);
@@ -126,7 +161,26 @@ export function World({ which }: { which: string }) {
   const vs = useView<WorldView>("world", undefined, which);
   const p = <T,>(f: (v: WorldView) => PanelState<T>) => pick(vs, f);
   const graph = p((v) => v.panels.graph);
+  const kinds = p((v) => v.panels.kinds);
   const intake = p((v) => v.panels.intake);
+  // Reloading after "Save draft" must return to review, never create a duplicate.
+  const reviewing = intake.status === "ready" && intake.data.pending?.some((d) => d.input.mode === "person");
+  const start = entry?.mode === "person" && reviewing ? undefined : entry;
+  const interview = (
+    <Panel id="world.intake" title={guided ? "Add a person" : "Intake"} note="Drafts stay out of forecasts" panel={intake} isEmpty={() => false} empty="">
+      {(d) => <>
+        {start && notice}
+        <Interview key={start?.draft?.id ?? start?.id ?? (start ? "new" : "review")} nodes={graph.status === "ready" ? graph.data.nodes : []}
+          kinds={kinds.status === "ready" ? kinds.data.items.map((kind) => kind.name) : []}
+          intake={d} start={start} open={open} act={act} busy={busy}
+          onConfirmed={(mode) => {
+            if (guided && mode === "person") return navigate("/today?describe");
+            const panel = mode === "kind" ? "world.kinds" : "world.graph";
+            requestAnimationFrame(() => document.querySelector(`[data-panel="${panel}"]`)?.scrollIntoView({ block: "center" }));
+          }} />
+      </>}
+    </Panel>
+  );
   const packs = (
     <Panel id="world.packs" title="Packs" note="tiers 3 and 4 are earned on your ledger" panel={p((v) => v.panels.packs)} isEmpty={(d) => !live && d.items.length === 0} empty="No pack is installed.">
       {(d) => (
@@ -155,7 +209,7 @@ export function World({ which }: { which: string }) {
         summary={summaryOf(vs.status, () => (vs.status === "ready" ? vs.view.summary : ""), vs.status === "failed" ? vs.error : undefined)}
         actions={
           <>
-            {live ? <>
+            {guided ? <Link className="btn" href="/today">Back to Today</Link> : live ? <>
               <button className="btn" type="button" aria-expanded={showFolder} onClick={() => setShowFolder(!showFolder)}>Kind files</button>
               <button className="btn btn-p" type="button" onClick={() => open({})}>Add something</button>
             </> : <>
@@ -168,12 +222,13 @@ export function World({ which }: { which: string }) {
       <div className="stack">
         {showFolder && intake.status === "ready" && <div className="src">Edit YAML in <code>{intake.data.folder}</code>. Reload World to validate your changes.</div>}
         {!start && notice}
+        {guided && interview}
         <Panel id="world.graph" title="Entities and relations" note="solid box: scored or exact · dashed box: assumed, not scored yet" panel={p((v) => v.panels.graph)} isEmpty={(d) => d.nodes.length === 0} empty="No entities yet. Add a source or describe something to add.">
           {(d) => <WorldGraph g={d} />}
         </Panel>
         <div className="two">
           <div className="stack">
-            <Panel id="world.kinds" title="Kinds" note="how each is modelled" panel={p((v) => v.panels.kinds)} isEmpty={(d) => d.items.length === 0} empty="No kinds yet. A pack or intake adds them.">
+            <Panel id="world.kinds" title="Kinds" note="how each is modelled" panel={kinds} isEmpty={(d) => d.items.length === 0} empty="No kinds yet. A pack or intake adds them.">
               {(d) => (
                 <div className="klist">
                   {d.items.map((k) => (
@@ -225,12 +280,8 @@ export function World({ which }: { which: string }) {
             {!live && packs}
           </div>
           <div className="stack">
-            <Panel id="world.intake" title="Intake" note={live ? "drafts stay out of forecasts" : "nothing is saved until you confirm"} panel={p((v) => v.panels.intake)} isEmpty={(d) => !live && d.messages.length === 0 && d.draft.length === 0} empty="No intake is open. “Add something” starts one.">
-              {(d) => live ? <>
-                {start && notice}
-                <Interview key={start?.draft?.id ?? start?.id ?? (start ? "new" : "review")} nodes={graph.status === "ready" ? graph.data.nodes : []}
-                  intake={d} start={start} open={open} act={act} busy={busy} />
-              </> : (
+            {live ? !guided && interview : <Panel id="world.intake" title="Intake" note="nothing is saved until you confirm" panel={intake} isEmpty={(d) => d.messages.length === 0 && d.draft.length === 0} empty="No intake is open. “Add something” starts one.">
+              {(d) => (
                 <>
                   <div className="chat">
                     {d.messages.map((m, i) => (
@@ -277,7 +328,7 @@ export function World({ which }: { which: string }) {
                   </div>
                 </>
               )}
-            </Panel>
+            </Panel>}
             {live && packs}
             {live && served("today") && <Methods />}
             {!live && <Panel id="world.methods" title="Methods" note="background the advisor may draw on" panel={p((v) => v.panels.methods)} isEmpty={(d) => d.items.length === 0 && d.playbook.length === 0} empty="No method is attached and the playbook is empty.">

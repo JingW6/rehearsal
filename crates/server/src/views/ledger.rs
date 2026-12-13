@@ -12,6 +12,7 @@
 //! error and the reliability diagram count forecasts with two outcomes only: the tile
 //! those scored in the period, the diagram every current outcome.
 
+mod calibration;
 mod guidance;
 mod history;
 
@@ -153,6 +154,8 @@ pub struct Reliability {
     pub note: String,
     pub bins: Vec<Bin>,
     pub caption: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tracks: Vec<calibration::Track>,
 }
 
 /// How your choice was detected: decision forecasts come with package 4.2.
@@ -381,14 +384,11 @@ fn lines(
     db: &Db,
     now: Time,
     paged: bool,
+    names: &Names,
 ) -> Result<Vec<Line>, String> {
     if groups.is_empty() {
         return Ok(Vec::new());
     }
-    let world = crate::wire::world(db).ok();
-    let names = Names {
-        world: world.as_ref(),
-    };
     let ledger = &history.ledger;
     let times = citation_times(db, ledger, groups)?;
     let changes =
@@ -583,38 +583,47 @@ fn tiles(history: &History, now: Time) -> Tiles {
     }
 }
 
-/// All current live outcomes of forecasts with two outcomes, the kind the calibration
-/// error is computed over, independent of page and of the tiles' 30 days.
-fn reliability(ledger: &Ledger, live: &[usize]) -> Reliability {
-    let mut bins: [(f64, usize, usize); 10] = [(0.0, 0, 0); 10];
-    for &index in live.iter().rev() {
-        let f = &ledger.forecasts()[index];
-        let Some(current) = ledger.current(&f.id) else {
-            continue;
-        };
-        let Resolved::Value(value) = &current.found else {
-            continue;
-        };
-        let Some((first, p)) = binary(f) else {
-            continue;
-        };
-        let yes = value.as_text() == Some(first);
-        let i = ((p * 10.0).floor() as usize).min(9);
-        bins[i].0 += p;
-        bins[i].1 += 1;
-        bins[i].2 += usize::from(yes);
+fn bins(sample: impl Iterator<Item = (f64, bool)>, percent: fn(f64) -> f64) -> Vec<Bin> {
+    let mut groups = [(0.0, 0usize, 0usize); 10];
+    for (p, yes) in sample {
+        let group = &mut groups[((p * 10.0).floor() as usize).min(9)];
+        group.0 += p;
+        group.1 += 1;
+        group.2 += usize::from(yes);
     }
-    let bins: Vec<Bin> = bins
-        .iter()
+    groups
+        .into_iter()
         .filter(|(_, n, _)| *n > 0)
         .map(|(sum, n, yes)| Bin {
-            stated: (sum / *n as f64 * 100.0).round(),
-            observed: (*yes as f64 / *n as f64 * 100.0).round(),
-            n: *n,
+            stated: percent(sum / n as f64),
+            observed: percent(yes as f64 / n as f64),
+            n,
         })
-        .collect();
+        .collect()
+}
+
+/// All current live outcomes of forecasts with two outcomes, independent of page
+/// and of the tiles' 30 days. Track only scored outcomes in the monthly view.
+fn reliability(ledger: &Ledger, live: &[usize]) -> Reliability {
+    let mut recent = calibration::Recent::default();
+    let pairs = live.iter().rev().filter_map(|&index| {
+        let f = &ledger.forecasts()[index];
+        let current = ledger.current(&f.id)?;
+        let Resolved::Value(value) = &current.found else {
+            return None;
+        };
+        let (first, p) = binary(f)?;
+        let yes = value.as_text() == Some(first);
+        if let Some(score) = ledger.score_of(&current.id) {
+            recent.add(f, score, p, yes);
+        }
+        Some((p, yes))
+    });
+    let bins = bins(pairs, |p| (p * 100.0).round());
+    let tracks = recent.finish();
     if bins.is_empty() {
         return Reliability {
+            tracks,
             note: "no scored forecast with two outcomes".into(),
             bins,
             caption: "Points appear once forecasts with two outcomes are scored.".into(),
@@ -628,6 +637,7 @@ fn reliability(ledger: &Ledger, live: &[usize]) -> Reliability {
             .join(", ")
     };
     Reliability {
+        tracks,
         note: format!(
             "{} forecasts, {} {}",
             format::count(n),
@@ -674,7 +684,11 @@ impl Cache {
             }
             Selection::All => (history.live.as_slice(), None),
         };
-        let lines = lines(&history, groups, db, now, page.is_some())?;
+        let world = crate::wire::world(db).ok();
+        let names = Names {
+            world: world.as_ref(),
+        };
+        let lines = lines(&history, groups, db, now, page.is_some(), &names)?;
         let forecasts = Forecasts {
             guidance: if page.is_some() {
                 guidance::for_page(db, now, &history, groups)?
@@ -685,6 +699,11 @@ impl Cache {
             rows: lines.into_iter().map(|l| l.row).collect(),
         };
         let mut view = render(&history, forecasts, db, now, stale);
+        let Panel::Ready { data, .. } = &mut view.panels.reliability;
+        for track in &mut data.tracks {
+            track.question =
+                format::capital(&names.question(&QuestionTemplateId::new(&track.question)));
+        }
         view.panels.detection = Panel::ready(Detection {
             text: crate::decision::feedback::detection(db, now).map_err(|e| e.to_string())?,
         });
@@ -749,7 +768,11 @@ pub fn csv(db: &Db, now: Time) -> Result<String, String> {
 impl Cache {
     pub(crate) fn csv(&self, db: &Db, now: Time) -> Result<String, String> {
         let history = self.read(db, now)?;
-        let lines = lines(&history, &history.live, db, now, false)?;
+        let world = crate::wire::world(db).ok();
+        let names = Names {
+            world: world.as_ref(),
+        };
+        let lines = lines(&history, &history.live, db, now, false, &names)?;
         Ok(csv_lines(lines))
     }
 }

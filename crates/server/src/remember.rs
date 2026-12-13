@@ -229,6 +229,30 @@ fn line(e: &Event, text: String, handles: &Handles) -> Line {
     }
 }
 
+/// Make a recent import searchable on the first "Ask about", even when the
+/// person was modelled after import. Keep model extraction on its normal schedule.
+/// The recorded_at index avoids replaying the history on every question.
+pub(crate) fn for_lookup(db: &Db, now: Time) -> Result<(), String> {
+    make(db)?;
+    let pending: bool = db
+        .read_sql(|c| {
+            c.query_row(
+                "SELECT EXISTS (
+                    SELECT 1 FROM observed o WHERE o.recorded_at BETWEEN ?1 AND ?2
+                    AND o.type IN ('message', 'event') AND NOT o.erased AND NOT o.deleted
+                    AND NOT EXISTS (SELECT 1 FROM remember_records r WHERE r.record = o.id)
+                )",
+                [now.0.saturating_sub(cadence::EVERY_30_MINUTES.0), now.0],
+                |r| r.get(0),
+            )
+        })
+        .map_err(|e| e.0)?;
+    if pending {
+        remember(db, None, now)?;
+    }
+    Ok(())
+}
+
 /// Hand each committed episode to memory once, and extract candidate beliefs from each
 /// stored episode through `gateway`, if there is one.
 pub fn remember(db: &Db, gateway: Option<&Gateway>, now: Time) -> Result<Remembered, String> {

@@ -596,6 +596,12 @@
     "Reliability": {
       "type": "object",
       "properties": {
+        "tracks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/CalibrationTrack"
+          }
+        },
         "note": {
           "$ref": "#/definitions/Text"
         },
@@ -613,6 +619,64 @@
         "note",
         "bins",
         "caption"
+      ],
+      "additionalProperties": false
+    },
+    "CalibrationTrack": {
+      "type": "object",
+      "properties": {
+        "setup": {
+          "$ref": "#/definitions/Text"
+        },
+        "question": {
+          "$ref": "#/definitions/Text"
+        },
+        "count": {
+          "type": "number"
+        },
+        "months": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/CalibrationMonth"
+          }
+        }
+      },
+      "required": [
+        "setup",
+        "question",
+        "count",
+        "months"
+      ],
+      "additionalProperties": false
+    },
+    "CalibrationMonth": {
+      "type": "object",
+      "properties": {
+        "month": {
+          "$ref": "#/definitions/Text"
+        },
+        "count": {
+          "type": "number"
+        },
+        "error": {
+          "type": "number"
+        },
+        "brier": {
+          "type": "number"
+        },
+        "bins": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Bin"
+          }
+        }
+      },
+      "required": [
+        "month",
+        "count",
+        "error",
+        "brier",
+        "bins"
       ],
       "additionalProperties": false
     },

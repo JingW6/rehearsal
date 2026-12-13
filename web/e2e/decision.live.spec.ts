@@ -1,5 +1,7 @@
 import { test as base, expect as check, type Page } from "@playwright/test";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { createInterface } from "node:readline";
 import { join } from "node:path";
 
@@ -34,6 +36,35 @@ const test = base.extend<{ change: (step: string) => Promise<number> }>({
   },
 });
 test.describe.configure({ timeout: 480_000 });
+
+test("a project without a common outcome can be reviewed without waiting for a nonexistent simulation", async ({ page }) => {
+  const data = mkdtempSync(join(tmpdir(), "rehearsal-project-"));
+  const cli = (args: string[], input?: string) =>
+    execFileSync(join(import.meta.dirname, "../../target/debug/rehearsal"), ["--data", data, ...args], { encoding: "utf8", input });
+  try {
+    cli(["intake"], "A design review.\nthing\nCedar\nwork/project\nA milestone slips\nDesign team\nWill it land on time?\nCalendar\nyes\n");
+    const { described } = JSON.parse(cli(["recommend", "Check on the Cedar milestone?", "--about", "cedar", "--json"]));
+    await page.goto(cli(["up"]).match(/Open the screens: (\S+)/)![1]);
+    await page.goto(new URL("/s/" + described, page.url()).href);
+    const outcomes = page.locator('[data-panel="compare.outcomes"]');
+    await expect(outcomes).toContainText("no shared outcome");
+    await expect(page.locator("main")).not.toContainText(/Waiting for|name the lead/);
+    await expect(page.locator('[data-panel="compare.take"]')).toContainText("without a forecast");
+    await expect(page.getByRole("button", { name: "I’m taking this" }).first()).toBeEnabled();
+    await expect.soft(page.getByRole("link", { name: "Rehearse" })).toHaveCount(0, { timeout: 500 });
+    await page.getByRole("link", { name: "Today", exact: true }).first().click();
+    await expect(page.getByRole("article")).toContainText("no shared outcome");
+    await expect(page.getByRole("article")).not.toContainText("name the lead");
+    await expect.soft(page.getByRole("link", { name: "Rehearse" })).toHaveCount(0, { timeout: 500 });
+    const chat = await page.request.get(new URL("/view/rehearse/cedar", page.url()).href);
+    expect.soft(chat.status()).toBe(400);
+    const start = await page.request.post(new URL("/rehearse", page.url()).href, { data: { person: "cedar" } });
+    expect(start.status()).toBe(400);
+  } finally {
+    cli(["down"]);
+    rmSync(data, { recursive: true, force: true });
+  }
+});
 async function capture(page: Page, name: string) {
   const desktop = page.viewportSize()!;
   async function shot(label: string) {

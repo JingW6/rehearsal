@@ -121,7 +121,8 @@ production("first mail on the production entry link explains missing sender and 
   await page.reload();
   await expect(forecasts).toContainText("none were recognized as sent by you");
   await expect(forecasts).toContainText("next");
-  await expect(forecasts).toContainText("Pack setup is unavailable");
+  await expect(forecasts).toContainText("No pack");
+  await expect(forecasts.getByRole("link", { name: "Open World" })).toHaveAttribute("href", "/world");
   await sources.press("Enter");
   await page.getByLabel("Your email addresses").fill("pat@example.net");
   await chooseMail(page, "mailbox.mbox");
@@ -134,8 +135,11 @@ production("first mail on the production entry link explains missing sender and 
   cpSync(join(FIXTURES, "packs", "fx"), join(live.data, "packs", "fx"), { recursive: true });
   await page.reload();
   await expect(forecasts).toContainText("No recipient");
-  await expect(forecasts).toContainText("Recipient setup is unavailable");
+  await expect(forecasts).toContainText("World");
+  await expect(forecasts).not.toContainText("setup is unavailable");
   await expect(forecasts).not.toContainText(/@|boat|river survey|first\.mbox/i);
+  await forecasts.getByRole("link", { name: "Open World" }).press("Enter");
+  await expect(panel(page, "world", "intake")).toBeVisible();
 });
 
 test("first mail with a reply pack changes from sender guidance to a working forecast", async ({ page, live }) => {
