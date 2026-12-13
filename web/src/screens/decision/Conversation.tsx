@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { Link } from "../../app/Link";
 import { navigate } from "../../app/router";
 import { ShareBar } from "../../parts/ShareBar";
+import { RunTimeline } from "../../parts/RunTimeline";
 import { type Base, date, key, percent, pretty, sentence, pathSummary, fidelityReason, rehearsal, Screen, Section, useRemote } from "./shared";
 import type { Paths } from "./Compare";
 
@@ -42,6 +43,7 @@ type Chat = Base & {
   prefixWhy?: string;
 };
 type Simulation = Base & {
+  canRehearse: boolean;
   id: string;
   job: string;
   seed: number;
@@ -117,7 +119,7 @@ function PastEvidence({ answer }: { answer: Answer }) {
 }
 function Timeline({ steps }: { steps: Step[] }) {
   return (
-    <ol className="tl">
+    <RunTimeline>
       {steps.map((e, i) => (
         <li key={i} data-kind={"engine" in e ? "engine" : "simulated"}>
           <time>{date(e.at)}</time>
@@ -146,7 +148,7 @@ function Timeline({ steps }: { steps: Step[] }) {
           )}
         </li>
       ))}
-    </ol>
+    </RunTimeline>
   );
 }
 function Messages({ turns, reason, actions }: { turns: Turn[]; reason: string; actions?: (t: Turn) => React.ReactNode }) {
@@ -590,7 +592,7 @@ export function LiveRuns({ id, seed }: { id: string; seed: string }) {
               </>
             )}
             {run && (run.steps?.length ? <Timeline steps={run.steps.slice(0, step)} /> : <p>{run.withheld ?? "Nothing changed in this run."}</p>)}
-            <div className="fork-controls">
+            {(chat || run?.canRehearse) && <div className="fork-controls">
               <p role="status">
                 {count ? (
                   <>
@@ -618,7 +620,7 @@ export function LiveRuns({ id, seed }: { id: string; seed: string }) {
                   {count ? "Fork from a step" : "Start a rehearsal"}
                 </button>
               </div>
-            </div>
+            </div>}
           </Section>
         </div>
       )}

@@ -354,6 +354,15 @@ fn draw_seeds(turn_seed: u64, draw: u32) -> Vec<u64> {
     (0..SAMPLES).map(|_| rng.next_u64()).collect()
 }
 
+/// Match the person kinds shown on Entity cards, across pack namespaces.
+/// A project or account can be simulated but cannot take a conversation turn.
+pub fn is_person(world: &World, id: &EntityId) -> bool {
+    world
+        .entities
+        .get(id)
+        .is_some_and(|e| e.kind.as_str().rsplit('/').next() == Some("person"))
+}
+
 impl<'a> Rehearse<'a> {
     /// Rehearsals over a data folder. `voice` is what persona replies are made with,
     /// when anything is wired. Makes its tables if the folder lacks them.
@@ -383,9 +392,9 @@ impl<'a> Rehearse<'a> {
 
     /// Start a rehearsal, and play its first turn if a draft is given.
     pub fn start(&self, start: &Start, now: Time) -> Result<Shown> {
-        if !self.world.entities.contains_key(&start.person) {
+        if !is_person(self.world, &start.person) {
             return Err(Error::Invalid(format!(
-                "{} is not in the world: rehearse with one of its people",
+                "Choose a person in World to rehearse with. {} is not a person in this world.",
                 start.person
             )));
         }

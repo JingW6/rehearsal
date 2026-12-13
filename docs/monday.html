@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Before Monday · Rehearsal</title>
+  <link rel="stylesheet" href="../web/src/styles/tokens.css">
+  <link rel="stylesheet" href="../web/public/pixel/studio.css">
+  <link rel="stylesheet" href="./monday.css">
+</head>
+<body>
+  <header>
+    <strong>Rehearsal</strong>
+    <button id="switch" type="button" aria-controls="screen" aria-expanded="false">Watch the film · 52s</button>
+  </header>
+  <main id="story"><noscript>Enable JavaScript to try the choices or <a href="./media/rehearsal.mp4">watch the film</a>.</noscript></main>
+  <main id="screen" hidden>
+    <video playsinline controls preload="none" width="960" aria-label="Before Monday, a fictional story told with onscreen dialogue" src="./media/rehearsal.mp4"></video>
+    <p><a href="./media/README.md">Read the story and sound credits</a></p>
+  </main>
+  <footer>Fictional examples · Runs offline · No messages sent</footer>
+  <script src="./monday.js"></script>
+  <script>
+    const story = document.querySelector("#story");
+    const film = document.querySelector("#screen");
+    const button = document.querySelector("#switch");
+    const movie = document.querySelector("video");
+    playMonday(story);
+    button.onclick = () => {
+      const watch = film.hidden;
+      story.hidden = watch;
+      film.hidden = !watch;
+      button.setAttribute("aria-expanded", String(watch));
+      button.textContent = watch ? "Back to the decision" : "Watch the film · 52s";
+      if (watch) movie.play().catch(() => {}); // Native controls remain available.
+      else movie.pause();
+    };
+  </script>
+</body>
+</html>

@@ -14,6 +14,7 @@ import {
   series,
   sentence,
   rationale,
+  simulationNote,
   pathSummary,
   fidelityReason,
   practise,
@@ -47,6 +48,7 @@ type Comparison = Base & {
   id: string;
   job?: string;
   subject: string;
+  canRehearse: boolean;
   text: string;
   open: boolean;
   choices: Choice[];
@@ -207,12 +209,19 @@ export function LiveCompare({ id }: { id: string }) {
       }
     >
       {v && (
-        <div className="stack">
+        <div className="stack" data-job={p?.state}>
+          {p && p.state !== "done" && p.runs.asked > 0 && (
+            <div className="run-meter" role="progressbar" aria-label="Runs done" aria-valuemin={0}
+              aria-valuemax={p.runs.asked} aria-valuenow={p.runs.done}>
+              <i style={{ width: Math.min(100, 100 * p.runs.done / p.runs.asked) + "%" }} />
+            </div>
+          )}
           {paths && <MoneyPaths m={paths} />}
           {outcomes && (
           <Section
             id="compare.outcomes"
-            title="Outcomes across runs"
+            title={v.job ? "Outcomes across runs" : "No simulation"}
+            empty={v.job ? undefined : simulationNote(v.note || "There are no simulation results for these choices.")}
             note={
               p && (
                 <span role="status">
@@ -259,7 +268,7 @@ export function LiveCompare({ id }: { id: string }) {
           <Section
             id="compare.take"
             title={v.open ? "Choose a next step" : "Review choices"}
-            note={v.open && "Only the choice you take goes into the Ledger"}
+            note={v.open && (v.job ? "Taking a choice records it in the Ledger. Nothing is sent." : "Taking a choice records your decision without a forecast.")}
           >
             {v.choices.map((c, i) => {
               const run = shown?.choices.find((r) => r.choice === c.choice)?.seeds_done[0];
@@ -319,7 +328,7 @@ export function LiveCompare({ id }: { id: string }) {
                         Open the runs
                       </Link>
                     )}
-                    {c.role !== "do_nothing" && (
+                    {v.canRehearse && c.role !== "do_nothing" && (
                       <Link className="btn" href={practise(v.subject, id, c)}>
                         Rehearse
                       </Link>
@@ -335,7 +344,7 @@ export function LiveCompare({ id }: { id: string }) {
             })}
             {!v.open && <Link href="/ledger">Open Ledger</Link>}
           </Section>
-          {outcomes && (
+          {outcomes && v.job && (
           <div className="three">
             <Section id="compare.split" title="Why the runs split">
               {!shown && <p>{v.withheld ?? "Waiting for runs."}</p>}

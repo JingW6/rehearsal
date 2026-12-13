@@ -1,4 +1,6 @@
 import { useRef, useState } from "react";
+import { Frame } from "../../app/App";
+import { Head, SettingsLinks } from "../../app/common";
 import { Link } from "../../app/Link";
 import { Card } from "../../parts/Panel";
 import { CountedList } from "../../parts/CountedList";
@@ -25,6 +27,7 @@ type Situation = {
   id: string;
   text: string;
   subject: string;
+  canRehearse: boolean;
   trigger: string;
   record?: string;
   quote?: string;
@@ -214,14 +217,46 @@ function SituationFields({ people, starters }: Pick<TodayData, "people" | "start
 
 export function LiveToday() {
   const { vs, data: v, busy, post, notice } = useRemote<TodayData>("/view/today");
-  const [describe, open] = useState(false);
+  const [describe, open] = useState(() => new URLSearchParams(location.search).has("describe"));
   const [newId, added] = useState("");
   const board = v?.board;
   const grouped = board?.grouped ?? [];
-  const later = board?.later.filter((n) => n.kind === "situation" && n.eligible) ?? [];
+  // The delivery schedule controls unsolicited suggestions. Keep a question
+  // the user just asked visible while its simulation runs, even between batches.
+  const described = new Set(v?.cards.filter((c) => c.trigger === "advisor/described").map((c) => c.id));
+  const later = board?.later.filter((n) => n.kind === "situation" && n.eligible && !described.has(n.of)) ?? [];
   const missed = board?.missed ?? [];
   const held = v?.cards.filter((c) => c.verdict?.shown === "held_back") ?? [];
   const cards = v?.cards.filter((c) => !held.includes(c) && ![...later, ...missed, ...grouped].some((n) => n.of === c.id)) ?? [];
+  // An empty weekly review can already exist on first launch. Never cover a
+  // decision, commitment or check-in that needs an answer.
+  if (
+    v && !v.people.length && !Object.keys(v.titles).length && !v.scored && !v.corrected.length &&
+    !Object.values(v.items).some((list) => list.length) &&
+    v.board.check_ins.every((c) => c.review && !c.question && !c.review.changes && !c.review.forecast.length && !c.review.happened.length)
+  ) {
+    return (
+      <Frame vs={vs} title="Today">
+        <Head title="Today" summary="Compare your options and practise a message before you decide." />
+        <Section id="today.situations" title="Your first decision" note="No import needed">
+          <ol className="first-steps">
+            <li><b>Add a person</b>Describe one exchange in World. Review the draft and confirm it.</li>
+            <li><b>Describe a situation</b>Write one question, such as “Should I ask for a review today?”</li>
+            <li><b>Compare choices</b>See how each option plays out. Practise a draft without sending it.</li>
+          </ol>
+          <div className="actions">
+            <Link className="btn btn-p" href="/world?add=person">Add a person</Link>
+            <Link className="btn" href="/sources">Add a source</Link>
+            <Link href="/world">Model a project or a number</Link>
+          </div>
+        </Section>
+        <details className="note">
+          <summary>Settings for Today</summary>
+          <SettingsLinks settings={v.settings} />
+        </details>
+      </Frame>
+    );
+  }
   const action = (
     <>
       <button
@@ -263,7 +298,7 @@ export function LiveToday() {
               {sentence(c.about)}
             </div>
             <p>{rationale(c)}</p>
-            {c.role !== "do_nothing" && (
+            {s.canRehearse && c.role !== "do_nothing" && (
               <Link className="btn btn-s" href={practise(s.subject, s.id, c)}>
                 Rehearse
               </Link>
@@ -273,7 +308,7 @@ export function LiveToday() {
       </div>
       <p className="sit-why">
         <Pick verdict={s.verdict} choices={s.choices} />
-        {s.note && " · " + s.note}
+        {s.note && s.note !== s.verdict?.why && " · " + s.note}
       </p>
       {s.asked && <p>Which choice did your message carry out? Choose it in Compare.</p>}
       <div className="sit-foot">
@@ -300,12 +335,14 @@ export function LiveToday() {
     <Screen
       vs={vs}
       title="Today"
-      actions={action}
+      actions={v && action}
       notice={notice}
       summary={
         v && (
           <>
-            {cards.length} to decide · {held.length} held back · {v.items.you_owe.length + v.items.owed_to_you.length} open action items.{" "}
+            {cards.length === 0 && held.length > 0
+              ? "You can compare choices even when a recommendation is held back."
+              : `${cards.length} to decide · ${held.length} held back · ${v.items.you_owe.length + v.items.owed_to_you.length} open action items.`}{" "}
             {v.sync && "Last sync " + v.sync + ". "}
             {(!v.sync || !v.people.length) && <Link href="/sources">Add a source</Link>}
           </>
@@ -320,7 +357,7 @@ export function LiveToday() {
                 <div className="interview">
                   <p>First, add the person this situation is about. Then come back here to describe it.</p>
                   <div className="actions">
-                    <Link className="btn btn-p" href="/world">
+                    <Link className="btn btn-p" href="/world?add=person">
                       Add someone in World
                     </Link>
                     <button className="btn" onClick={() => open(false)}>
@@ -347,7 +384,7 @@ export function LiveToday() {
                 >
                   <SituationFields people={v.people} starters={v.starters} />
                   <div className="actions">
-                    <button disabled={busy} className="btn btn-p">
+                    <button disabled={busy} className="btn btn-p" data-simulating={busy}>
                       {busy ? "Simulating…" : "Add situation"}
                     </button>
                     <button className="btn" type="button" onClick={() => open(false)}>
@@ -357,9 +394,11 @@ export function LiveToday() {
                   </div>
                 </form>
               ))}
-            <Section id="today.situations" title="Situations" bare empty={!cards.length ? "No situation needs a decision today." : undefined}>
-              {cards.map(card)}
-            </Section>
+            {(cards.length > 0 || (!held.length && !describe)) && (
+              <Section id="today.situations" title="Situations" bare empty={!cards.length ? "No situation needs a decision today." : undefined}>
+                {cards.map(card)}
+              </Section>
+            )}
             <Section id="today.more" title="More situations" note={board.daily_limit + " a day"}>
               {grouped.length > 0 && (
                 <CountedList name="Due soon" count={grouped.length} note="Grouped for today">

@@ -1,0 +1,41 @@
+/* The illustrated layer stays separate from controls, numbers and accessible text. */
+.side .pixel-window { margin: var(--sp-6) auto 0; flex-shrink: 0; }
+@media (min-width: 720px) and (max-height: 660px) {
+  .side .pixel-window { height: 88px; }
+  .side .pixel-window::before { top: -26px; }
+}
+@media (width < 720px) {
+  .side { position: relative; }
+  .side .pixel-window { position: absolute; top: var(--sp-3); right: var(--sp-5); width: 144px; height: 36px; margin: 0; }
+  .side .brand { width: fit-content; min-height: 38px; padding-top: var(--sp-4); }
+}
+.run-player { display: flex; align-items: center; gap: var(--sp-4); flex-wrap: wrap; margin-bottom: var(--sp-5); }
+.run-player span { font: 500 var(--t-s) var(--f-mono); color: var(--ink-2); }
+.run-player .btn:disabled { color: var(--ink-3); cursor: default; }
+.tl > li[aria-current="step"] { background: var(--accent-wash); box-shadow: inset 3px 0 var(--accent); }
+.tl > li[aria-current="step"] .glyph { background: var(--accent); color: var(--accent-ink); }
+.tl > li[aria-current="step"] time { padding-left: var(--sp-4); }
+.run-meter { display: block; height: 5px; width: 100%; margin: 0; background: var(--surface-2); overflow: hidden; }
+.run-meter > i { display: block; height: 100%; background: var(--accent); }
+@media (prefers-reduced-motion: no-preference) {
+  .tab, .btn, .seg button, .choice, .tl > li, .sit { transition: background-color 140ms, border-color 140ms, box-shadow 140ms; }
+  .btn:not(:disabled):active, .seg button:active { transform: translateY(1px); }
+  .share > i, .prog > i, .run-meter > i { transition: width 360ms ease-out; }
+  .ivl-r, .ivl-d { transition: left 360ms ease-out, width 360ms ease-out; }
+  .ivl-r, .share > i { animation: unveil 400ms ease-out; }
+  .tl .glyph, .chat .msg, .past-evidence, .screen details[open] > :not(summary) { animation: arrive 230ms ease-out; }
+  .screen[data-ready="true"] .head h1 { animation: arrive 200ms ease-out; }
+  .tl > li[aria-current="step"] .glyph { animation: arrive 260ms ease-out; }
+  [data-job="running"] .prog, [data-job="running"] .run-meter, [data-job="queued"] .run-meter, [data-simulating="true"] {
+    position: relative;
+    overflow: hidden;
+  }
+  [data-job="running"] .prog::after, [data-job="running"] .run-meter::after,
+  [data-job="queued"] .run-meter::after, [data-simulating="true"]::after {
+    content: ""; position: absolute; inset: auto 0 0; height: 3px; background: var(--s2);
+    animation: sweep 1.4s linear infinite;
+  }
+  @keyframes sweep { from { clip-path: inset(0 100% 0 -18%); } to { clip-path: inset(0 -18% 0 100%); } }
+  @keyframes unveil { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+  @keyframes arrive { from { translate: 0 4px; } to { translate: 0 0; } }
+}

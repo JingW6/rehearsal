@@ -50,7 +50,7 @@ function OutcomeTable({ d }: { d: Outcomes }) {
         ))}
       </Table>
       <div className="panel-f">
-        <div className="jobs">
+        <div className="jobs" data-job={d.job.state}>
           <div>
             <StateBadge badge={{ text: d.job.badge, tone: JOB_TONE[d.job.state] }} />
             <span className="src">

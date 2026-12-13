@@ -67,6 +67,7 @@ pub fn routes<W: Wire + 'static>() -> RouteModule {
             Route::get("/ledger", page),
             Route::get("/sources", page),
             Route::get("/assets/{file}", asset),
+            Route::get("/pixel/{file}", illustration),
             Route::get("/view/ledger", move |state, uri| {
                 ledger_view(state, uri, pages)
             }),
@@ -203,20 +204,28 @@ fn content_type(path: &str) -> &'static str {
 
 /// A script, style or font of the screens. Their names carry a hash of their bytes.
 async fn asset(axum::extract::Path(name): axum::extract::Path<String>) -> Response {
-    let path = format!("assets/{name}");
-    let Some(bytes) = file(&path) else {
+    embedded(
+        &format!("assets/{name}"),
+        "private, max-age=31536000, immutable",
+    )
+}
+
+/// Shared with the offline tour. A newer build can change the bytes at the same URL.
+async fn illustration(axum::extract::Path(name): axum::extract::Path<String>) -> Response {
+    embedded(&format!("pixel/{name}"), "no-store")
+}
+
+fn embedded(path: &str, cache: &'static str) -> Response {
+    let Some(bytes) = file(path) else {
         return refused(StatusCode::NOT_FOUND, "there is no such file");
     };
     let mut r = Body::from(bytes).into_response();
     let h = r.headers_mut();
     h.insert(
         header::CONTENT_TYPE,
-        HeaderValue::from_static(content_type(&path)),
+        HeaderValue::from_static(content_type(path)),
     );
-    h.insert(
-        header::CACHE_CONTROL,
-        HeaderValue::from_static("private, max-age=31536000, immutable"),
-    );
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static(cache));
     h.insert(
         header::X_CONTENT_TYPE_OPTIONS,
         HeaderValue::from_static("nosniff"),

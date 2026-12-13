@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rehearsal · A guided tour</title>
+<link rel="stylesheet" href="../web/src/styles/tokens.css">
+<link rel="stylesheet" href="../web/public/pixel/studio.css">
+<link rel="stylesheet" href="./monday.css">
+<style>
+header, footer, nav, .move { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+header { justify-content:flex-start; }
+.logo { font:800 23px/1 var(--f-display); letter-spacing:-.04em; margin-right:auto; }
+a:focus-visible, summary:focus-visible { outline:3px solid var(--accent); outline-offset:3px; }
+header a, nav a, .move a { text-decoration:none; border-radius:6px; padding:8px 11px; color:var(--ink-2); font-weight:550; font-size:14px; }
+header a:hover, nav a:hover, .move a:hover { text-decoration:underline; }
+header nav { gap:3px; }
+header [aria-current=page] { color:var(--accent); background:var(--accent-wash); }
+.top { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; margin-top:32px; }
+h3 { margin:0; font-size:17px; }
+.quiet { font-size:14px; color:var(--ink-2); }
+.steps { gap:5px; border-bottom:1px solid var(--rule); padding-bottom:12px; }
+.steps a[aria-current=step], .move a.next { color:var(--accent-ink); background:var(--accent); }
+.spread { display:grid; grid-template-columns:minmax(0,1.95fr) minmax(280px,1fr); gap:clamp(20px,3.5vw,52px); margin:26px 0; align-items:start; }
+figure { margin:0; min-width:0; }
+figure > a { background:var(--surface-2); display:grid; place-items:center; border-radius:10px; padding:clamp(8px,1.5vw,20px); }
+img { display:block; max-width:100%; max-height:510px; width:auto; height:auto; border-radius:6px; box-shadow:0 3px 16px #25162f12; }
+picture { display:block; min-width:0; }
+figcaption { display:flex; justify-content:space-between; gap:12px; color:var(--ink-2); font-size:13px; margin-top:10px; }
+.explanation { display:grid; gap:16px; min-width:0; align-content:start; }
+.explanation p { max-width:51ch; }
+.explanation .pixel-window { height:126px; }
+@media (max-width:800px) { .explanation .pixel-window { display:none; } }
+.action { padding-left:15px; border-left:3px solid var(--accent); }
+.correction { margin-top:14px; padding:12px 16px; background:var(--surface); border-radius:7px; }
+.correction label { display:flex; align-items:center; gap:9px; cursor:pointer; font-weight:600; }
+.correction input { width:18px; height:18px; margin:0; accent-color:var(--accent); }
+.correction p { margin-top:6px; }
+code { font:500 13px/1.55 var(--f-mono); overflow-wrap:anywhere; }
+pre { margin:0; background:var(--surface); border:1px solid var(--rule); padding:12px 14px; white-space:pre-wrap; border-radius:7px; }
+details summary { color:var(--accent); cursor:pointer; font-weight:550; font-size:14px; padding-block:10px; }
+.move { justify-content:space-between; padding-top:6px; }
+.move a:first-child:not(.next) { padding-inline-start:0; }
+.move .next { margin-left:auto; }
+footer { border-top:1px solid var(--rule); padding-block:20px; justify-content:space-between; }
+.commands { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px 32px; margin:25px 0; }
+.commands section { padding:18px; background:var(--surface); border:1px solid var(--rule); border-radius:8px; }
+.commands code { color:var(--accent); display:block; margin-top:14px; }
+.commands p { font-size:14px; }
+.loop { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:32px; margin:20px 0; }
+.loop section { position:relative; display:grid; align-content:start; gap:8px; min-width:0; }
+.loop section:not(:last-child)::after { content:"→"; position:absolute; top:43%; left:calc(100% + 4px); color:var(--ink-2); font:22px var(--f-mono); }
+.loop button { padding:10px 12px; text-align:left; background:var(--surface); color:var(--ink); border:1px solid var(--rule-2); border-radius:7px; font:inherit; cursor:pointer; }
+.loop button:hover, .loop button:focus-visible { border-color:var(--accent); }
+.loop button[aria-pressed=true] { border-color:var(--accent); background:var(--accent-wash); box-shadow:inset 3px 0 var(--accent); }
+.loop small { display:block; }
+output { display:block; padding:18px; border-left:3px solid var(--accent); background:var(--surface); margin-bottom:20px; }
+output p { margin:5px 0; }
+@media (max-width:980px) {
+  .loop { grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; }
+  .loop section::after { display:none; }
+}
+@media (max-width:560px) {
+  .loop { grid-template-columns:1fr; }
+  .loop section { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .loop h2 { grid-column:1/-1; }
+  .loop output { grid-column:1/-1; margin:2px 0; padding:12px; }
+  .loop button { font-size:14px; padding:8px; }
+}
+@media (max-width:800px) {
+  header { padding-block:14px; gap:12px; }
+  .spread,.commands { grid-template-columns:minmax(0,1fr); }
+  header nav { order:3; width:100%; }
+  .top { margin-top:18px; }
+  header a,nav a,.move a { padding:10px 8px; }
+  .steps { gap:3px; }
+  .spread { margin-block:18px; }
+  figure img { max-height:340px; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">Rehearsal</div>
+  <a id="monday" href="#monday">Play Monday</a>
+  <nav aria-label="Stories"></nav>
+  <a id="map" href="#loop">How it works</a>
+  <a id="commands" href="#commands">Commands</a>
+</header>
+<main aria-live="polite"><noscript>Enable JavaScript for the interactive tour, or open the README for the text walkthrough.</noscript></main>
+<footer><span>Invented data · This guide runs offline and changes nothing.</span><a href="../README.md">Setup and examples</a></footer>
+<script src="./monday.js"></script>
+<script>
+// Each stop names a real screen capture. Never run commands or request app data here.
+const stories = [
+  { id:"review", name:"The review", title:"Should I ask Maya to review section two today?", steps:[
+    ["Today","Decision","tour-decision","Start with a question","The river survey is almost ready. Maya checked the previous draft, but one exchange is too little evidence to recommend a message.","Ask Claude Code or Codex to run ./start demo. Open Compare choices on Maya’s card, even if it moves to Held back.","rehearsal recommend","Today shows send now, ask first and do nothing. The app explains why it withheld a recommendation."],
+    ["Compare","Decision","tour-compare","Read the range before the rank","Look at the share of runs with a reply within two days. Sending now and asking first tie in this example. The intervals describe simulation uncertainty. There are no scored outcomes here yet.","Open the runs beside Send them the message now. Your run counts and percentages can differ.","rehearsal simulate maya people/person_send_now people/person_ask_them --runs 10 --max 10","Three choices side by side. Both message options have the same share. Doing nothing has zero replies in these runs."],
+    ["Runs","Decision","tour-runs","Follow one possible path","In the captured run set, 51% of paths include a reply. Compare counts replies within two days, so only 45% meet that deadline. These are simulated events.","Use Through step to shorten the timeline, then Fork from a step to practise from there. Compare choices takes you back.","rehearsal simulate --job JOB_ID","Runs shows the timeline, the split across paths and the prefix that a fork retains."],
+    ["Connector","Evidence","tour-handoff","Use a connector your agent already has","A connector can stay in Claude Code or Codex. The agent reads the conversation you selected and hands the records to Rehearsal. This demo replays two invented messages from one conversation. No account was accessed.","Open Sources. Check that demo-mail covers one person and has two records. For your own folder, expand Use a connector in Claude Code or Codex. Copy the request, name the account and person, and review the scope.","rehearsal scope --json\nrehearsal ingest --stdin < integrations/examples/cedar-review.json","Sources gives a one-time import request to copy to an agent. Replaying the example in the demo folder leaves two records unchanged."],
+    ["Past messages","Evidence","tour-evidence","What did Maya actually say?","Maya’s last reply asks for one section at a time. This is a message from demo-mail. Her reply is evidence for how to frame the request. It cannot predict what she will do next.","In Compare, choose Rehearse beside Send them the message now. Choose Ask about Maya and ask “What did Maya say about the river survey?” Check the source and date, then choose Back to draft.","rehearsal context maya","Maya wrote that she left notes on section one and asked for the survey one section at a time. The app cites demo-mail and the record ID."],
+    ["Rehearse","Decision","tour-practice","Try the wording","The draft asks for one concrete action by Friday. Practice gives wording feedback. The standard build has no model connected for personal replies.","Choose Rehearse, enter “Could you review section two by Friday?” and press Practise draft. Try Edit draft. Nothing is sent.",'rehearsal rehearse maya "Could you review section two by Friday?"',"The draft appears with wording notes and practice controls. There is no personal reply."],
+    ["Ledger","Learning","tour-ledger","Make a prediction testable","A rehearsal alone leaves the decision open. Choosing a next step records the choice and its eligible forecasts. It cannot deliver the message.","Return to Compare choices. In the demo, select I’m taking this beside Send them the message now. Look for Maya’s open two-day question in Ledger.","rehearsal take SITUATION_ID people/person_send_now\nrehearsal ledger","Ledger lists a committed forecast about Maya and the separate question about whether the suggestion was useful."]
+  ]},
+  { id:"world", name:"The supplier", title:"How long will it take to pack a crate?", steps:[
+    ["New kind","Model","tour-kind","Define what a supplier is","A kind is a reusable definition. A supplier can accept an order, depends on available stock and has a delivery date you can check against a dispatch log.","In World, choose Add something → A kind. Name it supplier and try the answers shown. Save draft, review and confirm. Look for yours/supplier under Kinds.","rehearsal intake\nrehearsal intake list","A supplier draft describes the event, stock dependency, target date and dispatch log. It is marked assumed."],
+    ["Entity","Model","tour-graph","Add one actual supplier","A kind describes a group. An entity describes one member. In the demo, Cedar Mill supplies boxes. The arrow links this supplier to packing time. The other arrow shows Maya reviewing the Cedar river survey. Select either end to see its card.","Try Add something → An entity. Name it Valley Box, choose yours/supplier and describe its shipments. Confirm the draft and open the new graph node. A custom kind alone has no simulation choices.","rehearsal intake\nrehearsal context \"Valley Box\"","The graph shows Cedar, Cedar Mill, Maya and Packing time. The supplier links to the estimate."],
+    ["Estimate","Model","tour-number","Turn a guess into a range","We guessed 20 minutes per crate, with a low of 10 and a high of 30, at 80% confidence. Intake widens each end by 10% of the original width. That gives 8–32 minutes.","Open Packing time. To try another estimate choose An entity with a number. A stated figure remains an assumption until evidence supports it.",'rehearsal context "Packing time"',"Packing time is marked assumed. The card shows the widened bounds and best guess."],
+    ["Relationship","Model","vendor-graph","Draw the connection","Cedar Mill → Packing time means this supplier can increase the delay. Up gives the direction. Strong is the stated strength. A drawn link alone does not prove a causal effect.","With two entities confirmed, choose A link between entities. Select the two ends, direction and strength. Check their names before confirming. Open either name below the graph to inspect it.","rehearsal intake","The arrow reads Adds delay. The text below identifies Cedar Mill, Packing time, up and strong."],
+    ["Project","Decision","project-compare","Tell a tie from a missing result","The project uses the installed kind work/project. Its default choices lack a common outcome that the app can rank. Compare explains why there is no simulation for that set.","Run the two-choice example below. In our dry run all 20 paths returned yes for landing by the date. With no recorded miss or scored history, this tie gives no reason to favour either choice.","rehearsal simulate cedar work/start work/wait --runs 10 --max 10","The default project comparison offers a decision without a forecast. It has no waiting indicator or conversation with a project."]
+  ]},
+  { id:"evidence", name:"Incoming mail", title:"What if someone asks before I do?", steps:[
+    ["Sources","Evidence","connectors","Choose what the app may read","In Sources, enter sam@example.com under Your email addresses. Choose Export file, then Add a source. Pick first.mbox from crates/server/tests/fixtures/mail. The receipt reports two records.","For a connector dry run, choose Hand-off, mark Work and Sensitive, use One person, and keep it off. No account is needed to inspect the saved scope. Never use a real token for this example.","rehearsal add crates/server/tests/fixtures/mail/first.mbox --source mail --me sam@example.com\nrehearsal scope","Sources shows a two-record mail import and a separate one-person hand-off blocked for sensitive data."],
+    ["Proactive","Decision","tour-proactive","Notice a request you missed","In the people pack replay, Tomas asked for something two days ago. The source has been read past the deadline and no answer was recorded. With no question typed, Today surfaces the request and cites record ev-06.","Check the reason under the heading. Review Later, Held back and Missed. A plain mail import alone does not supply this replay’s classified request event.","rehearsal sync\nrehearsal recommend\nrehearsal items","Tomas’s card cites an unanswered request, presents three options and withholds a recommendation for lack of scored history.","People pack replay"],
+    ["Forecast","Evidence","ledger-open","Freeze the forecast first","A successful file import proves the records arrived. The demo’s bundled people pack simulates choices. Automatic mail forecasts require a compatible reply observer and matching recipients.","This separate, controlled replay supplies both. It fixes Maya at 62% and Dan at 27% for a reply within one working day. Those are test inputs. Do not expect these numbers from a fresh import.","npm --prefix web run e2e:live -- -g 'forecasts open'","Two forecasts are open in the controlled mail example. The future reply has not been read.","Fixed-clock replay"],
+    ["Feedback","Learning","ledger-earlier-reply","Update evidence without scoring twice","Maya replies and Dan does not. Their binary Brier scores are (0.62 − 1)² = 0.1444 and (0.27 − 0)² = 0.0729. The mean rounds to 0.109. Lower is better.","An earlier message changes the first reply from two hours to 15 minutes. It is still a yes. The correction changes the citation and keeps the same score. Export CSV includes the history.","npm --prefix web run e2e:live -- -g 'earlier reply'","Maya’s corrected citation retains a score of 0.14. Dan’s no-reply row scores 0.07.","Fixed-clock replay"],
+    ["Commitments","Decision","decision-today","Check who owes what","Today separates promises you made from promises someone made to you. An uncertain promise waits in Maybe. A check-in can ask what happened if the records cannot settle it.","Check the quoted sentence and owner before confirming an item. Dismiss a false match. Answer a due check-in using one of its listed choices. If none are due, there is nothing to do.","rehearsal items\nrehearsal answer","Today shows the two directions of commitments, Maybe, and scheduled check-ins.","Browser replay"]
+  ]},
+  { id:"calibration", name:"Calibration", title:"Did the reply forecasts get better?", steps:[
+    ["September","Learning","calibration-sep","Start with 60 predictions","Each month the same starting model gives Maya a 90% chance of replying within a working day and Dan a 10% chance. In September, 18 of Maya’s 30 requests get a reply. Dan replies to 12 of 30. That’s 60% and 40%.","Ask your agent to start the calibration demo. In Ledger, select Sep 2026. Each group missed by 30 percentage points. The total reply rate was 50%, which hides both misses.","./start calibration","The September row shows 60 forecasts, 30.0 percentage points of error and a Brier score of 0.330. The two dots sit far from the dashed line.","Invented mail replay"],
+    ["October","Learning","calibration-oct","See the weekly adjustment","After 60 scored replies and silences, the app can adjust its next forecasts using earlier outcomes. The starting estimates stay at 90% and 10%. The app commits 59.4% for Maya and 40.6% for Dan before it sees October’s replies.","Select Oct 2026. The reply rates stay at 60% and 40%. Error falls to 0.6 percentage points and the Brier score falls from 0.330 to 0.240. Select September again to check that its forecasts stayed put.","./start calibration","October’s points almost touch the dashed line. Sixty new forecasts have 29.4 percentage points less error than September’s.","Invented mail replay"],
+    ["November","Learning","calibration-nov","Spot a change in behaviour","Maya now replies to 9 of 30 requests, Dan to 21 of 30. The overall rate is still 50%. The forecasts saved earlier were 59.7% and 40.3%, so error rises to 29.7 percentage points.","Select Nov 2026. Check the two groups separately, then inspect the underlying forecasts. Look for missing records or a change in circumstances before revising a belief. One good month cannot guarantee the next.","./start calibration","November’s reply rates reverse. The Brier score rises to 0.298. Both groups are about 30 percentage points away from the forecast.","Invented mail replay"]
+  ]},
+  { id:"policy", name:"A new policy", title:"Should our team change how it asks for reviews?", steps:[
+    ["Inbox","Evidence","inbox-held","Keep guidance separate from events","The team writes a review policy. It describes what they want to happen. A message saying a review actually happened is different evidence.","Drop a text file in the Sources inbox, or paste outside a field. If it is unclassified, read the receipt. Place the policy as a method or discard it. A proposed route needs your approval.",'rehearsal add "Claim: Short review requests get answers sooner."',"The Inbox shows the receipt and an unclassified item waiting for a decision.","Browser replay"],
+    ["Methods","Model","tour-policy","Test one rule at a time","World → Methods turns a policy into drafts. A claim states a belief, a move offers an action, a cue identifies when to act, and a measure defines what to check.","Select Add a method and From the text. Try the four lines below. Draft statements, then accept just the claim. A move, cue or measure without a matching template can remain a note.","Claim: Short review requests get answers sooner.\nMove: Ask for a date before setting a deadline.\nCue: Another review is overdue.\nMeasure: Reply within two days.","One accepted claim is marked assumed. Other policy lines wait for review. Helped and harmed counts are both zero."],
+    ["Edit a card","Model","tour-card","Correct the person’s record","We initially wrote that Maya replied that afternoon. Checking the record showed that she replied the next morning. The correction is a statement from the user.","Select Maya in World. In What the model believes, choose Edit, change Then and save. Check the change log. Rebuild card compares against the available episodes. Closing a row keeps its history.","rehearsal context maya","Maya’s card shows the revised statement, evidence count and change log."],
+    ["Review","Learning","decision-ledger","See which assumption moved","Ledger records the outcome and how a choice was detected. Expand What changed to see whether a belief, card or prior moved. Some results change nothing.","Use Today for due check-ins and the weekly review. Answer only when you know what happened. Inspect Helped and Harmed in World before keeping a method. A playbook lesson cannot serve as a new observation.","rehearsal answer\nrehearsal ledger --json","A controlled Ledger example shows a chosen action and a spot check awaiting human feedback.","Browser replay"]
+  ]},
+  { id:"money", name:"A cash buffer", title:"When would the balance fall below the floor?", steps:[
+    ["Paths","Decision","money-compare","Follow a balance over time","An invented account starts at $6,845 with a $6,000 floor. Compare shows 500 paths per choice over 12 months. The line is the median. The band covers the middle 80%.","Look at spending $250 less per month. Even with a median ending balance of $7,041, 55.2% of the pictured paths dip below the floor at some point. Check the assumptions below the chart. No money moves.","npm --prefix web run e2e:live -- -g 'money situation'","Three balance charts and a table compare spending less, asking first and doing nothing with the same floor.","Fixed-clock replay"],
+    ["Statement","Learning","money-ledger","Check the outcome against a statement","A later statement provides a balance of 6,535.15 in the fixture. It can settle a balance question without asking a person to estimate the answer.","Read the question and unit on the Ledger row. A balance is a numeric outcome. It is scored separately from a yes-or-no reply.","rehearsal ledger","The replay’s later statement resolves the balance question with the recorded amount.","Fixed-clock replay"]
+  ]}
+];
+const groups = [
+ ["Start and stop",[
+  ["help","List this build’s commands. Use --version for the version."],
+  ["up","Start or reuse the local server. Only open the private sign-in URL on your machine."],
+  ["status","Check the server, queue and next scheduled jobs."],
+  ["down","Stop the server for the selected folder. Files stay there."]
+ ]],
+ ["Bring in evidence",[
+  ["add crates/server/tests/fixtures/mail/first.mbox --source mail --me sam@example.com","Import two invented messages. Pasted text and unrecognised files go to the inbox for review."],
+  ["scope","Read access rules. Example setup for a new disabled work source: scope add office --work, then scope allow office person ann@example.test."],
+  ["sync","Read enabled sources and check outcomes. Use an isolated folder for dry runs."],
+  ["ingest --stdin","Hand in a page of normalized records. The demo uses integrations/examples/cedar-review.json."],
+  ["mcp","Serve tools over standard input and output for an MCP client. No client configuration is needed for the tour."]
+ ]],
+ ["Build the model",[
+  ["intake","Choose person, kind, thing, number or link. Review before confirming."],
+  ["intake list","List drafts. Use intake confirm ID or intake ignore ID after reviewing them."],
+  ["context maya","Read the card or get a local link when the content is restricted."],
+  ["pack add FOLDER","Check and install a trusted pack. pack remove NAME archives it. pack allow NAME is a separate decision to enable code for one hash."]
+ ]],
+ ["Decide",[
+  ["recommend","Check for situations the app surfaced. A stale sync can run first."],
+  ['recommend "Could we move the review?" --about maya',"Describe a new situation. Use the returned ID for a later take or dismiss command."],
+  ["simulate cedar work/start work/wait --runs 10 --max 10","Compare two work choices. Read progress with simulate --job ID or continue a paused run with simulate --resume ID."],
+  ['rehearse maya "Could you review section two by Friday?"',"Practise a message. The local-only terminal can return a page link."],
+  ["take ID people/person_send_now","Record a decision and its eligible forecasts. No message is sent."],
+  ["dismiss ID","Set aside a different open situation. The deadline still applies."]
+ ]],
+ ["Close the loop",[
+  ["items","Review promises in both directions. Use items confirm ID or items dismiss ID for a tentative item."],
+  ["answer","List open questions. Use answer ID ANSWER with one of the listed choices."],
+  ["ledger --json","Inspect stored forecasts and corrections. Omit --json for the readable table."]
+ ]],
+ ["Optional administration",[
+  ["set advisor.daily_limit 3","Change a delivery setting only when you intend to save it. The tour changes no settings."],
+  ["retention --dry-run","Inspect restricted originals without applying cleanup. Review separately before any deletion."],
+  ["audio install","Downloads speech models for local transcription. This is optional and was skipped in the demo."]
+ ]]
+];
+// Each entry is a short label, a concrete example, a reading and a story link.
+const lanes = [
+  ["Evidence",[
+    ["Source","Agent connector","Use a connector already available to the agent. The example gives demo-mail access to one person and hands in two messages.","review/4"],
+    ["Record","A review request","One sent mail is one observation. A second import of the same message should leave the record count unchanged.","evidence"],
+    ["Episode","The survey thread","Related records give the exchange context. A saved episode can point back to the source instead of relying on a summary.","review/5"],
+    ["Guidance","A review policy","A document can establish what a policy says. It cannot establish that everyone follows the policy.","policy"]
+  ]],
+  ["Model",[
+    ["Kind","Person or vendor","A kind is a reusable definition. Choose an installed kind for its behaviours or make a new one in World.","world"],
+    ["Entity","Maya","Each entity has its own card. A person can be a conversation partner. A delivery estimate has a value and unit.","policy/3"],
+    ["Behaviour","Reply timing","A behaviour can start as an assumption. The demo uses the people pack to play out whether and when a reply arrives.","review/2"],
+    ["Belief","Replied that afternoon","The user checked the record and changed this to “Replied the next morning”. The card keeps the edit history. Later evidence can challenge the statement.","policy/3"],
+    ["Relation","Supplier → delay","A link names two entities and the direction of the influence. Cedar Mill and Packing time illustrate how to inspect both ends.","world/4"]
+  ]],
+  ["Decision",[
+    ["Situation","Review due Friday","Describe a question yourself or inspect an item raised by a trigger. Look for its reason and deadline on Today.","review"],
+    ["Choice","Send, ask or wait","The alternatives include doing nothing. A held-back recommendation leaves the alternatives available to compare.","review"],
+    ["Run","One possible path","The engine applies a choice and records events in order. A step in a simulated path is not evidence of a real reply.","review/3"],
+    ["Outcome","Reply within two days","Compare groups outcomes across runs. A reply after the deadline can occur in a path without counting as a reply within two days.","review/2"],
+    ["Forecast","A committed estimate","Taking a choice saves eligible predictions for later checks. It never sends the draft. The mail replay uses a separate one-day question.","review/7"]
+  ]],
+  ["Learning",[
+    ["Resolution","A reply arrived","In the separate mail replay, later evidence resolves the one-day question. An earlier citation changes the timing while preserving the answer.","evidence/4"],
+    ["Score","0.1444 for a yes","The replay committed 62% before the reply. When the answer is yes the Brier score is (0.62 − 1)² = 0.1444. A no would give 0.3844. Lower is better.","evidence/4"],
+    ["Calibration","180 reply forecasts","See how close the estimates came to actual reply rates. Follow the same question for three months, including a change in behaviour.","calibration"],
+    ["Playbook","Helped or harmed","Check how a method performed when used. A lesson may inform a future decision, but cannot count as another observed event.","policy/4"]
+  ]]
+];
+function diagram(){
+  document.title='How it works · Rehearsal';
+  main.innerHTML=`<div class="top eyebrow">How it works</div><h1>From a record to a better question</h1>
+    <p>Choose a concept to inspect its example. Scores can revise beliefs. Only new evidence can establish what actually happened.</p>
+    <div class="loop">${lanes.map(([title,nodes])=>`<section><h2 class="eyebrow">${title}</h2>${nodes.map(([name,label])=>
+      `<button type="button"><b>${name}</b><small>${label}</small></button>`).join('')}</section>`).join('')}</div><output></output>`;
+  const output=main.querySelector('output');
+  const buttons=main.querySelectorAll('button');
+  const nodes=lanes.flatMap(([,list])=>list);
+  function choose(i){
+    const [title,,detail,to]=nodes[i];
+    buttons.forEach((b,k)=>b.setAttribute('aria-pressed',String(k===i)));
+    output.innerHTML=`<b>${title}</b><p>${detail}</p><a href="#${to}">See the example →</a>`;
+    if(matchMedia('(max-width:980px)').matches) buttons[i].after(output);
+    else main.append(output);
+  }
+  buttons.forEach((b,i)=>b.onclick=()=>choose(i));
+  choose(nodes.findIndex(([title])=>title==='Belief'));
+}
+const main=document.querySelector('main'), tabs=document.querySelector('header nav'), commands=document.querySelector('#commands'), map=document.querySelector('#map');
+tabs.innerHTML=stories.map(s=>'<a href="#'+s.id+'">'+s.name+'</a>').join('');
+function show(){
+  const [key,number]=location.hash.slice(1).split('/');
+  const isCommands=key==='commands';
+  const story=stories.find(s=>s.id===key) || stories[0];
+  const index=story.steps[Number(number)-1] ? Number(number)-1 : 0;
+  const next=stories[stories.indexOf(story)+1];
+  for(const a of [...tabs.children,commands,map,document.querySelector('#monday')]) {
+    if(a.hash==='#'+(isCommands||key==='loop'||key==='monday'?key:story.id)) a.setAttribute('aria-current','page');
+    else a.removeAttribute('aria-current');
+  }
+  if(key==='monday'){
+    document.title='Play Monday · Rehearsal';
+    playMonday(main);
+  }
+  else if(key==='loop') diagram();
+  else if(isCommands){
+    document.title='Commands · Rehearsal';
+    main.innerHTML='<div class="top eyebrow">Reference · Source build</div><h1>Commands you can ask for</h1>'+
+      '<p>Ask your agent to use the demo folder printed by <code>./start demo</code>. Here <code>rehearsal</code> stands for <code>./target/debug/rehearsal --data "$demo"</code> with that folder. Replace capitalised placeholders. These are examples, not a script.</p>'+
+      '<div class="commands">'+groups.map(([name,rows])=>'<section><h2>'+name+'</h2>'+rows.map(([cmd,why])=>'<code>rehearsal '+cmd+'</code><p>'+why+'</p>').join('')+'</section>').join('')+'</div>';
+  } else {
+    const [step,stage,shot,headline,explain,action,example,alt,source='Local demo']=story.steps[index];
+    const base='../web/shots/live/'+shot;
+    const url=i=>'#'+story.id+'/'+(i+1);
+    document.title=step+' · '+story.name+' · Rehearsal';
+    main.innerHTML=`
+     <div class="top"><span class="eyebrow">Story 0${stories.indexOf(story)+1} &nbsp; / &nbsp; ${story.name}</span><small>${source} &nbsp; · &nbsp; ${index+1} of ${story.steps.length}</small></div>
+     <h1>${story.title}</h1>
+     <nav class="steps" aria-label="Steps">${story.steps.map(([name],i)=>`<a href="${url(i)}" ${index===i?'aria-current="step"':''}>${i+1} &nbsp; ${name}</a>`).join('')}</nav>
+     <div class="spread">
+       <figure>
+         <a href="${base}-light.png" target="_blank" rel="noopener" aria-label="Open full-size screenshot in a new tab">
+          <picture><source media="(prefers-color-scheme:dark)" srcset="${base}-dark.png"><img alt="${alt}" src="${base}-light.png"></picture>
+         </a>
+         <figcaption><span>${step} · ${source}</span><a href="${base}-light.png" target="_blank" rel="noopener">Open full size ↗</a></figcaption>
+         ${step==='Feedback' ? '<div class="correction"><label><input type="checkbox" checked>Include the earlier reply</label><p role="status"></p></div>' : ''}
+       </figure>
+       <div class="explanation">
+         <div class="pixel-window" aria-hidden="true" data-scene="${stage==='Learning'?'reflect':index?'write':'read'}"></div>
+         <div class="eyebrow">${stage}</div>
+         <h2>${headline}</h2><p>${explain}</p>
+         <p class="action">${action}</p>
+         <details><summary>${story.id==='calibration'?'Start the live example':step==='Methods'?'Example policy':example.startsWith('npm')?'Replay test':'Terminal example'}</summary><pre><code>${example}</code></pre>
+         <small>${story.id==='calibration'?'Run once in the checkout. All three months open together in a separate temporary folder.':step==='Methods'?'Paste in the method text field.':example.startsWith('npm')?'From the repo after building the test binaries.':"Use the isolated demo folder. See the Commands tab."}</small></details>
+         <div class="move">${index?'<a href="'+url(index-1)+'">← Back</a>':''}
+          <a class="next" href="${index+1<story.steps.length?url(index+1):next?'#'+next.id:'#commands'}">${story.steps[index+1]?.[0] || next?.name || 'Commands'} →</a>
+         </div>
+       </div>
+     </div>`;
+    const img=main.querySelector('img');
+    img.onload=()=>main.querySelectorAll('figure a').forEach(a=>a.href=img.currentSrc);
+    const toggle=main.querySelector('.correction input');
+    if(toggle){
+      toggle.onchange=()=>{
+        const path=toggle.checked?base:'../web/shots/live/ledger-settled';
+        main.querySelector('picture source').srcset=path+'-dark.png';
+        img.src=path+'-light.png';
+        img.alt=toggle.checked?alt:'Maya replied in 2 hours. Two forecasts score 0.109 on average.';
+        main.querySelector('[role=status]').textContent='First reply in '+(toggle.checked?'15 minutes':'2 hours')+' · 2 forecasts · Mean score 0.109';
+      };
+      toggle.onchange();
+    }
+  }
+  window.scrollTo(0,0);
+}
+window.addEventListener('hashchange',show);
+show();
+</script>
+</body>
+</html>

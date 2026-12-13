@@ -41,7 +41,7 @@ step "no workflow files" no_workflows
 step "screens: install" npm --prefix web ci
 step "screens: build" npm --prefix web run build
 step "build" cargo build --workspace --all-targets --locked
-# Every skill in integrations/ runs only when you type it (package 6.3).
+# Every skill of the plugin and the Codex skills runs only when you type it (package 6.3).
 step "skills: only you run them" cargo test --locked -p cli --test skills
 step "unit tests" cargo test --workspace --lib --bins --locked --no-fail-fast
 step "property tests: the 31 first wordings and 15 corrected cases" \

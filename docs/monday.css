@@ -1,0 +1,57 @@
+* { box-sizing:border-box; }
+body { margin:0; background:var(--paper); color:var(--ink); font:16px/1.5 var(--f-body); }
+header, main, footer { max-width:1280px; margin:auto; padding:0 clamp(16px,4vw,60px); }
+header { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding-block:24px; border-bottom:1px solid var(--rule); }
+header strong { font:800 23px/1 var(--f-display); letter-spacing:-.04em; }
+header button { border:1px solid var(--accent); background:var(--accent); color:var(--accent-ink); font:600 15px/1 var(--f-body); padding:13px; border-radius:6px; cursor:pointer; }
+header button:focus-visible { outline:3px solid var(--accent); outline-offset:3px; }
+a { color:var(--accent); text-underline-offset:4px; }
+.eyebrow { font:600 12px/1.5 var(--f-mono); color:var(--accent); letter-spacing:.07em; text-transform:uppercase; }
+h1, h2, p { margin:0; }
+h1 { font:700 clamp(28px,3.4vw,46px)/1.1 var(--f-display); letter-spacing:-.035em; margin:12px 0 22px; text-wrap:balance; }
+h2 { font:650 23px/1.2 var(--f-display); letter-spacing:-.018em; }
+small, footer { font-size:14px; color:var(--ink-2); }
+footer { border-top:1px solid var(--rule); padding-block:20px; }
+#screen { max-width:960px; margin:24px auto; }
+video { display:block; width:100%; margin-bottom:10px; border-radius:10px; }
+@media(max-width:740px) { header { padding-block:14px; } header button { font-size:14px; padding:10px 8px; } }
+.monday { display:grid; grid-template-columns:minmax(252px,320px) minmax(0,1fr); gap:clamp(28px,6vw,90px); max-width:1020px; margin:clamp(30px,7vh,88px) auto; }
+.monday-scene { border-radius:12px; overflow:hidden; align-self:start; background:var(--surface); box-shadow:0 0 0 1px var(--rule); }
+.monday-scene .pixel-window { height:216px; border-radius:0; --offset:0px; }
+.monday-scene .pixel-window::before { top:0; }
+.monday-scene > div + div { padding:22px; display:grid; gap:10px; }
+.monday-play { min-width:0; }
+.monday-choices, .monday-actions { display:flex; gap:8px; flex-wrap:wrap; }
+.monday button { font:600 15px/1.35 var(--f-body); color:var(--ink); padding:11px 14px; background:var(--surface); border:1px solid var(--rule-2); border-radius:8px; cursor:pointer; }
+.monday button:hover, .monday button:focus-visible { border-color:var(--accent); }
+.monday button:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.monday button[aria-pressed=true] { color:var(--accent); border-color:var(--accent); background:var(--accent-wash); }
+.monday button.advance { color:var(--accent-ink); border-color:var(--accent); background:var(--accent); }
+.monday-result { margin:24px 0; }
+.monday-result > div { display:grid; gap:16px; max-width:58ch; }
+.monday-stat { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:3px 12px; }
+.monday-stat b { color:var(--accent); font:680 26px/1.4 var(--f-display); }
+.monday-stat > div { grid-column:1/-1; height:9px; background:var(--rule); border-radius:2px; }
+.monday-stat i { display:block; height:100%; background:var(--accent); border-radius:2px; }
+.monday-stat + .monday-stat i { background:var(--s1); }
+@media(max-width:740px) {
+  .monday { grid-template-columns:1fr; gap:20px; margin:22px auto; }
+  .monday-scene { width:100%; display:grid; grid-template-columns:35% 1fr; }
+  .monday-scene .pixel-window { height:100%; min-height:128px; --offset:-37px; }
+  .monday-scene .pixel-window::before { top:-12px; }
+  .monday-scene > div + div { padding:12px; font-size:14px; gap:5px; }
+  .monday-scene h2 { font-size:18px; }
+  .monday button { padding:10px; font-size:14px; }
+  .monday-result { margin:14px 0; }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .monday-stat i { animation:reveal-share .78s ease-out both; }
+  .monday-stat + .monday-stat i { animation-delay:.13s; }
+  .monday-result > div, .spread, .loop output > *, .correction [role=status], .explanation details[open] pre {
+    animation:story-arrive .28s ease-out both;
+  }
+  .loop button, .steps a, header a, .monday button { transition:background-color .18s, border-color .18s, box-shadow .18s; }
+  .monday button:active,.steps a:active,.loop button:active { translate:0 1px; }
+  @keyframes reveal-share { from { clip-path:inset(0 100% 0 0); } to { clip-path:inset(0); } }
+  @keyframes story-arrive { from { translate:0 5px; } to { translate:0 0; } }
+}

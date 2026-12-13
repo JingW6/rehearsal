@@ -1,4 +1,6 @@
-//! Package 6.3, the skills in `integrations/` (design §11):
+//! Package 6.3, the plugin's skills in `integrations/claude/` and the Codex skills in
+//! `integrations/codex/` (design §11). The checkout's own skill in `integrations/skills/`
+//! helps someone working in this repository and is not one of them.
 //!
 //! - every skill sets `disable-model-invocation: true`, and every Codex skill sets
 //!   `allow_implicit_invocation: false` in `agents/openai.yaml` (sentence 12). A skill
@@ -66,13 +68,15 @@ fn files_named(dir: &Path, name: &str, into: &mut Vec<PathBuf>) {
     }
 }
 
-/// What is wrong with the skills under `dir`: each SKILL.md must set
-/// `disable-model-invocation: true`, and each Codex skill must set
+/// What is wrong with the plugin's and the Codex skills under `dir`: each SKILL.md must
+/// set `disable-model-invocation: true`, and each Codex skill must set
 /// `allow_implicit_invocation: false` in its `agents/openai.yaml`.
 fn problems(dir: &Path) -> Vec<String> {
     let mut found = Vec::new();
     let mut skills = Vec::new();
-    files_named(dir, "SKILL.md", &mut skills);
+    for part in ["claude", "codex"] {
+        files_named(&dir.join(part), "SKILL.md", &mut skills);
+    }
     if skills.is_empty() {
         found.push(format!("{}: no skills", dir.display()));
     }

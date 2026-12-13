@@ -96,7 +96,7 @@ pub(super) async fn begin<V: Wire>(
     super::read(s, move |s| {
         let w = world(s)?;
         let person = EntityId::new(person);
-        ensure!(w.entities.contains_key(&person), "This person is not in your world");
+        ensure!(is_person(&w, &person), "Choose a person in World to rehearse with.");
         let v = V::voice(s.db());
         let r = Rehearse::open(s.db(), &w, v.as_deref())?;
         let gate = r.gate(&person, s.now())?;
@@ -204,6 +204,7 @@ pub(crate) fn simulation<V: Wire>(
         .find(|c| c.seeds_done.contains(&seed))
         .context("This run has not completed")?;
     let mut data = json!({"settings":settings(s),"id":id,"seed":seed,"job":job,"person":sit.subject,"choice":choice.choice,
+        "canRehearse":is_person(&w,&sit.subject),
         "about":sit.choices.iter().find(|c| c.choice == choice.choice).map(|c| &c.about),
         "text":sit.text,"partial":shown.partial,"failed":choice.failed,"asked":choice.asked});
     if let Some(why) = withheld::<V>(s, &plan, job)? {

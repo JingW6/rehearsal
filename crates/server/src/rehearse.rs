@@ -424,6 +424,7 @@ async fn ask<W: SyncWire + 'static, V: Wire + 'static>(
             return Ok(link_only(shared, &asked.person));
         }
         let now = shared.now();
+        crate::remember::for_lookup(shared.db(), now).map_err(internal)?;
         let mut answer = rehearse::<V, _>(shared, |r| r.ask(&asked.person, &asked.question, now))?;
         answer["synced"] = json!(synced);
         Ok(Json(answer).into_response())

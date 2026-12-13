@@ -1,0 +1,28 @@
+{
+  "source": "demo-mail",
+  "account_id": "sam@example.com",
+  "records": [
+    {
+      "type": "message",
+      "native_id": "cedar-request",
+      "source_ts": "2026-12-07T09:00:00Z",
+      "thread_id": "cedar-survey",
+      "sender_id": "sam@example.com",
+      "recipients": { "to": ["maya@example.org"], "cc": [] },
+      "subject": "Cedar river survey",
+      "body_text": "Could you review the first section of the river survey?",
+      "is_from_self": true
+    },
+    {
+      "type": "message",
+      "native_id": "cedar-reply",
+      "source_ts": "2026-12-07T14:00:00Z",
+      "thread_id": "cedar-survey",
+      "sender_id": "maya@example.org",
+      "recipients": { "to": ["sam@example.com"], "cc": [] },
+      "subject": "Re: Cedar river survey",
+      "body_text": "I left notes on section one. Please send the river survey one section at a time.",
+      "is_from_self": false
+    }
+  ]
+}
