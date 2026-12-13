@@ -1044,7 +1044,7 @@ test("the draft and its plan use the completed comparison's reply timing", async
     await expect(timing).not.toContainText(/expected/i);
     const plan = page.getByRole("heading",{name:"If-then plan"}).locator("..");
     await expect(plan).toContainText(/check in.*2 days/i);
-    await expect(plan).not.toContainText("If maya ");
+    await expect(plan).toContainText("If Maya hasn’t replied");
     await expect(plan).toContainText(share+" of runs");
     await expect(plan).not.toContainText(/expected/i);
   });

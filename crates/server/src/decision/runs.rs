@@ -57,12 +57,7 @@ pub(crate) fn withheld<V: Wire>(s: &Shared, plan: &Plan, job: &str) -> Result<Op
     Ok(None)
 }
 
-pub(super) fn weakest<V: Wire>(
-    s: &Shared,
-    plan: &Plan,
-    job: &str,
-    names: &std::collections::BTreeMap<String, String>,
-) -> Result<Value> {
+pub(super) fn weakest<V: Wire>(s: &Shared, plan: &Plan, job: &str, world: &World) -> Result<Value> {
     let mut people = speakers(s, job)?;
     people.insert(plan.ask.subject.clone());
     let f = Fidelity::open(s.db())?;
@@ -82,7 +77,7 @@ pub(super) fn weakest<V: Wire>(
             gain.unwrap_or(f64::NEG_INFINITY),
             g.status.replies,
             json!({
-                "name":names.get(p.as_str()).map_or(p.as_str(), String::as_str),"why":g.why(),"replies":g.status.replies
+                "name":situations::display_name(s.db(),world,&p)?,"why":g.why(),"replies":g.status.replies
             }),
         ));
     }

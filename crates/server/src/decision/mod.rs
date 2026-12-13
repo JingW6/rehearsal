@@ -255,13 +255,10 @@ async fn compare<V: Wire>(State(s): State<Shared>, Path(id): Path<String>) -> Re
             let shown = runner.shown(job, now)?;
             data["job"] = json!(job);
             data["progress"] = json!({"state":shown.state,"partial":shown.partial,"runs":shown.runs,"budget":shown.needs_budget});
-            let names = reviewed_names(s.db())?;
             if is_person(&w, &sit.subject) {
-                data["weakest"] = runs::weakest::<V>(s, &plan, job, &names)?;
+                data["weakest"] = runs::weakest::<V>(s, &plan, job, &w)?;
             } else {
-                data["subjectName"] = json!(names.get(sit.subject.as_str())
-                    .or_else(|| w.entities.get(&sit.subject)?.keys.get("name"))
-                    .map_or(sit.subject.as_str(), String::as_str));
+                data["subjectName"] = json!(situations::display_name(s.db(), &w, &sit.subject)?);
             }
             if let Some(why) = runs::withheld::<V>(s, &plan, job)?.or(card.withheld) {
                 data["withheld"] = json!(why);
