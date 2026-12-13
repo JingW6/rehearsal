@@ -997,6 +997,19 @@ test("Ledger describes a nudge and its evidence without internal IDs",async({pag
   });
 });
 
+test("unknown page opens the app with navigation and unknown APIs stay JSON",async({page,up,seen})=>{
+  await enter(page,up);
+  const response = await page.goto(new URL("/old-bookmark",up.origin).href);
+  expect(response?.status()).toBe(404);
+  await expect(page.getByRole("heading",{name:"No such screen"})).toBeVisible();
+  await expect(nav(page).first()).toBeVisible();
+  // Chromium reports the intentional document 404 on the console.
+  if (seen.errors.length) expect(seen.errors.shift()).toMatch(/^Failed to load resource: .*404/);
+  const api=await page.request.get(new URL("/view/nonexistent",up.origin).href,{headers:{Accept:"text/html"}});
+  expect(api.status()).toBe(404);
+  expect((await api.json()).error).toBeTruthy();
+});
+
 test("a missing spot-check reply does not expose a record hash",async({page,up})=>{
   await enter(page,up);
   await page.route("**/judge/checks", route=>route.fulfill({json:{checks:[

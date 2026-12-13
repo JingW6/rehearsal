@@ -149,7 +149,7 @@ fn views(shared: &Shared) -> String {
 }
 
 /// A screen: the built page, marked live. Opened with `?token=`, the cookie instead.
-async fn page(State(shared): State<Shared>, uri: Uri) -> Response {
+pub(crate) async fn page(State(shared): State<Shared>, uri: Uri) -> Response {
     if guard::query_token(&uri).is_some() {
         // The guard let this GET through only with the right token.
         let cookie = format!(
