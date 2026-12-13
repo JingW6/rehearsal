@@ -407,7 +407,7 @@ fn lines(
             )
         };
         let context = (!history.shown[index])
-            .then(|| "Saved before there were enough results to show it".to_owned());
+            .then(|| "Saved but too uncertain to show at the time".to_owned());
         let (said_view, p) = said(&f.distribution, &question.answer);
         let due = format::moment(question.due, now);
         let base = |result: &'static str, version: usize| LedgerRow {
