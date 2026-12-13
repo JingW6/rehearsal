@@ -230,7 +230,9 @@ export function LiveCompare({ id }: { id: string }) {
               <div>
                 {v.withheld ?? <Pick verdict={v.verdict} choices={v.choices} />}
                 {v.note && <p>{v.note}</p>}
-                {!!shown?.unread.length && <small>Not forecast · {shown.unread.map(pretty).join(", ")}</small>}
+                {!!shown?.unread.length && (
+                  <small>Not forecast · {shown.unread.map((id) => id === "people/stance-v1" ? "whether they agree" : pretty(id)).join(", ")}</small>
+                )}
               </div>
               {shown && (
                 <div>
@@ -241,6 +243,15 @@ export function LiveCompare({ id }: { id: string }) {
                       : "No scored outcomes for this question yet."}
                   </small>
                 </div>
+              )}
+              {shown?.choices.some((c) => c.done) && (
+                <details className="comparison-guide">
+                  <summary>How to read these numbers</summary>
+                  <p>
+                    The dot shows how often the outcome occurred in simulations of each choice. The bar shows the range of uncertainty.
+                    A wider bar means a less precise estimate. Your own record shows what happened in the past.
+                  </p>
+                </details>
               )}
             </div>
           </Section>
@@ -340,7 +351,7 @@ export function LiveCompare({ id }: { id: string }) {
             <Section id="compare.trust" title="How far to trust this">
               {v.weakest && (
                 <p>
-                  <b>Weakest persona · {sentence(v.weakest.name)}</b>
+                  <b>Least certain model · {sentence(v.weakest.name)}</b>
                   <br />
                   {v.weakest.replies} replies · {fidelityReason(v.weakest.why)}
                 </p>
@@ -348,7 +359,7 @@ export function LiveCompare({ id }: { id: string }) {
               {v.record && (
                 <p>
                   {v.record.scored} scored forecasts under this setup.{" "}
-                  {v.record.beats_baselines ? "Ahead of baselines." : "No demonstrated lead over baselines."}
+                  {v.record.beats_baselines ? "More accurate than the simple estimates." : "No clear advantage over simple estimates yet."}
                 </p>
               )}
               {gapLeader && <b>Gaps from “{sentence(name(gapLeader))}”</b>}

@@ -1,0 +1,17 @@
+import { expect, test } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import { Pick, fidelityReason } from "../src/screens/decision/shared";
+
+test("rehearsal explains the reliability check in everyday language", () => {
+  expect(fidelityReason("no model and prompt set are wired yet")).toMatch(/no model is connected/i);
+  expect(fidelityReason("not tested yet under the set-up in effect: needs more history: 299 of 300 replies")).toContain("299 of 300 replies");
+  expect(fidelityReason("failed the fidelity test under the set-up in effect (gain, gain_interval)")).toMatch(/unreliable|not reliable/i);
+  expect(fidelityReason("passed the fidelity test under the set-up in effect")).toMatch(/passed.*check/i);
+});
+
+test("a missing track record and a close result give different explanations", () => {
+  const explanation = (why: string) => renderToStaticMarkup(<Pick verdict={{ shown: "held_back", why }} choices={[]} />);
+  expect(explanation("no scored record under this set-up yet")).toContain("no past results");
+  expect(explanation("the choices' 80% intervals overlap")).toContain("too close to call");
+  expect(explanation("still waiting for the last run")).toContain("still waiting for the last run");
+});

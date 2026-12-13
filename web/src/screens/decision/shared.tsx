@@ -30,10 +30,13 @@ export function pathSummary(text: string) {
   return text.replace(/([\w.-]+) ([\w-]+\/[\w-]+)/g, (_, who, what) => sentence(who) + " " + pretty(what));
 }
 export function fidelityReason(why: string) {
+  if (why === "no model and prompt set are wired yet") return "Personal replies are unavailable because no model is connected";
+  if (why.startsWith("failed the fidelity test")) return "Simulated replies were not reliable enough when checked against past messages";
+  if (why.startsWith("passed the fidelity test")) return "Passed the check against past messages";
   return sentence(
     why
       .replace(" under the set-up in effect", "")
-      .replace("not tested yet: needs more history: ", "Fidelity test needs more history · ")
+      .replace("not tested yet: needs more history: ", "More history needed for the check · ")
       .replaceAll("_", " "),
   );
 }
@@ -207,10 +210,16 @@ export function Section({
 export function Pick({ verdict, choices }: { verdict?: Verdict; choices: Choice[] }) {
   if (!verdict) return <span>Waiting for simulation results.</span>;
   const picked = choices.find((c) => c.choice === verdict.choice);
+  const reason =
+    verdict.why === "no scored record under this set-up yet"
+      ? "There are no past results to check this forecast against yet. You can still compare the options."
+      : verdict.why === "the choices' 80% intervals overlap"
+        ? "The results are too close to call. The estimated ranges overlap."
+        : verdict.why;
   return (
     <>
       <b>{picked ? "Pick · " + sentence(picked.about) : verdict.shown === "held_back" ? "Recommendation held back" : "No recommendation"}</b> ·{" "}
-      {verdict.why}
+      {reason}
     </>
   );
 }

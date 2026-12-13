@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "../../app/Link";
 import { Card } from "../../parts/Panel";
 import { CountedList } from "../../parts/CountedList";
@@ -70,6 +70,10 @@ type TodayData = Base & {
   cards: Situation[];
   titles: Record<string, string>;
   people: string[];
+  starters: {
+    subjects: Record<string, { name: string | null; kind: string }>;
+    examples: Record<string, string[]>;
+  };
   sync?: string;
   board: {
     daily_limit: number;
@@ -146,6 +150,64 @@ function Review({ review: r }: { review: NonNullable<Check["review"]> }) {
           "No proposal this week."
         )}
       </p>
+    </>
+  );
+}
+
+function SituationFields({ people, starters }: Pick<TodayData, "people" | "starters">) {
+  const [about, select] = useState(people.length === 1 ? people[0] : "");
+  const [text, edit] = useState("");
+  const field = useRef<HTMLTextAreaElement>(null);
+  const subject = starters.subjects[about];
+  const examples = subject ? starters.examples[subject.kind] : [];
+  return (
+    <>
+      <label>
+        About whom or what?
+        <select name="about" value={about} onChange={(e) => select(e.target.value)}>
+          <option value="">Find a name in my description</option>
+          {people.map((id) => {
+            const { name, kind } = starters.subjects[id];
+            return <option key={id} value={id}>{name || sentence(id)} · {pretty(kind)}</option>;
+          })}
+        </select>
+      </label>
+      <label>
+        Situation in your words
+        <textarea
+          ref={field}
+          name="text"
+          required
+          rows={2}
+          autoFocus
+          placeholder="What are you trying to decide?"
+          value={text}
+          onChange={(e) => edit(e.target.value)}
+        />
+      </label>
+      {!text.trim() && examples.length > 0 && (
+        <div>
+          <h3 className="ai-h">Or start with an example</h3>
+          <div className="chips">
+            {examples.map((move) => {
+              const question = "Should I " + move.replace(/[.?!]+$/, "") + "?";
+              return (
+                <button
+                  type="button"
+                  key={move}
+                  className="chip"
+                  onClick={() => {
+                    edit(question);
+                    field.current?.focus();
+                  }}
+                >
+                  {question}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </>
   );
 }
@@ -283,21 +345,7 @@ export function LiveToday() {
                     }
                   }}
                 >
-                  <label>
-                    Situation in your words
-                    <textarea name="text" required rows={3} autoFocus />
-                  </label>
-                  <label>
-                    About whom
-                    <select name="about">
-                      <option value="">Find a name in my description</option>
-                      {v.people.map((p) => (
-                        <option key={p} value={p}>
-                          {p}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  <SituationFields people={v.people} starters={v.starters} />
                   <div className="actions">
                     <button disabled={busy} className="btn btn-p">
                       {busy ? "Simulating…" : "Add situation"}
@@ -305,6 +353,7 @@ export function LiveToday() {
                     <button className="btn" type="button" onClick={() => open(false)}>
                       Cancel
                     </button>
+                    <span>Compare the available choices. Nothing is sent.</span>
                   </div>
                 </form>
               ))}

@@ -57,20 +57,62 @@ type Simulation = Base & {
   partial: boolean;
   withheld?: string;
 };
-type Citation = { record: string; text?: string; at: string };
-type Answer = { answer: string; rows: { line: string; records: Citation[] }[]; words: Citation[]; basis: string };
+type Citation = { record: string; text?: string | null; at: string; source?: string | null; from?: string | null };
+type Answer = {
+  question: string;
+  as_of: string;
+  answer: string;
+  rows: { belief: string; origin: "records" | "stated"; line: string; records: Citation[] }[];
+  words: Citation[];
+  basis: string;
+};
+// Card summaries use UTC dates. Keep each quote on the same day as its summary.
+const evidenceDay = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: "UTC" });
 function Evidence({ lines }: { lines: Citation[] }) {
+  if (!lines.length) return null;
   return (
-    <>
+    <ul className="learn">
       {lines.map((c) => (
-        <p key={c.record}>
-          <span className="src">
-            {date(c.at)} · {c.record}
-          </span>{" "}
+        <li key={c.record}>
           {c.text && <q className="ev">{c.text}</q>}
-        </p>
+          <span className="src">
+            {[c.from, c.source, evidenceDay.format(new Date(c.at)), c.record].filter(Boolean).join(" · ")}
+          </span>
+        </li>
       ))}
-    </>
+    </ul>
+  );
+}
+
+// A card entry can have several citations. A separate matching message is
+// evidence in its own right, never a citation for the preceding entry.
+function PastEvidence({ answer }: { answer: Answer }) {
+  const found = answer.rows.length > 0 || answer.words.length > 0;
+  return (
+    <section className="past-evidence" aria-label="Past evidence">
+      <div role="status">
+        {found
+          ? "From your records as of " + evidenceDay.format(new Date(answer.as_of)) + "."
+          : answer.answer}
+      </div>
+      {answer.rows.map((r) => (
+        <div key={r.belief}>
+          <h3 className="ai-h">{r.origin === "stated" ? "Stated by you" : "Inferred from records"}</h3>
+          <p>{r.line}</p>
+          <Evidence lines={r.records} />
+        </div>
+      ))}
+      {answer.words.length > 0 && (
+        <div>
+          <h3 className="ai-h">{answer.rows.length ? "Other messages" : "Past messages"}</h3>
+          <Evidence lines={answer.words} />
+        </div>
+      )}
+      <details>
+        <summary>How was this found?</summary>
+        <p>{answer.basis}</p>
+      </details>
+    </section>
   );
 }
 function Timeline({ steps }: { steps: Step[] }) {
@@ -131,7 +173,7 @@ function Messages({ turns, reason, actions }: { turns: Turn[]; reason: string; a
                 <div className="reply-basis" data-grounded="">
                   Based on the person’s card and your draft · {date(t.at)}
                   <br />
-                  Stance · {p.shown.means}
+                  Meaning · {p.shown.means}
                 </div>
               </div>
             )}
@@ -181,6 +223,7 @@ export function LiveRehearse({ person }: { person: string }) {
     [channel, via] = useState("message");
   const [ask, tab] = useState(false),
     [answer, show] = useState<Answer>();
+  const [question, setQuestion] = useState("");
   const [copied, copy] = useState("");
   const editor = useRef<HTMLTextAreaElement>(null);
   function revise(text: string, channel: string) {
@@ -246,14 +289,14 @@ export function LiveRehearse({ person }: { person: string }) {
               ? "Look up past records and their sources."
               : v.mode === "practice"
                 ? "Draft practice · " + fidelityReason(v.why) + "."
-                : "Simulated replies · Current fidelity test passed."}{" "}
+                : "Simulated replies · Checked against past messages."}{" "}
             Nothing is sent.
           </>
         )
       }
     >
       {v && (
-        <div className="cols cols-w">
+        <div className={ask ? "stack" : "cols cols-w"}>
           <Section
             id="rehearse.chat"
             title={ask ? "Ask about " + sentence(person) : "Conversation"}
@@ -262,36 +305,44 @@ export function LiveRehearse({ person }: { person: string }) {
             {ask ? (
               <>
                 <form
-                  className="interview"
+                  className="interview record-question"
                   onSubmit={async (e) => {
                     e.preventDefault();
                     show(undefined);
-                    show(await post<Answer>("/rehearse/ask", { person, question: new FormData(e.currentTarget).get("question") }, false));
+                    show(await post<Answer>("/rehearse/ask", { person, question }, false));
                   }}
                 >
                   <label>
                     Question about past records
-                    <input name="question" required />
+                    <input
+                      name="question"
+                      required
+                      readOnly={busy}
+                      placeholder="What came up the last time a date slipped?"
+                      value={question}
+                      onChange={(e) => {
+                        setQuestion(e.target.value);
+                        show(undefined);
+                      }}
+                    />
                   </label>
-                  <div>
-                    <button className="btn btn-p" disabled={busy}>
+                  <div className="actions">
+                    <button className="btn btn-p" disabled={busy || !question.trim()}>
                       Ask
+                    </button>
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() => {
+                        tab(false);
+                        requestAnimationFrame(() => editor.current?.focus());
+                      }}
+                    >
+                      Back to draft
                     </button>
                   </div>
                 </form>
-                {answer && (
-                  <>
-                    <p>{answer.answer}</p>
-                    {answer.rows.map((r, i) => (
-                      <div key={i}>
-                        <b>{r.line}</b>
-                        <Evidence lines={r.records} />
-                      </div>
-                    ))}
-                    <Evidence lines={answer.words} />
-                    <p className="src">{answer.basis}</p>
-                  </>
-                )}
+                {answer && <PastEvidence answer={answer} />}
               </>
             ) : (
               <>
@@ -316,6 +367,12 @@ export function LiveRehearse({ person }: { person: string }) {
                     </div>
                   )}
                 />
+                {answer && (answer.rows.length > 0 || answer.words.length > 0) && (
+                  <details className="draft-reference">
+                    <summary>Past evidence · {answer.question}</summary>
+                    <PastEvidence answer={answer} />
+                  </details>
+                )}
                 <form
                   className="composer"
                   onSubmit={async (e) => {
@@ -398,7 +455,7 @@ export function LiveRehearse({ person }: { person: string }) {
           {!ask && (
             <aside className="stack">
               {(p || canSample) && (
-                <Section id="rehearse.replies" title="Replies by stance">
+                <Section id="rehearse.replies" title="Possible replies">
                   {p ? <Spread p={p} /> : <p>Run a fresh sample for this draft with the current setup.</p>}
                   {canSample && (
                     <button className="btn btn-s" disabled={busy} onClick={() => post(base + "/resample")}>

@@ -68,14 +68,14 @@ async function capture(page: Page, name: string) {
       await expect(page.locator(".tl .glyph").last()).toBeVisible();
       await expect(page.locator('[data-panel="runs.tree"]')).not.toContainText("people/replied");
     }
-    if (width === 390 && ["today", "compare", "runs", "rehearse"].includes(name)) await shot("phone");
+    if (width === 390 && ["today", "compare", "runs", "rehearse", "describe", "evidence", "draft-reference"].includes(name)) await shot("phone");
   }
   await page.setViewportSize(desktop);
 }
 const button = (p: Page, name: string) => p.getByRole("button", { name, exact: true });
 const link = (p: Page, name: string) => p.getByRole("link", { name, exact: true });
 const draft = "Can we move the launch by two weeks?";
-const forbidden = /Friday|Stored reply|Simulated · sample|Replies by stance|"predictions"|"spread"|"stance"|"samples"|Re-run 20 samples/;
+const forbidden = /Friday|Stored reply|Simulated · sample|Replies by stance|Possible replies|"predictions"|"spread"|"stance"|"samples"|Re-run 20 samples/;
 async function practise(page: Page, person: string) {
   await page.goto(new URL("/chat/" + person, page.url()).href);
   await page.getByLabel("Your draft").fill(draft);
@@ -201,7 +201,11 @@ test("Today to Compare, a simulation, a taken choice and its Ledger entry", asyn
   ).toHaveCSS("display", "block");
   await expect(button(page, "I’m taking this").last()).toBeInViewport({ ratio: 1 });
   await expect(page.locator(".cmp")).toContainText(/reply within two days/i);
+  const guide = page.getByText("How to read these numbers", { exact: true });
+  await guide.click({ timeout: 5000 });
+  await expect(page.getByText(/The dot shows how often/)).toBeVisible();
   await capture(page, "compare");
+  await guide.click();
   // Add a cached line to the pack's timing run. Both are replayed. Neither
   // opening Runs nor forking it is allowed to draw another sample.
   expect(await change("line")).toBe(0);
@@ -273,4 +277,76 @@ test("World reviews recalled statements as drafts before use", async ({ page, ch
   await expect(page.locator("main")).toContainText("0 untested");
   await expect(page.locator("main")).not.toContainText("A choice you passed over cited these rows");
   await capture(page, "entity");
+});
+
+test("past evidence stays separate from a rehearsal and available while drafting", async ({ page, change }) => {
+  void change;
+  await page.goto(new URL("/chat/ann", page.url()).href);
+  const editor = page.getByLabel("Your draft");
+  const question = page.getByLabel("Question about past records");
+  await editor.fill(draft);
+  await page.getByLabel("Channel").selectOption("email");
+  await button(page, "Ask about Ann").click();
+  const query = "What did Ann say about dates and review times?";
+  await question.fill(query);
+  await question.press("Enter");
+  const history = page.getByRole("region", { name: "Past evidence" });
+  await expect(history).toContainText("Inferred from records");
+  await expect(history).toContainText("asks for a range of dates");
+  await expect(history).toContainText("Stated by you");
+  await expect(history).toContainText("wants the new time in writing");
+  await expect(history).toContainText("Other messages");
+  await expect(history).toContainText("Put the review time in writing, please.");
+  await expect(history).toContainText("ann-1");
+  await expect(history).toContainText("mail");
+  // Use the same UTC day as the card even for readers west of Greenwich.
+  await expect(history.locator("li").filter({ hasText: "ann-1" })).toContainText(/Apr 22, 2027|22 Apr 2027/);
+  await expect(history).not.toContainText("escalates to her manager");
+  await capture(page, "evidence");
+
+  await button(page, "Back to draft").click();
+  await expect(editor).toBeFocused();
+  await expect(editor).toHaveValue(draft);
+  await expect(page.getByLabel("Channel")).toHaveValue("email");
+  await expect(history).toBeHidden();
+  const reference = page.locator("summary").filter({ hasText: query });
+  await reference.press("Enter");
+  await expect(history).toContainText("ann-3");
+  await expect(page.locator(".conversation-turn")).toHaveCount(0);
+  await expect(editor).toHaveValue(draft);
+  await capture(page, "draft-reference");
+
+  await button(page, "Ask about Ann").click();
+  await expect(question).toHaveValue(query);
+  await question.fill("What about the budget?");
+  await button(page, "Ask").click();
+  await expect(page.locator("main")).toContainText(/nothing on ann.s card/i);
+  await expect(page.locator("main")).not.toContainText("ann-1");
+  await button(page, "Talk to Ann").click();
+  await expect(reference).toHaveCount(0);
+  await expect(editor).toHaveValue(draft);
+});
+
+test("Today offers editable examples for the selected subject without replacing my words", async ({ page, change }) => {
+  void change;
+  await button(page, "Describe a situation").click();
+  const subject = page.getByLabel("About whom");
+  const text = page.getByLabel("Situation in your words");
+  await subject.selectOption("ann");
+  const example = button(page, "Should I send them the message now?");
+  await expect(example).toBeVisible();
+  await capture(page, "describe");
+  await subject.selectOption("storage");
+  await expect(example).toHaveCount(0);
+  await button(page, "Should I put the proposal to the team now?").click();
+  await expect(text).toBeFocused();
+  await expect(text).toHaveValue("Should I put the proposal to the team now?");
+  await text.fill("Can we change the launch date?");
+  await subject.selectOption("ann");
+  await expect(example).toHaveCount(0);
+  await expect(text).toHaveValue("Can we change the launch date?");
+  await text.clear();
+  await example.click();
+  await button(page, "Add situation").click();
+  await expect(page.getByRole("heading", { name: /Should I send them the message now/ })).toBeVisible();
 });

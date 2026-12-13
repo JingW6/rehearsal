@@ -468,6 +468,10 @@ button.chip[aria-pressed="true"] { border-color: var(--accent); background: var(
 .mobile-label, .decision-screen .outcome-toggle { display: none; }
 .comparison-summary { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--sp-5); border-top: 1px solid var(--rule); }
 .comparison-summary > div:first-child { flex: 1 1 280px; }
+.comparison-guide { flex-basis: 100%; font-size: var(--t-sm); }
+.comparison-guide summary { color: var(--accent); }
+.comparison-guide p { max-width: 76ch; margin: var(--sp-4) 0 0; }
+.decision-screen .interview .chip { text-align: left; line-height: 1.4; min-height: 36px; white-space: normal; }
 .decision-line .choice-h { font-size: var(--t-md); }
 .decision-line:last-child { padding-bottom: 0; }
 .decision-line summary { color: var(--accent); margin-top: var(--sp-2); }
@@ -490,6 +494,17 @@ button.chip[aria-pressed="true"] { border-color: var(--accent); background: var(
 .decision-screen .composer button { margin-left: auto; }
 .decision-screen .composer:focus-within { border-color: var(--accent); }
 .decision-screen .composer :is(select, button) { min-height: 36px; }
+.record-question { display: flex; flex-wrap: wrap; align-items: end; }
+.record-question label { flex: 1 1 300px; }
+.record-question .actions { margin-top: 0; }
+.past-evidence { display: grid; gap: var(--sp-7); margin-top: var(--sp-7); }
+.past-evidence > div { border-top: 1px solid var(--rule); padding-top: var(--sp-6); }
+.past-evidence [role="status"] { color: var(--ink-2); font-size: var(--t-sm); }
+.past-evidence .ai-h { color: var(--accent); }
+.past-evidence p { margin-bottom: var(--sp-4); font-weight: 500; }
+.past-evidence .src { display: block; margin-top: var(--sp-2); }
+.draft-reference { margin-top: var(--sp-6); padding: var(--sp-5) var(--sp-6); background: var(--paper); border-radius: var(--r); }
+.draft-reference summary { color: var(--accent); font-weight: 500; }
 .decision-screen .share.dist { gap: var(--sp-2) var(--sp-5); }
 .decision-screen .dist > p { margin: 0; }
 .decision-screen .dist + button { margin-top: var(--sp-6); }
