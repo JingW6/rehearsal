@@ -21,23 +21,23 @@ pub(crate) fn detection(db: &Db, now: Time) -> Result<Option<String>> {
     if !situations::present(db)? {
         return Ok(None);
     }
-    let last: Option<(Option<String>, String, Option<String>, i64)> = db.read_sql(|c| {
+    let last: Option<(Option<String>, String, i64)> = db.read_sql(|c| {
         c.query_row(
             "SELECT COALESCE((SELECT json_extract(item.value,'$.about')
                 FROM advisor_situations s, json_each(s.body,'$.choices') item
                 WHERE s.id=d.situation AND json_extract(item.value,'$.choice')=d.choice), d.choice),
-                d.by,d.record,d.at FROM advisor_decisions d
+                d.by,d.at FROM advisor_decisions d
                 WHERE d.at<=? ORDER BY d.at DESC,d.rowid DESC LIMIT 1",
             [now.0],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
         .optional()
     })?;
-    Ok(last.map(|(choice, by, record, at)| {
+    Ok(last.map(|(choice, by, at)| {
         let why = match by.as_str() {
-            "message" => format!("Your sent message matched exactly one choice at 80% confidence or higher in this thread before the deadline. Record {}", record.unwrap_or_default()),
-            "deadline" => "The deadline passed without a match, so the choice was do nothing.".into(),
-            _ => "You confirmed this choice in the app.".into(),
+            "message" => "Your sent message matched exactly one choice at 80% confidence or higher in this thread before the deadline.",
+            "deadline" => "The deadline passed without a match, so the choice was do nothing.",
+            _ => "You confirmed this choice in the app.",
         };
         format!("{} · {}. {why}", format::moment(Time(at), now), choice.unwrap_or_else(|| "Other".into()))
     }))
@@ -148,4 +148,29 @@ pub(super) fn week(db: &Db, ledger: &Ledger, now: Time) -> Result<Vec<String>> {
         }
     }
     Ok(changes)
+}
+
+#[test]
+fn a_detected_choice_describes_the_message_without_its_storage_key() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::open(dir.path()).unwrap();
+    let key = "a".repeat(64);
+    db.write_sql(|tx| {
+        tx.execute_batch(
+            "CREATE TABLE advisor_plans(id);
+            CREATE TABLE advisor_triggers(id);
+            CREATE TABLE advisor_situations(id,body);
+            CREATE TABLE advisor_decisions(situation,choice,by,record,at);",
+        )?;
+        tx.execute(
+            "INSERT INTO advisor_decisions VALUES('s',null,'message',?,10)",
+            [&key],
+        )
+    })
+    .unwrap();
+    let line = detection(&db, Time(20)).unwrap().unwrap();
+    assert!(
+        line.contains("sent message") && !line.contains(&key),
+        "{line}"
+    );
 }

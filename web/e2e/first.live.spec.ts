@@ -349,7 +349,7 @@ test("the agent demo opens a private, isolated decision, practises a draft and r
     await expect(panel(page, "ledger", "forecasts")).toContainText(/Maya.*reply within two days/i);
     await page.reload();
     await expect(panel(page, "ledger", "forecasts")).toContainText(/Maya.*reply within two days/i);
-    await page.getByRole("link",{name:"Today",exact:true}).click();
+    await nav(page).filter({hasText:"Today"}).click();
     const personal = page.getByRole("region",{name:"For you"});
     await expect(personal).toContainText("1 choice");
     await expect(personal).toContainText("1 move");
@@ -682,7 +682,7 @@ test("fresh measurements prompt review and correcting an assumption leaves a dur
       }, line);
       await page.getByLabel(/Place pasted text as/).last().selectOption("record");
       await expect(page.getByRole("link",{name:"Review in World"}).first()).toBeVisible();
-      await page.getByRole("link",{name:"Today",exact:true}).click();
+      await nav(page).filter({hasText:"Today"}).click();
     };
     await ingest("Packing time: 25 minutes per crate\nPacking time: 777 minutes per pallet\nCedar Mill: delivery moved to Friday.");
     await expect(notices).toContainText("20 → 25");
@@ -697,7 +697,7 @@ test("fresh measurements prompt review and correcting an assumption leaves a dur
     await expect(page.getByRole("region",{name:"At a glance"})).toContainText("best 24");
     await page.reload();
     await expect(page.locator('[data-panel="entity.changes"]')).toContainText("20 → 24");
-    await page.getByRole("link",{name:"Today",exact:true}).click();
+    await nav(page).filter({hasText:"Today"}).click();
     await expect(notices).toContainText("20 → 24");
     const more=notices.getByText(/more update/);
     if (await more.isVisible()) await more.click();
@@ -775,7 +775,7 @@ test("field demo opens a four-choice simulation for a new kind and checks the or
     },log);
     await page.getByLabel(/Place pasted text as/).selectOption("record");
     await expect(page.getByRole("link",{name:"Review in World"})).toBeVisible();
-    await page.getByRole("link",{name:"Today",exact:true}).click();
+    await nav(page).filter({hasText:"Today"}).click();
     await page.getByRole("region",{name:"What changed"}).getByRole("link",{name:"Cedar Ridge"}).click();
     await expect(info.getByText(/7 hours per upload/).first()).toBeVisible();
     await expect(info).toContainText("best 4");
@@ -875,7 +875,7 @@ test("For you separates my sent activity from incoming evidence and remembers my
     await expect(me).toContainText(/Maya/);
     await me.getByRole("link",{name:"Open card"}).click();
     await expect(page.getByRole("region",{name:"At a glance"})).toContainText("Thursday noon");
-    await page.getByRole("link",{name:"Today",exact:true}).click();
+    await nav(page).filter({hasText:"Today"}).click();
     await expect(focus).toHaveValue("follow_up");
     await me.getByRole("link",{name:"My connections"}).click({timeout:3000});
     const context = page.getByRole("region",{name:"Selected context"});
@@ -965,7 +965,7 @@ test("recorded choice stays marked when the user explores other rows",async({pag
     await choices.first().check();
     await expect(choices.nth(1)).toHaveAccessibleName(/Your choice/i);
     await expect(page.locator(".choice-picker").getByText("Your choice",{exact:true})).toBeVisible();
-    await page.getByRole("link",{name:"Today",exact:true}).click();
+    await nav(page).filter({hasText:"Today"}).click();
     await expect(page.getByRole("region",{name:"For you"}).getByText(/ask them what they think/i).first()).toBeVisible();
   });
 });
@@ -985,4 +985,24 @@ test("a completed comparison labels runs that reached precision", async({page})=
     await expect(page.getByRole("status").filter({hasText:"960"})).toContainText("precision target reached");
     await expect(page.locator("main")).not.toContainText("stopped early");
   });
+});
+
+test("Ledger describes a nudge and its evidence without internal IDs",async({page})=>{
+  await withLauncher(page,"demo",async()=>{
+    await page.getByRole("article").getByRole("link",{name:"Compare choices"}).click();
+    await page.getByRole("button",{name:"I’m taking this"}).click({timeout:120000});
+    await expect(panel(page,"ledger","forecasts")).toContainText("Maya");
+    await expect(page.locator("main")).not.toContainText(/advisor\/nudge|Sit-[a-f0-9]+|below the display threshold|\b[0-9a-f]{64}\b/i);
+    await expect(panel(page,"ledger","forecasts")).toContainText(/suggestion/i);
+  });
+});
+
+test("a missing spot-check reply does not expose a record hash",async({page,up})=>{
+  await enter(page,up);
+  await page.route("**/judge/checks", route=>route.fulfill({json:{checks:[
+    {id:"1",about:"Maya",record:"a".repeat(64),outcome:"yes",outcomes:[]}
+  ]}}));
+  await page.getByRole("link",{name:"Ledger",exact:true}).click();
+  await expect(panel(page,"ledger","judge")).toContainText(/reply unavailable/);
+  await expect(panel(page,"ledger","judge")).not.toContainText("a".repeat(64));
 });

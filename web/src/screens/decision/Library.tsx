@@ -266,7 +266,7 @@ export function SpotCheck() {
           <p>
             <b>{c.about}</b> · Judge read {c.outcome}
           </p>
-          <p>{c.reply ? <q className="ev">{c.reply}</q> : "Record " + c.record + " · reply unavailable"}</p>
+          <p>{c.reply ? <q className="ev">{c.reply}</q> : "Original reply unavailable"}</p>
           <p>How would you rate this reply?</p>
           {c.outcomes.map((o) => (
             <button

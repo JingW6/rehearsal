@@ -397,13 +397,17 @@ fn lines(
     for &index in groups.iter().rev() {
         let f = &ledger.forecasts()[index];
         let question = &f.question;
-        let text = format!(
-            "{}: {}",
-            names.subject(&question.subject),
-            names.question(&question.template)
-        );
-        let context =
-            (!history.shown[index]).then(|| "below the display threshold when made".to_owned());
+        let text = if question.template.as_str() == advisor::situations::nudge::TEMPLATE {
+            "Will you act on this suggestion by the deadline?".to_owned()
+        } else {
+            format!(
+                "{}: {}",
+                names.subject(&question.subject),
+                names.question(&question.template)
+            )
+        };
+        let context = (!history.shown[index])
+            .then(|| "Saved before there were enough results to show it".to_owned());
         let (said_view, p) = said(&f.distribution, &question.answer);
         let due = format::moment(question.due, now);
         let base = |result: &'static str, version: usize| LedgerRow {
