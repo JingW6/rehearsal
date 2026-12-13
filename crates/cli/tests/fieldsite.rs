@@ -131,7 +131,10 @@ fn custom_station_offers_four_choices_and_upload_time_changes_the_outcome() {
     ]))
     .unwrap();
     assert_eq!(shares(&replay), shares(&first));
-    assert_eq!(replay["shown"]["sensitivity"], first["shown"]["sensitivity"]);
+    assert_eq!(
+        replay["shown"]["sensitivity"],
+        first["shown"]["sensitivity"]
+    );
     assert_eq!(replay["shown"]["sensitivity"]["weakest"]["best"], 4.0);
 }
 
