@@ -395,7 +395,9 @@ impl Run {
     }
 }
 
-/// Play one seeded run of a choice from a frame: run `run` of the frame's seed.
+/// Play one seeded run of a choice from a frame: run `run` of the frame's seed. The run
+/// starts from what the history (in time order) left under way for behaviours that
+/// resume, then from what the choice injects.
 pub fn simulate_run(
     world: &World,
     forms: &Forms,
@@ -443,6 +445,14 @@ pub fn simulate_run(
 
     let mut clock = Clock::new(frame.as_of, frame.horizon);
     let mut queue = Queue::default();
+    for ent in world.entities.values() {
+        for def in world.schema.behaviours_of(&ent.kind).filter(|d| d.resumes) {
+            let behaviour = acting[&(ent.id.clone(), def.behaviour.clone())].as_ref();
+            for next in resume(world, def, behaviour, &ent.id, history, frame, &mut rng)? {
+                queue.push(next, &mut rng);
+            }
+        }
+    }
     if let Change::Inject(injects) = &choice.change {
         for inject in injects {
             let mut e = Event::draft(
@@ -487,6 +497,51 @@ pub fn simulate_run(
         run,
         events: produced,
     })
+}
+
+/// How many times a behaviour that resumes is drawn for a place at or after the as-of
+/// time.
+const RESUME_DRAWS: usize = 1000;
+
+/// What a behaviour that resumes left under way for one entity: its latest trigger in the
+/// history, played again if nothing it emits has followed, on the view the entity had
+/// then. A draw that puts an event before the as-of time did not happen, so it is drawn
+/// again; the first draw that does not is kept. If none of `RESUME_DRAWS` does, nothing
+/// is carried.
+fn resume(
+    world: &World,
+    def: &BehaviourDef,
+    behaviour: &dyn Behaviour,
+    entity: &EntityId,
+    history: &[Event],
+    frame: &Frame,
+    rng: &mut Rng,
+) -> Result<Vec<Event>, KernelError> {
+    let seen = |e: &Event| world.reaches(e, entity);
+    let Some(i) = history
+        .iter()
+        .rposition(|e| def.on.contains(&e.kind) && seen(e))
+    else {
+        return Ok(Vec::new());
+    };
+    if history[i + 1..]
+        .iter()
+        .any(|e| def.emits.contains(&e.kind) && seen(e))
+    {
+        return Ok(Vec::new());
+    }
+    let trigger = &history[i];
+    let view = view_of(world, entity, trigger.at, &history[..i], &[])?;
+    for _ in 0..RESUME_DRAWS {
+        let drawn = behaviour.react(&view, trigger, rng);
+        if drawn.iter().all(|e| e.at >= frame.as_of) {
+            for e in &drawn {
+                check_output(world, def, trigger, e).map_err(KernelError::Engine)?;
+            }
+            return Ok(drawn);
+        }
+    }
+    Ok(Vec::new())
 }
 
 /// What a behaviour emits stays inside what it declared.
