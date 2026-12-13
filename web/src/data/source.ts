@@ -32,14 +32,14 @@ const CHANGES = ["situations", "delivery", "fidelity", "commitments", "intake", 
  */
 const MISSED = ["hello", "lagged"];
 
-const changed = new Set<() => void>();
+const changed = new Set<(kind: string) => void>();
 let stream: EventSource | null = null;
 
 /** Call `f` whenever the server says something changed or may have been missed. Returns how to stop. */
-export function onChange(f: () => void): () => void {
+export function onChange(f: (kind: string) => void): () => void {
   if (!stream && typeof EventSource !== "undefined") {
     stream = new EventSource("/events");
-    for (const kind of [...CHANGES, ...MISSED]) stream.addEventListener(kind, () => changed.forEach((g) => g()));
+    for (const kind of [...CHANGES, ...MISSED]) stream.addEventListener(kind, () => changed.forEach((g) => g(kind)));
   }
   changed.add(f);
   return () => {

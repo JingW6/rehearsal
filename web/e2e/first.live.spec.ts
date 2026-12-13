@@ -531,7 +531,24 @@ test("the export chooser explains sender recognition and routes other files to t
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
+// Startup jobs can finish after the screen becomes idle. Exercise that
+// burst explicitly instead of relying on the machine's scheduling speed.
+async function hearJobs(page: Page) {
+  await page.addInitScript(() => {
+    window.EventSource = class extends window.EventSource {
+      constructor(url: string | URL, init?: EventSourceInit) {
+        super(url, init);
+        window.addEventListener("simulate-jobs", () => {
+          for (let i=0; i<5; i++) this.dispatchEvent(new MessageEvent("job", {data:"{}"}));
+        });
+      }
+    };
+  });
+}
+const finishJobs = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event("simulate-jobs")));
+
 test("the knowledge map walks from a dated message to a statement, model link and live decision", async ({ page, seen }) => {
+  await hearJobs(page);
   await withLauncher(page, "map", async () => {
     await expect(page).toHaveURL(/\/world$/);
     const map = page.getByRole("region",{name:"Knowledge map"});
@@ -566,6 +583,7 @@ test("the knowledge map walks from a dated message to a statement, model link an
       await expect(line).toContainText(/assumed/i);
     }
     const before = seen.asked.filter(u=>u.startsWith("/view/compare/")).length;
+    await finishJobs(page);
     await page.waitForTimeout(2400);
     expect(seen.asked.filter(u=>u.startsWith("/view/compare/"))).toHaveLength(before);
     if (process.env.AGENT_SHOTS) {
@@ -934,11 +952,13 @@ test("an unknown map id never opens a different card", async ({page,up})=>{
   await expect(page.locator(".km-open")).toHaveCount(0);
 });
 test("Sources stops polling an idle file watcher", async ({page,up,seen})=>{
+  await hearJobs(page);
   await enter(page,up);
   await page.getByRole("link",{name:"Sources",exact:true}).click();
   await expect.poll(()=>seen.asked.filter(x=>x==="/agent-watch").length).toBeGreaterThan(0);
   await page.waitForTimeout(500);
   const n=seen.asked.filter(x=>x==="/agent-watch").length;
+  await finishJobs(page);
   await page.waitForTimeout(2400);
   expect(seen.asked.filter(x=>x==="/agent-watch")).toHaveLength(n);
 });

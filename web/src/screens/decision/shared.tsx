@@ -95,7 +95,10 @@ export function useRemote<T>(path: string, watch = false, pollWhile?: (data:T)=>
   );
   useEffect(() => {
     refresh(true);
-    const stop = onChange(() => {
+    const stop = onChange((kind) => {
+      // A scheduler tick emits one job event per task. A completed comparison
+      // or stopped file reader still listens for actual changes and reconnects.
+      if (kind === "job" && !pollActive.current) return;
       if (!watch || !document.hidden) refresh(watch);
     });
     const hide = () => {
