@@ -529,3 +529,10 @@ button.chip[aria-pressed="true"] { border-color: var(--accent); background: var(
   .decision-screen .tl .glyph { display: inline-grid; grid-column: 1; grid-row: 1 / span 2; }
   .decision-screen .tl time { grid-column: 2; }
 }
+
+.source-type { appearance: auto; max-width: 100%; background-color: var(--surface); color: var(--ink); }
+.live-source .check { display: flex; align-items: center; gap: var(--sp-3); }
+.live-source .check input { width: auto; margin: 0; accent-color: var(--accent); }
+.live-source .actions { gap: var(--sp-6); }
+.live-source .interview-fields { grid-template-columns: repeat(auto-fit, minmax(min(205px, 100%), 1fr)); }
+.srcs .btn { margin-top: var(--sp-3); display: block; }

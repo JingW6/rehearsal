@@ -263,7 +263,7 @@ fn set_with_an_unknown_key_changes_nothing_and_exits_non_zero() {
     assert!(String::from_utf8_lossy(&written).contains("daily_limit = 5"));
 
     for args in [
-        &["set", "handoff.unattended", "on"][..],
+        &["set", "handoff.unknown", "on"][..],
         &["set", "advisor.daily_limit", "lots"],
         &["set", "advisor.daily_limit"],
     ] {

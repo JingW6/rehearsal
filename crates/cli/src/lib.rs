@@ -10,6 +10,7 @@ pub mod answer;
 pub mod intake;
 pub mod items;
 pub mod ledger;
+pub mod mcp;
 pub mod modules;
 pub mod packs;
 pub mod recommend;
