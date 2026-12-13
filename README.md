@@ -1,16 +1,25 @@
 # Rehearsal
 
-Rehearsal is the working name for a local decision simulator. You can import files, inspect what the app read and compare reply forecasts with what happened. The [design](docs/design.html) also covers recommendations and conversation rehearsal. You can preview those screens on invented data.
+Rehearsal is a local decision simulator. Compare your options, practise what to say, then check the forecast against what actually happened.
+
+[![Your project is two weeks behind. See how comparing three options and practising a conversation with Maya helps you prepare a written plan.](docs/media/rehearsal.gif)](docs/media/rehearsal.mp4)
+
+[Watch the 30-second video](docs/media/rehearsal.mp4) · [Read the story](docs/media/README.md) · [Explore the example](web/README.md#fixture-preview)
+
+Maya and the results are fictional. The video shows example replies from the preview. The standard build lets you practise a draft and check past messages. It never sends the draft.
 
 ## What works today
 
 | Part | Current behaviour |
 |---|---|
 | [CLI](crates/cli/) and [server](crates/server/) | `rehearsal up` starts or reuses one server per data folder on `127.0.0.1`. Use `status`, `down` and `set` to manage it. The binary embeds the built screens. |
-| **Sources** · `/sources` | Add a file, inspect record counts and scope, or run **Sync now**. The CLI supports `add`, `ingest --stdin`, `scope` and `sync`. [Live connectors](https://github.com/windoliver/rehearsal/issues/32) are planned. |
+| **Today** · `/today` | Choose **Describe a situation**. Pick a person, project or account to see example questions from the installed packs. Edit a question, then choose **Add situation**. |
+| **Compare** and **Runs** | Compare how often an outcome occurred for each option. Open **How to read these numbers** for help with the chart or **Open the runs** to follow one example. |
+| **Rehearse** | Write a draft. Use **Ask about** to check previous messages and their sources. Choose **Back to draft** to keep the evidence at hand while you edit. |
+| **Sources** · `/sources` | Add a file or [connect a source](https://github.com/windoliver/rehearsal/issues/32), inspect record counts and scope, or run **Sync now**. |
 | **Ledger** · `/ledger` | See open forecasts, outcomes, scores, baselines and corrections. `rehearsal ledger` and **Export CSV** include all Ledger rows. Full data export and deletion from Sources are still planned in [#34](https://github.com/windoliver/rehearsal/issues/34). |
-| [Memory library](crates/memory/) | The library stores and retrieves episodes, beliefs and versioned cards. The server schedules consolidation and card rebuilds. Imports and Ledger corrections [do not yet update memory](https://github.com/windoliver/rehearsal/issues/56). |
-| [Fixture previews](web/README.md#fixture-preview) | Today, Compare, Runs, Rehearse, World and Entity card are available only as previews. The standalone preview shows all eight screens, including example versions of Sources and Ledger. |
+| **World** · `/world` | Add a person or project. Open a card to see what the model believes and which [records](crates/memory/) support it. |
+| [Example data](web/README.md#fixture-preview) | Try all eight screens with invented data separate from the local app. The [design](docs/design.html) explains the simulation and its limits. |
 
 ## Quickstart
 
@@ -32,9 +41,7 @@ demo=$(mktemp -d)
 ./target/debug/rehearsal --data "$demo" status
 ```
 
-Follow the **Open the screens** link printed by `up`. It signs your browser in, so keep it private. A fresh folder opens on **Sources**. Use **Add a source** to choose a file, or try the CLI example below. Select **Ledger** to see forecasts.
-
-If a saved link says “Not available yet”, choose **Open Sources**. On older builds that start on Today, select **Sources** in the sidebar ([#54](https://github.com/windoliver/rehearsal/issues/54)).
+Follow the **Open the screens** link printed by `up`. It signs your browser in, so keep it private. A fresh folder opens on **Today**. Choose **World** to add someone or **Add a source** to import a file. Select **Ledger** to see forecasts.
 
 Use a window at least **390 CSS pixels** wide. Below 720 px, navigation moves above the content. Wide tables scroll within their panels and keep the first column visible. [See the screens in light and dark themes](web/README.md#screenshots).
 
@@ -47,7 +54,7 @@ Use a window at least **390 CSS pixels** wide. Below 720 px, navigation moves ab
 
 Sources should show **2 records** for `mail`. The `--me` flag identifies which messages count as sent.
 
-Ledger should say **No forecasts yet**. A reply forecast needs a sent message to a modelled recipient and a pack with a reply question. A fresh folder [has neither the pack nor the people](https://github.com/windoliver/rehearsal/issues/71).
+Ledger should say **No forecasts yet**. A reply forecast needs a sent message to a modelled recipient and a compatible reply question. [Importing the example file alone](https://github.com/windoliver/rehearsal/issues/71) does not set up those recipients.
 
 When finished, stop the server and remove only this temporary folder.
 

@@ -4,12 +4,12 @@ The same React and TypeScript screens run in two modes. Use the [app quickstart]
 
 | How you start it | Where the data comes from |
 |---|---|
-| `rehearsal up` | The Rust server reads the local store for **Sources** (`/view/sources`) and **Ledger** (`/view/ledger`). Both listen to `/events` for changes. The other six screens have no live views yet. |
+| `rehearsal up` | The Rust server reads your local folder. Start on **Today**. Open **Compare**, **Runs** and **Rehearse** from a decision, or an entity card from **World**. |
 | Vite or a standalone build of `dist/` | Every screen, including Sources and Ledger, reads invented JSON from `public/fixtures/`. Actions here leave the app's data folder untouched. |
 
 Vite bundles scripts, styles and fonts in `dist/` so the screens can load entirely from `127.0.0.1`. The [server build](../crates/server/build.rs) embeds those files, excluding the fixtures. After a screen change, rebuild the web files first, then the binary. Node.js is only needed at build time.
 
-Follow the private **Open the screens** link from `up`. It opens **Sources** at `/` on a fresh folder. Choose **Add a source** to import a file. The live navigation lists only **Sources** (`/sources`) and **Ledger** (`/ledger`). A link to Today or another unavailable screen offers **Open Sources** ([#54](https://github.com/windoliver/rehearsal/issues/54)).
+Follow the private **Open the screens** link from `up`. Choose **World** to add someone or **Sources** to import a file. To try a decision, choose **Describe a situation** on **Today** and select a subject. The example questions are editable. Nothing runs until you choose **Add situation**.
 
 Ledger's **Export CSV** downloads all Ledger rows, including corrections. The Sources preview shows **Export everything** and **Delete everything**. Those actions are planned in [#34](https://github.com/windoliver/rehearsal/issues/34) and hidden on the live screen.
 
@@ -23,6 +23,8 @@ npm run dev
 ```
 
 Open [Today](http://127.0.0.1:5173/today) or use the port Vite prints. Use the paths in the [screenshots table](#screenshots) to jump to a screen. Stop Vite with Ctrl+C.
+
+To follow the [video](../docs/media/README.md), find the Atlas delay on **Today**, choose **Compare choices**, then open **Rehearse** and **Ledger** in the sidebar. These screens show a fixed story. The standard app supports draft practice and past records. Maya’s sample replies are part of the preview.
 
 The default state is `filled`. Append `?fixture=empty`, `?fixture=loading` or `?fixture=failed` to try other states. Compare also has `/s/atlas-slip?fixture=running` and `/s/atlas-slip?fixture=paused`. The app server always uses live data, even with a fixture query.
 

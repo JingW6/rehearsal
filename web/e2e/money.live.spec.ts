@@ -96,3 +96,16 @@ test("a money situation opens Compare in the money view, and its balance questio
   await expect(main).toContainText("6535.15");
   await capture(page, "ledger");
 });
+
+test("Today can start a question from an account or a contract", async ({ page, served }) => {
+  void served;
+  await page.getByRole("button", { name: "Describe a situation" }).click();
+  const subject = page.getByLabel("About whom");
+  await subject.selectOption({ label: "Everyday account · account" });
+  const cut = page.getByRole("button", { name: /Should I spend 250/ });
+  await expect(cut).toBeVisible();
+  await subject.selectOption({ label: "Power tariff · contract" });
+  await expect(cut).toHaveCount(0);
+  await page.getByRole("button", { name: /Should I let it renew/ }).click();
+  await expect(page.getByLabel("Situation in your words")).toHaveValue("Should I let it renew on its terms?");
+});
