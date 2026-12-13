@@ -1,0 +1,55 @@
+/* The same sheet works from a server or in the offline tour. Each cel is
+   320 × 216 at 1:1. Smaller windows crop around the desk, never stretch it. */
+.pixel-window {
+  display: block;
+  position: relative;
+  overflow: hidden;
+  width: min(100%, 320px);
+  height: 152px;
+  border-radius: var(--r-panel);
+  isolation: isolate;
+  pointer-events: none;
+  --row: 0px;
+  --offset: -6px;
+  --last-frame: -3520px;
+  --frames: 11;
+}
+.pixel-window::before {
+  content: "";
+  position: absolute;
+  right: var(--offset);
+  top: -8px;
+  width: 320px;
+  height: 216px;
+  background-image: url("./studio.png");
+  background-repeat: no-repeat;
+  background-position: 0 var(--row);
+  image-rendering: pixelated;
+}
+.pixel-window[data-scene="write"] { --row: -216px; }
+.pixel-window[data-scene="reflect"] { --row: -432px; }
+@media (prefers-reduced-motion: no-preference) {
+  .pixel-window::before { animation: desk-frames 2.4s steps(var(--frames), end) both; }
+  .app:has([data-job="running"], [data-job="queued"], [data-simulating="true"], [data-playing="true"]) .pixel-window::before {
+    --row: -216px;
+    animation: desk-frames 1.6s steps(var(--frames), end) infinite;
+  }
+  .app:has(textarea:focus, input[type="text"]:focus, input:not([type]):focus) .pixel-window::before {
+    --row: -216px;
+    animation: typing-frames 1.55s steps(var(--frames), end) 2 both;
+  }
+  .app:has([data-job="paused"]) .pixel-window::before { animation: none; }
+  @keyframes desk-frames { to { background-position-x: var(--last-frame); } }
+  @keyframes typing-frames { from { background-position-x: 0; } to { background-position-x: var(--last-frame); } }
+}
+@media (width < 720px) {
+  .side .pixel-window { --frames: 17; --last-frame: -2448px; }
+  .side .pixel-window::before {
+    width: 144px;
+    height: 36px;
+    top: 0;
+    right: 0;
+    background-image: url("./rail.png");
+    background-position-y: 0;
+  }
+}

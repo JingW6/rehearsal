@@ -2,9 +2,9 @@
 
 Rehearsal is a local decision simulator. Compare your options, practise what to say, then check the forecast against what actually happened.
 
-[![Your project is two weeks behind. See how comparing three options and practising a conversation with Maya helps you prepare a written plan.](docs/media/rehearsal.gif)](docs/media/rehearsal.mp4)
+[![Maya hears about a delay from someone else. The clock rewinds to your unsent draft. Who do you tell first?](docs/media/rehearsal.gif)](docs/media/rehearsal.mp4)
 
-[Watch the 30-second video](docs/media/rehearsal.mp4) · [Read the story](docs/media/README.md) · [Explore the example](web/README.md#fixture-preview)
+[Watch Before Monday · 52 seconds](docs/media/rehearsal.mp4) · [Read the story](docs/media/README.md) · [Play Monday offline](docs/monday.html)
 
 Maya and the results are fictional. The video shows example replies from the preview. The standard build lets you practise a draft and check past messages. It never sends the draft.
 
