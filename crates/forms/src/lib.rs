@@ -5,7 +5,8 @@
 //! in `reads` fails validation.
 //!
 //! - Rule: [`rule::ARITHMETIC`], [`rule::SCHEDULE`], [`rule::STOCK_FLOW`].
-//! - Fitted: [`fitted::BASE_RATE`], [`fitted::TIMING`], [`fitted::REGRESSION`].
+//! - Fitted: [`fitted::BASE_RATE`], [`fitted::TIMING`], [`fitted::REGRESSION`],
+//!   [`fitted::AMOUNT`].
 //! - Assumed: [`assumed::STATED_RANGE`].
 //! - Voice: [`voice::VOICE`], which needs a model. It is not among [`shipped`] or
 //!   [`all`]: a run set adds it with [`voice::forms`] and opens a channel to the model.
@@ -15,6 +16,9 @@
 //! attribute that is unknown at the time, or a field the trigger lacks, leaves the
 //! behaviour silent: it emits nothing rather than guess. All randomness comes from the
 //! run's seeded generator, so the same seed gives the same events.
+//!
+//! Money is written as decimal strings, such as `-1234.50`, never as floats: arithmetic
+//! with a `currency` and the amount form read and write amounts exactly.
 
 #![forbid(unsafe_code)]
 
@@ -25,6 +29,7 @@ use kernel::nouns::Value;
 use kernel::schema::BehaviourDef;
 
 pub mod assumed;
+mod decimal;
 pub mod fitted;
 pub mod rule;
 mod spec;
@@ -33,7 +38,7 @@ pub mod voice;
 pub use spec::{Declaration, Spec};
 
 /// Every shipped form with the function that builds it.
-pub fn shipped() -> [(&'static Spec, FormMaker); 7] {
+pub fn shipped() -> [(&'static Spec, FormMaker); 8] {
     [
         (&rule::ARITHMETIC, rule::arithmetic),
         (&rule::SCHEDULE, rule::schedule),
@@ -41,6 +46,7 @@ pub fn shipped() -> [(&'static Spec, FormMaker); 7] {
         (&fitted::BASE_RATE, fitted::base_rate),
         (&fitted::TIMING, fitted::timing),
         (&fitted::REGRESSION, fitted::regression),
+        (&fitted::AMOUNT, fitted::amount),
         (&assumed::STATED_RANGE, assumed::stated_range),
     ]
 }

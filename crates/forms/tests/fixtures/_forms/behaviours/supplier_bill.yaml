@@ -1,0 +1,11 @@
+behaviour: _forms/supplier_bill-v1
+kind: _forms/supplier
+about: the invoice bills an amount drawn from what past orders cost, in euros
+governs: {event: _forms/billed}
+form: amount
+form_version: "1"
+grounding: fitted
+backtest: invented knots for the forms crate's own test world; nothing is fitted
+on: [_forms/invoice]
+emits: [_forms/billed]
+params: {q0: "180.00", q10: "210.00", q25: "240.00", q50: "275.50", q75: "310.00", q90: "365.00", q100: "420.00", currency: EUR}

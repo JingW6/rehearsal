@@ -222,6 +222,27 @@ fn cases() -> Vec<Case> {
             "load",
         ),
         case(stated, "typical_days"),
+        case(
+            def(
+                "amount",
+                Grounding::Fitted,
+                event("_t/billed"),
+                &["load"],
+                &["_t/billed"],
+                &[
+                    ("q0", n(-40.0)),
+                    ("q10", n(-20.0)),
+                    ("q25", n(-5.0)),
+                    ("q50", n(10.0)),
+                    ("q75", n(30.0)),
+                    ("q90", n(55.0)),
+                    ("q100", n(90.0)),
+                    ("currency", s("USD")),
+                    ("shift", s("load")),
+                ],
+            ),
+            "load",
+        ),
     ]
 }
 
@@ -650,4 +671,279 @@ fn a_stated_range_needs_its_range() {
     let mut d = cases().remove(6).def;
     d.assumed.as_mut().unwrap().param = "colour".into();
     assert!(refused(&d).contains("chance, delay or value"));
+}
+
+// ---------------------------------------------------------------------------
+// Money: amounts written as decimal strings, never as floats
+
+/// A view whose attributes hold these values, as the kernel reads them from events.
+fn view_of(attributes: &[(&str, Value)]) -> View {
+    let mut v = view(&[]);
+    for (k, value) in attributes {
+        let attr = Attr {
+            value: Some(value.clone()),
+            grounding: Grounding::Observed,
+        };
+        v.attributes.insert((*k).to_owned(), attr);
+    }
+    v
+}
+
+fn trigger_with(fields: &[(&str, Value)]) -> Event {
+    let fields = fields
+        .iter()
+        .map(|(k, v)| ((*k).to_owned(), v.clone()))
+        .collect();
+    Event::draft("_t/ask", t(AT), vec![EntityId::new("thing-1")], fields)
+}
+
+/// An amount as whole hundredths, read from its string without a float.
+fn cents(amount: &str) -> i128 {
+    let (sign, digits) = match amount.strip_prefix('-') {
+        Some(d) => (-1, d),
+        None => (1, amount),
+    };
+    let (whole, frac) = digits.split_once('.').unwrap_or((digits, ""));
+    assert!(frac.len() <= 2, "{amount} has more than two places");
+    sign * (whole.parse::<i128>().unwrap() * 100 + format!("{frac:0<2}").parse::<i128>().unwrap())
+}
+
+fn text_field<'a>(e: &'a Event, name: &str) -> &'a str {
+    e.fields
+        .get(name)
+        .and_then(Value::as_text)
+        .unwrap_or_else(|| panic!("{name} is not text in {e:?}"))
+}
+
+/// A balance plus the month's flow, in a currency: exact, and written as a string.
+fn balance_rule() -> BehaviourDef {
+    def(
+        "arithmetic",
+        Grounding::Rule,
+        Target::Variable("balance".into()),
+        &["balance", "currency"],
+        &["_t/balance"],
+        &[
+            ("op", s("add")),
+            ("amount", s("trigger.amount")),
+            ("currency", s("currency")),
+            ("emit", s("_t/balance")),
+            ("field", s("amount")),
+            ("after", n(1.0)),
+            ("unit", s("months")),
+        ],
+    )
+}
+
+#[test]
+fn arithmetic_in_a_currency_adds_amounts_exactly_and_writes_them_as_strings() {
+    let b = build(&balance_rule()).unwrap();
+    let react_on = |balance: &str, flow: Value| {
+        let case = Case {
+            def: balance_rule(),
+            view: view_of(&[("balance", s(balance)), ("currency", s("USD"))]),
+            trigger: trigger_with(&[("amount", flow)]),
+            reads_one: "balance",
+        };
+        only(react(b.as_ref(), &case, 0))
+    };
+    let out = react_on("-12.5000", s("0.10"));
+    assert_eq!(text_field(&out, "amount"), "-12.4000");
+    assert_eq!(text_field(&out, "currency"), "USD");
+    // A month is a twelfth of a 365-day year: 2,628,000 seconds.
+    assert_eq!(out.at, t(AT).plus(kernel::nouns::Span(2_628_000)));
+    // Past what a binary64 float holds to the cent.
+    assert_eq!(
+        text_field(&react_on("90071992547409931.01", s("0.01")), "amount"),
+        "90071992547409931.02"
+    );
+    // 0.1 + 0.2 is 0.3, not 0.30000000000000004.
+    assert_eq!(text_field(&react_on("0.1", n(0.2)), "amount"), "0.3");
+    assert_eq!(
+        text_field(&react_on("100.00", s("-100.00")), "amount"),
+        "0.00"
+    );
+
+    // Multiplying keeps every place; a floor in the currency binds exactly.
+    let mut d = balance_rule();
+    d.params.insert("op".into(), s("multiply"));
+    d.params.insert("amount".into(), s("1.05"));
+    let case = Case {
+        def: d.clone(),
+        view: view_of(&[("balance", s("1234.56")), ("currency", s("USD"))]),
+        trigger: trigger_with(&[]),
+        reads_one: "balance",
+    };
+    let out = only(react(build(&d).unwrap().as_ref(), &case, 0));
+    assert_eq!(text_field(&out, "amount"), "1296.2880");
+    d.params.insert("op".into(), s("subtract"));
+    d.params.insert("amount".into(), s("trigger.amount"));
+    d.params.insert("floor".into(), s("0.00"));
+    let case = Case {
+        trigger: trigger_with(&[("amount", s("2000.00"))]),
+        ..case
+    };
+    let out = only(react(build(&d).unwrap().as_ref(), &case, 0));
+    assert_eq!(text_field(&out, "amount"), "0.00");
+
+    // An amount that is not a plain decimal, or an unknown currency, leaves it silent.
+    let unknown = Case {
+        def: balance_rule(),
+        view: view_of(&[("balance", s("1,234.56")), ("currency", s("USD"))]),
+        trigger: trigger_with(&[("amount", s("1.00"))]),
+        reads_one: "balance",
+    };
+    assert!(react(b.as_ref(), &unknown, 0).is_empty());
+    let unknown = Case {
+        view: view_of(&[("balance", s("1.00"))]),
+        ..unknown
+    };
+    assert!(react(b.as_ref(), &unknown, 0).is_empty());
+
+    let mut d = balance_rule();
+    d.params.insert("currency".into(), n(840.0));
+    assert!(refused(&d).contains("`currency` is"), "{}", refused(&d));
+}
+
+#[test]
+fn amount_draws_from_its_knots_in_whole_cents_and_its_currency() {
+    let mut d = cases().remove(7).def;
+    d.params.remove("shift");
+    d.reads.clear();
+    let case = Case {
+        def: d.clone(),
+        view: view(&[]),
+        trigger: trigger(&[]),
+        reads_one: "",
+    };
+    let b = build(&d).unwrap();
+    let draws: Vec<Event> = (0..4_000)
+        .map(|s| only(react(b.as_ref(), &case, s)))
+        .collect();
+    let mut amounts: Vec<i128> = draws
+        .iter()
+        .map(|e| {
+            assert_eq!(text_field(e, "currency"), "USD");
+            assert_eq!(e.kind.as_str(), "_t/billed");
+            assert_eq!(e.at, t(AT));
+            let a = text_field(e, "amount");
+            assert!(
+                a.split_once('.').is_some_and(|(_, f)| f.len() == 2),
+                "{a} is written to the cent"
+            );
+            cents(a)
+        })
+        .collect();
+    amounts.sort();
+    assert!(amounts[0] >= -4_000 && amounts[amounts.len() - 1] <= 9_000);
+    let at = |level: f64| amounts[((amounts.len() - 1) as f64 * level).round() as usize];
+    for (level, knot) in [
+        (0.1, -2_000),
+        (0.25, -500),
+        (0.5, 1_000),
+        (0.75, 3_000),
+        (0.9, 5_500),
+    ] {
+        assert!(
+            (at(level) - knot).abs() < 300,
+            "at {level}: {} against {knot}",
+            at(level)
+        );
+    }
+
+    // A shift is added exactly to the same draw; an unknown shift adds nothing.
+    let mut shifted = d.clone();
+    shifted.params.insert("shift".into(), s("trigger.cut"));
+    let sb = build(&shifted).unwrap();
+    let cut = Case {
+        trigger: trigger_with(&[("cut", s("250.10"))]),
+        ..case
+    };
+    for seed in 0..200 {
+        let plain = cents(text_field(&only(react(b.as_ref(), &cut, seed)), "amount"));
+        let moved = cents(text_field(&only(react(sb.as_ref(), &cut, seed)), "amount"));
+        assert_eq!(moved, plain + 25_010, "seed {seed}");
+    }
+    let no_cut = Case {
+        trigger: trigger(&[]),
+        ..cut
+    };
+    assert_eq!(
+        react(sb.as_ref(), &no_cut, 7),
+        react(b.as_ref(), &no_cut, 7),
+        "nothing to add"
+    );
+
+    // Whole units with places: 0; the currency of an attribute; none known, silent.
+    let mut whole = d.clone();
+    whole.params.insert("places".into(), n(0.0));
+    whole.params.insert("currency".into(), s("currency"));
+    whole.reads = vec!["currency".into()];
+    let in_eur = Case {
+        def: whole.clone(),
+        view: view_of(&[("currency", s("EUR"))]),
+        trigger: trigger(&[]),
+        reads_one: "currency",
+    };
+    let out = only(react(build(&whole).unwrap().as_ref(), &in_eur, 3));
+    assert!(!text_field(&out, "amount").contains('.'));
+    assert_eq!(text_field(&out, "currency"), "EUR");
+    let none = Case {
+        view: view(&[]),
+        ..in_eur
+    };
+    assert!(react(build(&whole).unwrap().as_ref(), &none, 3).is_empty());
+
+    let mut falling = d.clone();
+    falling.params.insert("q50".into(), n(-30.0));
+    assert!(refused(&falling).contains("never fall"));
+    falling.params.insert("q50".into(), s("-30.00"));
+    assert!(
+        refused(&falling).contains("never fall"),
+        "written as an amount"
+    );
+    let mut fine = d;
+    fine.params.insert("places".into(), n(2.5));
+    assert!(refused(&fine).contains("`places`"));
+}
+
+#[test]
+fn stock_and_flow_within_a_window_leaves_out_a_later_crossing() {
+    // 2,000.00 in the account, a floor of 1,500.00, and 300.00 a month going out: the
+    // floor comes in 1.67 months, so not within the month.
+    let d = def(
+        "stock_flow",
+        Grounding::Rule,
+        event("_t/below"),
+        &["balance", "floor"],
+        &["_t/below"],
+        &[
+            ("stock", s("balance")),
+            ("inflow", s("trigger.amount")),
+            ("threshold", s("floor")),
+            ("within", n(1.0)),
+            ("unit", s("months")),
+        ],
+    );
+    let b = build(&d).unwrap();
+    let month = |balance: &str, flow: &str| Case {
+        def: d.clone(),
+        view: view_of(&[("balance", s(balance)), ("floor", s("1500.00"))]),
+        trigger: trigger_with(&[("amount", s(flow))]),
+        reads_one: "floor",
+    };
+    assert!(react(b.as_ref(), &month("2000.00", "-300.00"), 0).is_empty());
+    // 1,700.00 less 400.00 a month reaches the floor at half a month.
+    assert_eq!(
+        only(react(b.as_ref(), &month("1700.00", "-400.00"), 0)).at,
+        t(AT).plus(kernel::nouns::Span(1_314_000))
+    );
+    let mut open = d.clone();
+    open.params.remove("within");
+    let b = build(&open).unwrap();
+    assert_eq!(
+        only(react(b.as_ref(), &month("2000.00", "-300.00"), 0)).at,
+        t(AT).plus(kernel::nouns::Span(4_380_000)),
+        "with no window, the crossing at 5/3 of a month"
+    );
 }

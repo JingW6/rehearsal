@@ -11,6 +11,8 @@ use kernel::nouns::{Event, EventType, Input, Span, Time, Value};
 use kernel::questions::time_unit;
 use kernel::schema::{BehaviourDef, Grounding, Target};
 
+use crate::decimal::Dec;
+
 /// What a form does with one behaviour definition.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Declaration {
@@ -26,8 +28,12 @@ pub struct Declaration {
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Kind {
     /// A number: given as a number, as the name of an attribute of the behaviour's kind,
-    /// or as `trigger.<field>`, a field of the event it reacts to.
+    /// or as `trigger.<field>`, a field of the event it reacts to. An amount written as a
+    /// plain decimal string, such as `"-1234.50"`, is the number it writes, kept exact.
     Operand,
+    /// A currency: a three-letter code such as `USD`, or read like an operand from an
+    /// attribute or a field of the trigger.
+    Currency,
     /// A length of time in the form's `unit`, given as an operand.
     Time,
     /// One word from a closed list.
@@ -79,7 +85,11 @@ pub(crate) enum Governs {
     Variable,
 }
 
-pub(crate) const UNITS: &[&str] = &["seconds", "minutes", "hours", "days", "weeks"];
+pub(crate) const UNITS: &[&str] = &["seconds", "minutes", "hours", "days", "weeks", "months"];
+
+/// A month, for the forms: a twelfth of a 365-day year, 30 days and 10 hours. Statements
+/// come monthly; their dates move with the calendar, and this length does not.
+pub(crate) const MONTH_SECONDS: i64 = 365 * 86_400 / 12;
 
 /// One form: its name and version, the grounding a behaviour using it has, what it
 /// governs, and its parameters.
@@ -162,14 +172,21 @@ impl Spec {
             };
             match (param.kind, value) {
                 (Kind::Operand | Kind::Time, _) => {
-                    if let Operand::Attribute(attr) = Operand::parse(name, value)? {
-                        reads.insert(attr);
-                    }
+                    let operand = Operand::parse(name, value)?;
                     if matches!(param.kind, Kind::Time) {
                         time_given.get_or_insert(name);
-                        if value.as_number().is_some_and(|n| n < 0.0) {
+                        if operand.constant().is_some_and(|n| n < 0.0) {
                             return Err(format!("`{name}` is a length of time, not below 0"));
                         }
+                    }
+                    if let Operand::Attribute(attr) = operand {
+                        reads.insert(attr);
+                    }
+                }
+                (Kind::Currency, _) => {
+                    if let Currency::Read(Operand::Attribute(attr)) = Currency::parse(name, value)?
+                    {
+                        reads.insert(attr);
                     }
                 }
                 (Kind::Word(words), Value::Text(w)) if words.contains(&w.as_str()) => {}
@@ -233,6 +250,8 @@ fn own_attribute(name: &str) -> Result<(), String> {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Operand {
     Number(f64),
+    /// A constant written as a decimal string, read exactly.
+    Amount(Dec),
     Attribute(String),
     Field(String),
 }
@@ -241,6 +260,9 @@ impl Operand {
     pub fn parse(name: &str, value: &Value) -> Result<Operand, String> {
         match value {
             Value::Number(n) if n.is_finite() => Ok(Operand::Number(*n)),
+            Value::Text(t) if Dec::parse(t).is_some() => {
+                Ok(Operand::Amount(Dec::parse(t).expect("parsed")))
+            }
             Value::Text(t) => match t.strip_prefix("trigger.") {
                 Some(field) if !field.is_empty() => Ok(Operand::Field(field.to_owned())),
                 _ => own_attribute(t).map(|()| Operand::Attribute(t.clone())),
@@ -251,14 +273,73 @@ impl Operand {
         }
     }
 
-    /// Its value now: `None` when the attribute is unknown or the trigger lacks the field.
-    pub fn get(&self, view: &View, trigger: &Event) -> Option<f64> {
+    /// Its value when it is written as a number or an amount, not read when it reacts.
+    pub fn constant(&self) -> Option<f64> {
         match self {
             Operand::Number(n) => Some(*n),
-            Operand::Attribute(a) => view.number(a),
-            Operand::Field(f) => trigger.number(f),
+            Operand::Amount(d) => Some(d.to_f64()),
+            _ => None,
+        }
+    }
+
+    /// What it holds now: `None` when the attribute is unknown or the trigger lacks the
+    /// field.
+    fn value(&self, view: &View, trigger: &Event) -> Option<Value> {
+        match self {
+            Operand::Number(n) => Some(Value::Number(*n)),
+            Operand::Amount(d) => Some(Value::Text(d.to_string())),
+            Operand::Attribute(a) => view.attributes.get(a)?.value.clone(),
+            Operand::Field(f) => trigger.fields.get(f).cloned(),
+        }
+    }
+
+    /// Its value now as a number: `None` when the attribute is unknown, the trigger lacks
+    /// the field, or what it holds is neither a number nor an amount.
+    pub fn get(&self, view: &View, trigger: &Event) -> Option<f64> {
+        match self.value(view, trigger)? {
+            Value::Number(n) => Some(n),
+            Value::Text(t) => Dec::parse(&t).map(|d| d.to_f64()),
+            _ => None,
         }
         .filter(|v| v.is_finite())
+    }
+
+    /// Its value now as an exact amount, for the forms that write money.
+    pub fn amount(&self, view: &View, trigger: &Event) -> Option<Dec> {
+        Dec::of(&self.value(view, trigger)?)
+    }
+}
+
+/// The currency of an amount a form writes.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Currency {
+    Code(String),
+    Read(Operand),
+}
+
+impl Currency {
+    pub fn parse(name: &str, value: &Value) -> Result<Currency, String> {
+        let bad = || {
+            format!("`{name}` is a three-letter code such as USD, an attribute, or trigger.<field>")
+        };
+        match value {
+            Value::Text(t) if kernel::decimal::valid_unit(t) => Ok(Currency::Code(t.clone())),
+            Value::Text(_) => Operand::parse(name, value)
+                .map(Currency::Read)
+                .map_err(|_| bad()),
+            _ => Err(bad()),
+        }
+    }
+
+    /// The code now: `None` when it is unknown or not a three-letter code.
+    pub fn get(&self, view: &View, trigger: &Event) -> Option<String> {
+        match self {
+            Currency::Code(c) => Some(c.clone()),
+            Currency::Read(o) => match o.value(view, trigger)? {
+                Value::Text(t) if kernel::decimal::valid_unit(&t) => Some(t),
+                _ => None,
+            },
+        }
     }
 }
 
@@ -271,6 +352,11 @@ impl Args<'_> {
             .get(name)
             .map(|v| Operand::parse(name, v).expect("checked"))
     }
+    pub fn currency(&self, name: &str) -> Option<Currency> {
+        self.0
+            .get(name)
+            .map(|v| Currency::parse(name, v).expect("checked"))
+    }
     pub fn text(&self, name: &str) -> Option<String> {
         self.0.get(name).and_then(Value::as_text).map(str::to_owned)
     }
@@ -279,7 +365,10 @@ impl Args<'_> {
     }
     /// Seconds in the form's unit, if one is given.
     pub fn unit_seconds(&self) -> f64 {
-        self.text("unit").and_then(|u| time_unit(&u)).unwrap_or(1) as f64
+        match self.text("unit").as_deref() {
+            Some("months") => MONTH_SECONDS as f64,
+            u => u.and_then(time_unit).unwrap_or(1) as f64,
+        }
     }
 }
 
