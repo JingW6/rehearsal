@@ -197,4 +197,5 @@ test("Where data lives exports, takes a snapshot, and deletes everything on the 
   await expect.poll(() => readdirSync(up.data), { timeout: 30_000 }).toEqual([".lock"]);
   expect(readdirSync(keychain)).not.toContain(key);
   await expect(said).toContainText("deletes everything once it has");
+  await shots(page, "main", "delete-done");
 });
