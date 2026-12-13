@@ -26,6 +26,9 @@ commitments = { path = "../commitments" }
 # Package 6.2: `rehearsal audio install` fetches the speech models the inbox reads.
 sources = { path = "../sources" }
 serde_json = "1.0.149"
+# Package 6.3: the folder's key and its recovery phrase, erasure, export and wipe.
+privacy = { path = "../privacy" }
+zeroize = "1.9.2"
 
 [dev-dependencies]
 # The screens' tests write mail dated a minute ago.
@@ -44,3 +47,5 @@ wasm-host = { path = "../wasm-host" }
 scoring = { path = "../scoring" }
 tempfile = "3"
 wat = "1"
+# The skills test reads each skill's frontmatter (package 6.3).
+serde-saphyr = "3.0.0"

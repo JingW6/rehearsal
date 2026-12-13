@@ -20,6 +20,9 @@
 //! - Snapshots: local copies of the database, seven kept.
 //! - Erasure ([`Db::erase`]): content goes from every copy, each row stays with a
 //!   content-free marker, and runs that used the content are marked not replayable.
+//! - Encryption at rest ([`key`], package 6.3): with a key for the folder, the database
+//!   and its snapshots are SQLCipher files and each blob is sealed on its own. A folder
+//!   written before encryption is encrypted in place with [`encrypt_in_place`].
 //!
 //! Erasure is not a kernel verb and is not on `Store`. Library crates reach their own
 //! tables (jobs, the schedule) through [`Db::read_sql`] and [`Db::write_sql`].
@@ -35,9 +38,11 @@ use rusqlite::{Connection, OpenFlags, Transaction};
 
 pub use rusqlite;
 
+mod cipher;
 mod copies;
 mod erase;
 pub mod folder;
+pub mod key;
 mod logs;
 mod migrate;
 mod packs;
@@ -47,6 +52,8 @@ mod retention;
 mod runs;
 mod snapshot;
 
+pub use cipher::{Encrypted, encrypt_in_place};
+pub use copies::read_blob;
 #[cfg(feature = "first-wording")]
 pub use erase::FirstWording;
 pub use erase::{Erased, Target};
@@ -59,6 +66,8 @@ pub use snapshot::SNAPSHOTS_KEPT;
 pub struct Db {
     root: PathBuf,
     conn: Mutex<Connection>,
+    /// The folder's key, when it is encrypted.
+    key: Option<key::Key>,
 }
 
 /// Why a data folder did not open. Nothing was written to it.
@@ -76,6 +85,9 @@ pub enum OpenError {
     Io(String),
     /// SQLite refused something else.
     Sqlite(String),
+    /// The database is encrypted and this folder's key was not found, or does not open
+    /// it.
+    Locked(PathBuf),
 }
 
 impl fmt::Display for OpenError {
@@ -101,6 +113,12 @@ impl fmt::Display for OpenError {
             ),
             OpenError::Io(why) => write!(f, "the data folder could not be opened: {why}"),
             OpenError::Sqlite(why) => write!(f, "the database could not be opened: {why}"),
+            OpenError::Locked(root) => write!(
+                f,
+                "the data in {} is encrypted and its key is not in this computer's keychain. \
+                 Restore the key with your recovery phrase; nothing was changed.",
+                root.display()
+            ),
         }
     }
 }
@@ -132,6 +150,29 @@ pub(crate) fn refuse<T>(why: impl Into<String>) -> Result<T, StoreError> {
     Err(StoreError(why.into()))
 }
 
+/// The hex SHA-256 of some bytes: the name a blob of them is kept under.
+pub fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    copies::hex(&Sha256::digest(bytes))
+}
+
+/// Whether a table is the store's own: made by its migrations, or a kind's projection.
+/// [`Db::erase`] reaches these; package 6.3's erasure reaches every other table.
+pub fn is_own_table(name: &str) -> bool {
+    static OWN: std::sync::OnceLock<std::collections::BTreeSet<String>> =
+        std::sync::OnceLock::new();
+    let own = OWN.get_or_init(|| {
+        let made = || -> rusqlite::Result<std::collections::BTreeSet<String>> {
+            let mut conn = Connection::open_in_memory()?;
+            migrate::up(&mut conn)?;
+            let mut q = conn.prepare("SELECT name FROM sqlite_schema WHERE type = 'table'")?;
+            q.query_map([], |r| r.get(0))?.collect()
+        };
+        made().expect("the store's migrations run in memory")
+    });
+    name.starts_with("kind:") || own.contains(name)
+}
+
 /// The settings every connection to a store file runs with: deleted content is
 /// overwritten with zeros, so erasure leaves no text in free pages; the rollback journal
 /// is deleted at each commit; foreign keys hold.
@@ -150,6 +191,7 @@ impl Db {
             return Err(OpenError::Exists(root.to_path_buf()));
         }
         folder::make(root).map_err(|e| OpenError::Io(e.to_string()))?;
+        let key = key::find(root).map_err(OpenError::Io)?;
         let mut conn = Connection::open_with_flags(
             &path,
             OpenFlags::SQLITE_OPEN_READ_WRITE
@@ -157,11 +199,15 @@ impl Db {
                 | OpenFlags::SQLITE_OPEN_NO_MUTEX,
         )
         .map_err(sqlite_open)?;
+        if let Some(key) = &key {
+            cipher::apply(&conn, key).map_err(sqlite_open)?;
+        }
         configure(&conn).map_err(sqlite_open)?;
         migrate::up(&mut conn).map_err(sqlite_open)?;
         Ok(Db {
             root: root.to_path_buf(),
             conn: Mutex::new(conn),
+            key,
         })
     }
 
@@ -188,6 +234,24 @@ impl Db {
         };
         let mut conn = Connection::open_with_flags(path, access | OpenFlags::SQLITE_OPEN_NO_MUTEX)
             .map_err(sqlite_open)?;
+        let key = if cipher::is_plain(path).map_err(|e| OpenError::Io(e.to_string()))? {
+            None
+        } else {
+            let key = key::find(root)
+                .map_err(OpenError::Io)?
+                .ok_or_else(|| OpenError::Locked(root.to_path_buf()))?;
+            cipher::apply(&conn, &key).map_err(sqlite_open)?;
+            // A wrong key reads as a file that is not a database.
+            if conn
+                .query_row("SELECT count(*) FROM sqlite_schema", [], |r| {
+                    r.get::<_, i64>(0)
+                })
+                .is_err()
+            {
+                return Err(OpenError::Locked(root.to_path_buf()));
+            }
+            Some(key)
+        };
         // Reads only, until both checks pass.
         let found = migrate::version(&conn).map_err(|e| OpenError::Corrupt(vec![e.to_string()]))?;
         if found > SCHEMA_VERSION {
@@ -207,7 +271,25 @@ impl Db {
         Ok(Db {
             root: root.to_path_buf(),
             conn: Mutex::new(conn),
+            key,
         })
+    }
+
+    /// Whether the database is encrypted.
+    pub fn encrypted(&self) -> Result<bool, StoreError> {
+        Ok(self.key.is_some())
+    }
+
+    /// Open another database file of this folder, a snapshot or a copy, with the folder's
+    /// key if it is encrypted. For a library crate that keeps its own rows in snapshots.
+    pub fn open_copy(&self, path: &Path) -> Result<Connection, StoreError> {
+        let conn = cipher::open_file(path, self.key.as_ref())?;
+        configure(&conn).sql()?;
+        Ok(conn)
+    }
+
+    pub(crate) fn key(&self) -> Option<&key::Key> {
+        self.key.as_ref()
     }
 
     /// The data folder.

@@ -8,11 +8,9 @@
 //!
 //! The command that asks for this is package 6.3's.
 
-use std::path::Path;
-
 use kernel::nouns::EntityId;
 use store::Target;
-use store::rusqlite::{Connection, OpenFlags, Transaction};
+use store::rusqlite::{Connection, Transaction};
 
 use crate::episode::item;
 use crate::tables::LAST;
@@ -105,15 +103,12 @@ fn erase_rows(tx: &Transaction, who: &str) -> store::rusqlite::Result<Erased> {
     })
 }
 
-/// Erase the library's rows about a person in a snapshot file. True when it held any.
-fn erase_snapshot(path: &Path, who: &str) -> std::result::Result<bool, store::rusqlite::Error> {
-    let mut conn = Connection::open_with_flags(
-        path,
-        OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-    )?;
-    conn.pragma_update_and_check(None, "journal_mode", "DELETE", |r| r.get::<_, String>(0))?;
-    conn.pragma_update(None, "secure_delete", "ON")?;
-    conn.pragma_update(None, "foreign_keys", "ON")?;
+/// Erase the library's rows about a person in a snapshot file, opened with the folder's
+/// key when it is encrypted (package 6.3). True when it held any.
+fn erase_snapshot(
+    mut conn: Connection,
+    who: &str,
+) -> std::result::Result<bool, store::rusqlite::Error> {
     let have: bool = conn.query_row(
         "SELECT count(*) = 1 FROM sqlite_schema WHERE name = ?1",
         [LAST],
@@ -136,7 +131,8 @@ impl Memory<'_> {
         let store = self.db.erase(&Target::Entity(who.clone()))?;
         let mut snapshots = 0;
         for path in self.db.snapshots()? {
-            let held = erase_snapshot(&path, who.as_str())
+            let conn = self.db.open_copy(&path)?;
+            let held = erase_snapshot(conn, who.as_str())
                 .map_err(|e| MemoryError::Store(format!("{}: {e}", path.display())))?;
             snapshots += usize::from(held);
         }

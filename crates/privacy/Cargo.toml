@@ -1,6 +1,6 @@
 [package]
 name = "privacy"
-description = "Who and what may be read: each source's marks (work, sensitive), whether it is on, and its scope: block rules first, then the allow-list, per person and per channel."
+description = "Who and what may be read (each source's marks, whether it is on, and its scope), and what leaves nothing behind: the folder's key, erasure, export, wipe and retention."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,6 +8,28 @@ publish.workspace = true
 
 [dependencies]
 kernel = { path = "../kernel" }
-store = { path = "../store" }
+# The SQLCipher build: a folder's key is only used with it (package 6.3).
+store = { path = "../store", features = ["encryption"] }
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.149"
+# Package 6.3: the folder's key in the system keychain, and its recovery phrase.
+keyring = "4.2.0"
+bip39 = "3.0.0"
+zeroize = "1.9.2"
+# Package 6.3: erasure reaches the memory library and rebuilds cards; exports are sealed.
+memory = { path = "../memory" }
+aho-corasick = "1.1.5"
+chacha20poly1305 = "0.10.1"
+getrandom = "0.3.4"
+sha2 = "0.11.0"
+
+[features]
+# Package 6.3: the rules as first worded, for the property tests of `[Erase]`.
+first-wording = ["store/first-wording"]
+
+[dev-dependencies]
+# The tests turn the first-wording switches on; the app never does.
+privacy = { path = ".", features = ["first-wording"] }
+store = { path = "../store", features = ["encryption", "first-wording"] }
+memory = { path = "../memory" }
+spec = { path = "../../spec" }

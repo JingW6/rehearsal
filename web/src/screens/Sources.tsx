@@ -8,11 +8,74 @@ import { StateBadge } from "../parts/Badge";
 import { Table } from "../parts/Table";
 import { connectors, LiveSource } from "./LiveSource";
 import { Figures } from "../parts/Lists";
+import { AskTwice, post, useErase, type Asked } from "./erase";
 
 /**
- * Export is one click. Delete asks twice and shows what will go. Served live, neither is
- * offered until it works (package 6.3): a screen offers only what it can do.
+ * Served live (package 6.3): export and a snapshot are one click each. Delete asks the
+ * server what would go, shows it, and deletes only on the second press; the server then
+ * stops and deletes the folder and its key.
  */
+function LiveHome({ d }: { d: DataHome }) {
+  const { busy, run, note } = useErase();
+  const [asked, setAsked] = useState<Asked | null>(null);
+  const del = useRef<HTMLButtonElement>(null);
+  const keep = useRef<HTMLButtonElement>(null);
+  const close = () => {
+    setAsked(null);
+    setTimeout(() => del.current?.focus());
+  };
+  return (
+    <>
+      <Figures figures={d.figures} />
+      <div className="hr" />
+      <div className="actions">
+        <button className="btn btn-s" type="button" disabled={busy} onClick={() => run(async () => (await post<{ line: string }>("/privacy/export")).line)}>
+          Export everything
+        </button>
+        <button className="btn btn-s" type="button" disabled={busy} onClick={() => run(async () => (await post<{ line: string }>("/privacy/snapshot")).line)}>
+          Take a snapshot
+        </button>
+        <button
+          ref={del}
+          className="btn btn-s"
+          type="button"
+          disabled={busy}
+          aria-expanded={asked !== null}
+          onClick={() =>
+            run(async () => {
+              setAsked(await post<Asked>("/privacy/wipe/plan"));
+              return null;
+            })
+          }
+        >
+          Delete everything
+        </button>
+      </div>
+      {asked && (
+        <AskTwice
+          id="del"
+          question="This deletes, with no way back:"
+          lines={asked.lines}
+          keep="Keep everything"
+          go="Delete everything for good"
+          keepRef={keep}
+          busy={busy}
+          onKeep={close}
+          onGo={() =>
+            run(async () => {
+              const done = await post<{ lines: string[] }>("/privacy/wipe", { token: asked.token });
+              setAsked(null);
+              return done.lines.join(" ");
+            })
+          }
+        />
+      )}
+      {note}
+    </>
+  );
+}
+
+/** Export is one click. Delete asks twice and shows what will go. */
 function Home({ d, live }: { d: DataHome; live: boolean }) {
   const [asking, setAsking] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -22,7 +85,7 @@ function Home({ d, live }: { d: DataHome; live: boolean }) {
     setAsking(false);
     setTimeout(() => del.current?.focus());
   };
-  if (live) return <Figures figures={d.figures} />;
+  if (live) return <LiveHome d={d} />;
   return (
     <>
       <Figures figures={d.figures} />

@@ -53,6 +53,9 @@ pub fn routes() -> Vec<RouteModule> {
         server::code_routes::routes(),
         // 6.2 · the inbox: /inbox, a file, a path, a link or text in, and your answers.
         server::inbox_routes::routes(),
+        // 6.3 · privacy: forget, purge, export, snapshot and wipe, each erasure asked
+        // twice, from the CLI and from Sources · Where data lives.
+        server::privacy_routes::routes(),
     ]
 }
 
@@ -82,6 +85,10 @@ pub fn commands() -> Vec<CommandModule> {
         crate::answer::module(),
         // 6.2 · the inbox: audio install. `add` takes links and text through the inbox.
         crate::inbox::module(),
+        // 6.3 · privacy and packaging: forget, purge, export, snapshot, wipe; service
+        // install.
+        crate::privacy::module(),
+        crate::service::module(),
     ]
 }
 
@@ -116,5 +123,7 @@ pub fn jobs() -> Vec<JobModule> {
         // 6.2 · the inbox: sweep inbox/, transcribe waiting recordings and discard
         // proposals 30 days old, every 30 minutes in the sync stage.
         ingest::inbox::sweep::module::<server::inbox_routes::Live>(),
+        // 6.3 · privacy: each source's retention period, daily.
+        server::privacy_routes::jobs(),
     ]
 }

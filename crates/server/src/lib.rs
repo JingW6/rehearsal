@@ -53,6 +53,7 @@ pub mod intake_routes;
 pub mod judge_routes;
 pub mod money;
 pub mod pack_routes;
+pub mod privacy_routes;
 pub mod rehearse;
 pub mod remember;
 mod routes;

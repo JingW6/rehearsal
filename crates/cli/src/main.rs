@@ -12,6 +12,8 @@ use std::process::ExitCode;
 use server::commands::{Commands, Context};
 
 fn main() -> ExitCode {
+    // Package 6.3: a folder's key is kept in this computer's keychain.
+    privacy::keys::install();
     let commands = match Commands::new(cli::modules::commands()) {
         Ok(commands) => commands,
         Err(e) => {

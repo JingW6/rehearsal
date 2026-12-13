@@ -20,8 +20,8 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use kernel::api::StoreError;
-use kernel::nouns::EntityId;
-use rusqlite::{Connection, OpenFlags, Transaction, params};
+use kernel::nouns::{EntityId, EventId};
+use rusqlite::{Transaction, params};
 
 use crate::logs::EVENT_TABLES;
 use crate::project::refresh_entities;
@@ -32,6 +32,12 @@ use crate::{Db, Sql, configure, copies, migrate, refuse};
 pub enum Target {
     /// "Forget this person": everything about one entity.
     Entity(EntityId),
+    /// Observed records, with every version of each: "purge this source", or what a
+    /// source's retention period has passed (package 6.3). Their content goes with the
+    /// copies only they held; forecasts whose question or settlement cites them lose
+    /// their text; beliefs drawn from them are marked; runs whose history held them are
+    /// not replayable. The people they name stay.
+    Records(BTreeSet<EventId>),
 }
 
 /// What an erasure did.
@@ -104,7 +110,7 @@ impl Db {
         let mut done = Erased::default();
         if !w.copies_remain {
             for snapshot in self.snapshots()? {
-                if erase_file(&snapshot, target, w)? {
+                if erase_file(&snapshot, self.key(), target, w)? {
                     done.snapshots += 1;
                 }
             }
@@ -122,12 +128,13 @@ impl Db {
 }
 
 /// Erase in a snapshot file. True when it held anything to erase.
-fn erase_file(path: &Path, target: &Target, w: Wording) -> Result<bool, StoreError> {
-    let mut conn = Connection::open_with_flags(
-        path,
-        OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-    )
-    .sql()?;
+fn erase_file(
+    path: &Path,
+    key: Option<&crate::key::Key>,
+    target: &Target,
+    w: Wording,
+) -> Result<bool, StoreError> {
+    let mut conn = crate::cipher::open_file(path, key)?;
     if migrate::version(&conn).sql()? > migrate::SCHEMA_VERSION {
         return refuse(format!("{} was written by a newer version", path.display()));
     }
@@ -159,24 +166,37 @@ fn erase_rows(
     target: &Target,
     w: Wording,
 ) -> Result<(Erased, Vec<String>), StoreError> {
-    let Target::Entity(who) = target;
-    let who = who.as_str();
+    let who: Option<&str> = match target {
+        Target::Entity(who) => Some(who.as_str()),
+        Target::Records(_) => None,
+    };
     let mut done = Erased::default();
 
-    // Event rows that name them, in each log.
-    let naming = |table: &str| {
-        seqs(
-            tx,
-            &format!(
-                "SELECT seq FROM {table} WHERE erased = 0
-                 AND EXISTS (SELECT 1 FROM json_each({table}.entities) WHERE value = ?1)"
-            ),
-            who,
-        )
-    };
+    // Event rows that name them, in each log; or the records asked for.
     let mut events: Vec<(&str, BTreeSet<i64>)> = Vec::new();
-    for table in EVENT_TABLES {
-        events.push((table, naming(table)?));
+    match target {
+        Target::Entity(who) => {
+            for table in EVENT_TABLES {
+                let found = seqs(
+                    tx,
+                    &format!(
+                        "SELECT seq FROM {table} WHERE erased = 0
+                         AND EXISTS (SELECT 1 FROM json_each({table}.entities) WHERE value = ?1)"
+                    ),
+                    who.as_str(),
+                )?;
+                events.push((table, found));
+            }
+        }
+        Target::Records(ids) => {
+            let ids: Vec<&str> = ids.iter().map(EventId::as_str).collect();
+            let found = seqs(
+                tx,
+                &format!("SELECT seq FROM observed WHERE erased = 0 AND id {IN}"),
+                &serde_json::to_string(&ids).sql()?,
+            )?;
+            events.push((EVENT_TABLES[0], found));
+        }
     }
     // Every version of an observed record goes with it.
     let observed = &mut events[0].1;
@@ -210,26 +230,48 @@ fn erase_rows(
         for id in found {
             others.insert(id.sql()?);
         }
-        others.remove(who);
+        if let Some(who) = who {
+            others.remove(who);
+        }
     }
 
-    let forecasts = seqs(
-        tx,
-        "SELECT seq FROM forecasts WHERE erased = 0 AND subject = ?1",
-        who,
-    )?;
+    let forecasts = match who {
+        Some(who) => seqs(
+            tx,
+            "SELECT seq FROM forecasts WHERE erased = 0 AND subject = ?1",
+            who,
+        )?,
+        // A forecast whose question was asked by one of the records, or whose
+        // settlement cites one.
+        None => seqs(
+            tx,
+            &format!(
+                "WITH gone AS (SELECT id FROM observed WHERE seq {IN})
+                 SELECT seq FROM forecasts WHERE erased = 0 AND (
+                   json_extract(question, '$.stimulus') IN gone OR id IN (
+                     SELECT forecast FROM resolutions, json_each(resolutions.cites) j
+                       WHERE j.value IN gone
+                     UNION SELECT forecast FROM corrections, json_each(corrections.cites) j
+                       WHERE j.value IN gone))"
+            ),
+            &records,
+        )?,
+    };
     let forecast_list = list(&forecasts);
-    let about: bool = tx
-        .query_row(
-            "SELECT EXISTS (SELECT 1 FROM beliefs WHERE about = ?1)
-                 OR EXISTS (SELECT 1 FROM runs WHERE subject = ?1)
-                 OR EXISTS (SELECT 1 FROM jobs WHERE subject = ?1)
-                 OR EXISTS (SELECT 1 FROM entities WHERE id = ?1)
-                 OR EXISTS (SELECT 1 FROM relations WHERE from_entity = ?1 OR to_entity = ?1)",
-            [who],
-            |r| r.get(0),
-        )
-        .sql()?;
+    let about: bool = match who {
+        Some(who) => tx
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM beliefs WHERE about = ?1)
+                     OR EXISTS (SELECT 1 FROM runs WHERE subject = ?1)
+                     OR EXISTS (SELECT 1 FROM jobs WHERE subject = ?1)
+                     OR EXISTS (SELECT 1 FROM entities WHERE id = ?1)
+                     OR EXISTS (SELECT 1 FROM relations WHERE from_entity = ?1 OR to_entity = ?1)",
+                [who],
+                |r| r.get(0),
+            )
+            .sql()?,
+        None => false,
+    };
     if events.iter().all(|(_, s)| s.is_empty()) && forecasts.is_empty() && !about {
         return Ok((done, Vec::new()));
     }
@@ -261,12 +303,30 @@ fn erase_rows(
             )
             .sql()?;
     }
+    // Beliefs drawn from the records, when records are what is erased.
+    let drawn: BTreeSet<i64> = match who {
+        Some(_) => BTreeSet::new(),
+        None => seqs(
+            tx,
+            &format!(
+                "SELECT b.seq FROM beliefs b, json_each(b.evidence) e
+                 WHERE b.erased = 0 AND e.value IN (SELECT id FROM observed WHERE seq {IN})"
+            ),
+            &records,
+        )?,
+    };
 
     done.records = events.iter().map(|(_, s)| s.len()).sum();
     if w.append_only {
         // As first worded: the rows stay as they were.
     } else if w.delete_rows {
-        done.ledger = delete_rows(tx, &events, &forecast_list, &of_forecasts, who)?;
+        done.ledger = delete_rows(
+            tx,
+            &events,
+            &forecast_list,
+            &of_forecasts,
+            who.unwrap_or(""),
+        )?;
     } else {
         for (table, set) in &events {
             tx.execute(
@@ -281,40 +341,17 @@ fn erase_rows(
         done.ledger = erase_ledger(tx, &forecast_list)?;
         done.beliefs = tx
             .execute(
-                "UPDATE beliefs SET about = NULL, erased = 1, estimate = CASE
-                   WHEN json_type(estimate) = 'text' THEN '\"\"' ELSE estimate END
-                 WHERE about = ?1",
-                [who],
+                &format!(
+                    "UPDATE beliefs SET about = NULL, erased = 1, estimate = CASE
+                       WHEN json_type(estimate) = 'text' THEN '\"\"' ELSE estimate END
+                     WHERE about = ?1 OR seq IN (SELECT value FROM json_each(?2))"
+                ),
+                params![who, list(&drawn)],
             )
             .sql()?;
-        tx.execute(
-            "UPDATE runs SET subject = NULL, choice = NULL WHERE subject = ?1",
-            [who],
-        )
-        .sql()?;
-        tx.execute(
-            "UPDATE jobs SET subject = NULL, input = NULL WHERE subject = ?1",
-            [who],
-        )
-        .sql()?;
-        let registered = seqs(tx, "SELECT seq FROM entities WHERE id = ?1", who)?;
-        tx.execute(
-            "UPDATE entities SET id = NULL, keys = '{}', stated = '{}', erased = 1 WHERE id = ?1",
-            [who],
-        )
-        .sql()?;
-        for seq in registered {
-            crate::project::refresh_registration(tx, seq)?;
+        if let Some(who) = who {
+            erase_entity(tx, who)?;
         }
-        // Relations at either end: their id goes, the row stays, marked.
-        tx.execute(
-            "UPDATE relations SET erased = 1,
-               from_entity = CASE WHEN from_entity = ?1 THEN NULL ELSE from_entity END,
-               to_entity = CASE WHEN to_entity = ?1 THEN NULL ELSE to_entity END
-             WHERE from_entity = ?1 OR to_entity = ?1",
-            [who],
-        )
-        .sql()?;
     }
 
     // The copies inside the database: the index and the vectors.
@@ -344,6 +381,40 @@ fn erase_rows(
     refresh_entities(tx, &others)?;
     let blobs = if w.copies_remain { Vec::new() } else { blobs };
     Ok((done, blobs))
+}
+
+/// The entity's own rows: the runs and jobs about them, their registration and their
+/// relations. Ids go; each row stays, marked.
+fn erase_entity(tx: &Transaction, who: &str) -> Result<(), StoreError> {
+    tx.execute(
+        "UPDATE runs SET subject = NULL, choice = NULL WHERE subject = ?1",
+        [who],
+    )
+    .sql()?;
+    tx.execute(
+        "UPDATE jobs SET subject = NULL, input = NULL WHERE subject = ?1",
+        [who],
+    )
+    .sql()?;
+    let registered = seqs(tx, "SELECT seq FROM entities WHERE id = ?1", who)?;
+    tx.execute(
+        "UPDATE entities SET id = NULL, keys = '{}', stated = '{}', erased = 1 WHERE id = ?1",
+        [who],
+    )
+    .sql()?;
+    for seq in registered {
+        crate::project::refresh_registration(tx, seq)?;
+    }
+    // Relations at either end: their id goes, the row stays, marked.
+    tx.execute(
+        "UPDATE relations SET erased = 1,
+           from_entity = CASE WHEN from_entity = ?1 THEN NULL ELSE from_entity END,
+           to_entity = CASE WHEN to_entity = ?1 THEN NULL ELSE to_entity END
+         WHERE from_entity = ?1 OR to_entity = ?1",
+        [who],
+    )
+    .sql()?;
+    Ok(())
 }
 
 /// Redact ledger text and mark scores while retaining numeric history.

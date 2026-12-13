@@ -1,4 +1,12 @@
 import { defineConfig, devices } from "@playwright/test";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+// A server keeps its data folder's key in the system keychain (package 6.3). Every
+// server these tests start keeps it as a file in a scratch folder instead, so no test
+// touches this computer's keychain.
+process.env.REHEARSAL_KEYCHAIN ??= mkdtempSync(join(tmpdir(), "rehearsal-keychain-"));
 
 // The screens served by the app's own server (package 2.4), on real data: each test
 // starts the example server `live_screens` (crates/server/examples) on a fresh data

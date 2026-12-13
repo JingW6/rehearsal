@@ -6,7 +6,7 @@ mod derived;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
-use std::io::{BufReader, Read};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use kernel::api::{Cut, LogId, Row, Store};
@@ -61,13 +61,22 @@ fn digest(path: &Path) -> Result<String> {
     Ok(hex(&hash.finalize()))
 }
 
+/// The hash of what a blob holds: sealed blobs are opened with the folder's key first
+/// (package 6.3).
+fn blob_digest(root: &Path, hash: &str) -> Result<String> {
+    let bytes = store::read_blob(root, hash)?.ok_or_else(|| error("a blob is missing"))?;
+    Ok(hex(&Sha256::digest(&bytes)))
+}
+
 fn original_blob(db: &Db, hash: &str, event: &Event) -> Result<bool> {
     let path = db.root().join(folder::BLOBS).join(hash);
     if !path.try_exists().map_err(error)? || !path.symlink_metadata().map_err(error)?.is_file() {
         return Ok(false);
     }
-    let file = BufReader::new(File::open(path).map_err(error)?);
-    Ok(!serde_json::from_reader::<_, Event>(file)
+    let Some(bytes) = store::read_blob(db.root(), hash)? else {
+        return Ok(false);
+    };
+    Ok(!serde_json::from_slice::<Event>(&bytes)
         .is_ok_and(|e| e.id == event.id && !e.fields.contains_key("raw_ref")))
 }
 
@@ -186,7 +195,9 @@ impl Inventory {
         for hash in &candidates {
             let path = root.join(folder::BLOBS).join(hash);
             if path.try_exists().map_err(error)? {
-                if !path.symlink_metadata().map_err(error)?.is_file() || digest(&path)? != *hash {
+                if !path.symlink_metadata().map_err(error)?.is_file()
+                    || blob_digest(root, hash)? != *hash
+                {
                     return Err(error("a blob does not match its content address"));
                 }
                 plan.blobs.insert(hash.clone());
@@ -335,12 +346,22 @@ impl Inventory {
             }
             db.retire_archives(&self.originals, &kept, &changes.erase, derived::purge)?;
         }
-        for (path, hash) in self.inbox.into_iter().chain(
-            self.blobs
-                .into_iter()
-                .map(|hash| (root.join(folder::BLOBS).join(&hash), hash)),
-        ) {
-            if !path.symlink_metadata().map_err(error)?.is_file() || digest(&path)? != hash {
+        for (path, hash, blob) in self
+            .inbox
+            .into_iter()
+            .map(|(path, hash)| (path, hash, false))
+            .chain(
+                self.blobs
+                    .into_iter()
+                    .map(|hash| (root.join(folder::BLOBS).join(&hash), hash, true)),
+            )
+        {
+            let found = if blob {
+                blob_digest(root, &hash)?
+            } else {
+                digest(&path)?
+            };
+            if !path.symlink_metadata().map_err(error)?.is_file() || found != hash {
                 return Err(error("a file changed during cleanup, review again"));
             }
             fs::remove_file(path).map_err(error)?;

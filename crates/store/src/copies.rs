@@ -3,13 +3,15 @@
 
 use std::fs;
 use std::io::Write;
+use std::path::Path;
 
 use kernel::api::StoreError;
 use kernel::nouns::EventId;
 use rusqlite::{OptionalExtension, Transaction, params};
 use sha2::{Digest, Sha256};
 
-use crate::{Db, Sql, folder, refuse};
+use crate::key::Key;
+use crate::{Db, Sql, cipher, folder, refuse};
 
 pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
@@ -47,24 +49,37 @@ impl Db {
         if !path.exists() {
             fs::create_dir_all(&dir).map_err(|e| StoreError(e.to_string()))?;
             let partial = dir.join(format!(".{hash}.partial"));
+            // With a key, the file holds the blob sealed (package 6.3).
+            let written = match self.key() {
+                Some(key) => cipher::seal(key, &hash, bytes)?,
+                None => bytes.to_vec(),
+            };
             // Never truncate an existing inode: it could be a link to the
             // external original. A crashed writer may have left a prefix.
             if partial
                 .try_exists()
                 .map_err(|e| StoreError(e.to_string()))?
             {
-                if !partial
-                    .symlink_metadata()
-                    .is_ok_and(|m| m.is_file() && m.len() <= bytes.len() as u64)
-                    || !bytes
-                        .starts_with(&fs::read(&partial).map_err(|e| StoreError(e.to_string()))?)
-                {
+                let regular = partial.symlink_metadata().is_ok_and(|m| m.is_file());
+                let leftover = if self.key().is_some() {
+                    // A sealed prefix cannot be compared: its nonce was random.
+                    regular
+                } else {
+                    regular
+                        && partial
+                            .symlink_metadata()
+                            .is_ok_and(|m| m.len() <= bytes.len() as u64)
+                        && bytes.starts_with(
+                            &fs::read(&partial).map_err(|e| StoreError(e.to_string()))?,
+                        )
+                };
+                if !leftover {
                     return refuse("unexpected file at the blob staging path");
                 }
                 fs::remove_file(&partial).map_err(|e| StoreError(e.to_string()))?;
             }
             let mut file = fs::File::create_new(&partial).map_err(|e| StoreError(e.to_string()))?;
-            file.write_all(bytes)
+            file.write_all(&written)
                 .and_then(|()| file.sync_all())
                 .map_err(|e| StoreError(e.to_string()))?;
             fs::rename(&partial, &path).map_err(|e| StoreError(e.to_string()))?;
@@ -92,11 +107,7 @@ impl Db {
         if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
             return refuse(format!("`{hash}` is not a blob name"));
         }
-        match fs::read(self.root().join(folder::BLOBS).join(hash)) {
-            Ok(bytes) => Ok(Some(bytes)),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-            Err(e) => Err(StoreError(e.to_string())),
-        }
+        read(self.root(), self.key(), hash)
     }
 
     /// Delete the files of blobs erasure marked: an erasure that stopped between its
@@ -153,6 +164,25 @@ impl Db {
             rows.collect()
         })
     }
+}
+
+/// A blob's bytes, unsealed with the folder's key when it is sealed.
+fn read(root: &Path, key: Option<&Key>, hash: &str) -> Result<Option<Vec<u8>>, StoreError> {
+    match fs::read(root.join(folder::BLOBS).join(hash)) {
+        Ok(bytes) => cipher::unseal(key, hash, bytes).map(Some),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(StoreError(e.to_string())),
+    }
+}
+
+/// A blob's bytes, for a tool that inspects a folder without opening its database: the
+/// folder's key is looked for as [`crate::key::find`] does.
+pub fn read_blob(root: &Path, hash: &str) -> Result<Option<Vec<u8>>, StoreError> {
+    if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return refuse(format!("`{hash}` is not a blob name"));
+    }
+    let key = crate::key::find(root).map_err(StoreError)?;
+    read(root, key.as_ref(), hash)
 }
 
 pub(crate) fn remove_blob(db: &Db, hash: &str) -> Result<(), StoreError> {

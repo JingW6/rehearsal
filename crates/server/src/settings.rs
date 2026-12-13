@@ -1,6 +1,7 @@
 //! Settings: `settings.toml` in the data folder (design §09, row "Settings"; §11, `set`).
 //! It holds the daily limit, batch times, the weekly review's time, endpoints per source,
-//! budget, working hours and notifications. There is no settings screen: the file is
+//! budget, working hours, notifications, and how long each source's records are kept
+//! (package 6.3). There is no settings screen: the file is
 //! edited by hand or with `rehearsal set <key> <value>`, and the server reads it at start
 //! and whenever it changes.
 //!
@@ -63,6 +64,9 @@ pub struct Settings {
     pub budget: Budget,
     /// The model endpoint for each source, by the source's name.
     pub endpoints: BTreeMap<String, String>,
+    /// Package 6.3: how many days each source's records are kept, by the source's name.
+    /// A source not listed keeps everything.
+    pub retention: BTreeMap<String, u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -165,6 +169,7 @@ impl Default for Settings {
                 .into_iter()
                 .map(|(k, v)| (k.to_owned(), v.to_owned()))
                 .collect(),
+            retention: BTreeMap::new(),
         }
     }
 }
@@ -326,6 +331,8 @@ enum Kind {
     Review,
     Dollars,
     Endpoint,
+    /// A number of days, such as `90d`, or `off`.
+    Period,
 }
 
 /// Every key, by section. The `endpoints` section takes any source's name.
@@ -344,14 +351,19 @@ const KEYS: &[(&str, &str, Kind)] = &[
 ];
 
 const ENDPOINTS: &str = "endpoints";
+/// Package 6.3: a source's retention period. Like `endpoints`, it takes any source's name.
+const RETENTION: &str = "retention";
 
 fn is_section(name: &str) -> bool {
-    name == ENDPOINTS || KEYS.iter().any(|(section, _, _)| *section == name)
+    name == ENDPOINTS || name == RETENTION || KEYS.iter().any(|(section, _, _)| *section == name)
 }
 
 fn kind_of(section: &str, key: &str) -> Option<Kind> {
     if section == ENDPOINTS {
         return is_source_name(key).then_some(Kind::Endpoint);
+    }
+    if section == RETENTION {
+        return is_source_name(key).then_some(Kind::Period);
     }
     KEYS.iter()
         .find(|(s, k, _)| *s == section && *k == key)
@@ -369,6 +381,7 @@ fn is_source_name(name: &str) -> bool {
 pub fn known_keys() -> Vec<String> {
     let mut keys: Vec<String> = KEYS.iter().map(|(s, k, _)| format!("{s}.{k}")).collect();
     keys.push(format!("{ENDPOINTS}.<source>"));
+    keys.push(format!("{RETENTION}.<source>"));
     keys
 }
 
@@ -437,6 +450,12 @@ fn apply(s: &mut Settings, section: &str, key: &str, kind: Kind, v: &Value) -> R
         (ENDPOINTS, source) => {
             debug_assert_eq!(kind, Kind::Endpoint);
             s.endpoints.insert(source.to_owned(), endpoint(v)?);
+        }
+        (RETENTION, source) => {
+            debug_assert_eq!(kind, Kind::Period);
+            if let Some(days) = period(v)? {
+                s.retention.insert(source.to_owned(), days);
+            }
         }
         _ => unreachable!("every known key is applied"),
     }
@@ -512,6 +531,24 @@ fn endpoint(v: &Value) -> Result<String, String> {
             "must name an endpoint, such as \"local\", not {}",
             shown(v)
         )),
+    }
+}
+
+/// Days, from `"90d"`, or `None` for `"off"`.
+fn period(v: &Value) -> Result<Option<u32>, String> {
+    let bad = || {
+        format!(
+            "must be a number of days such as \"90d\", or \"off\", not {}",
+            shown(v)
+        )
+    };
+    let text = v.as_str().ok_or_else(bad)?.trim();
+    if text == "off" {
+        return Ok(None);
+    }
+    match text.strip_suffix('d').and_then(|n| n.parse::<u32>().ok()) {
+        Some(days) if days > 0 => Ok(Some(days)),
+        _ => Err(bad()),
     }
 }
 
@@ -623,6 +660,11 @@ fn value_of(kind: Kind, text: &str) -> Result<Value, String> {
             Value::Array(array)
         }
         Kind::Dollars => Value::from(Usd::parse(text)?.as_cents() as f64 / 100.0),
+        Kind::Period => {
+            let v = Value::from(text);
+            period(&v)?;
+            v
+        }
         Kind::Endpoint => {
             if text.is_empty() || text.chars().any(char::is_control) {
                 return Err(format!(

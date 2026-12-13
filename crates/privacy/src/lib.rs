@@ -24,6 +24,12 @@
 
 #![forbid(unsafe_code)]
 
+pub mod confirm;
+pub mod erase;
+pub mod exports;
+pub mod keys;
+pub mod wipe;
+
 use std::fmt;
 
 use kernel::api::StoreError;
