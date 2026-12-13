@@ -118,6 +118,7 @@ test("Forget this person asks twice, shows what will go, and erases only on the 
 
   await page.goto("/world/person/maya");
   await expect(page.locator("main[data-ready='true']")).toBeVisible();
+  await page.getByText("Manage card", { exact: true }).click();
   const forget = page.getByRole("button", { name: "Forget this person" });
   await forget.click();
   const ask = page.getByRole("alertdialog");

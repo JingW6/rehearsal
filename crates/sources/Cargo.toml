@@ -3,6 +3,7 @@ name = "sources"
 description = "One reader per source. files/: importers for exports and files, behind the kernel's Source trait."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

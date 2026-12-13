@@ -1,15 +1,130 @@
 import { useState } from "react";
 import { Panel } from "../../parts/Panel";
-import { key, pretty, useRemote } from "./shared";
+import { AgentRequest } from "../../parts/AgentRequest";
+import { key, pretty, sentence, useRemote } from "./shared";
 
 type Counts = { text: string; helped: number; harmed: number };
-type Library = {
-  statements: (Counts & { id: string; kind: string; label: string; name: string; passage?: string; state: string; title: string })[];
+export type Library = {
+  statements: (Counts & {
+    id: string;
+    kind: keyof typeof mapping;
+    label: string;
+    name: string;
+    passage?: string;
+    state: string;
+    title: string;
+  })[];
   templates: Record<string, string[]>;
   lessons: (Counts & { origin: string; retired: boolean })[];
 };
+const mapping = {
+  claim: ["Assumption", "A belief to test. This does not describe any particular person."],
+  move: ["Possible choice", "Link to an existing choice or keep as a note."],
+  cue: ["Trigger", "Link to an existing situation trigger or keep as a note."],
+  measure: ["Outcome question", "Link to a question with a resolution rule or keep as a note."],
+};
+function MethodPoint({
+  s,
+  templates,
+  busy,
+  post,
+}: {
+  s: Library["statements"][number];
+  templates: Library["templates"];
+  busy: boolean;
+  post: (path: string, body: unknown) => Promise<unknown>;
+}) {
+  const [kind, change] = useState(s.kind);
+  const [text, write] = useState(s.text);
+  const draft = s.state === "draft";
+  const path = "/methods/" + key(s.id);
+  const current = draft ? kind : s.kind;
+  return (
+    <div className="method">
+      <div className="method-head">
+        <b>{s.name}</b>
+        <span className="tag">{s.state === "in_use" || s.state === "note" ? s.title : pretty(s.state)}</span>
+      </div>
+      <p className="point">{draft ? text : s.text}</p>
+      <div className="mapping">
+        <b>{sentence(current)}</b> → {mapping[current][0]}
+      </div>
+      {s.passage ? (
+        <details className="method-source">
+          <summary>Source passage</summary>
+          <small>{s.label} · The wording above is an interpretation.</small>
+          <p>
+            <q>{s.passage}</q>
+          </p>
+        </details>
+      ) : (
+        <p className="src">{s.label}</p>
+      )}
+      {draft ? (
+        <form
+          className="interview"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void post(path, {
+              accept: true,
+              kind,
+              text: text !== s.text ? text : undefined,
+              target: new FormData(e.currentTarget).get("target") || undefined,
+            });
+          }}
+        >
+          <p className="src">{mapping[kind][1]}</p>
+          <details>
+            <summary>Edit mapping</summary>
+            <label>
+              Working wording
+              <textarea className="method-editor" rows={3} maxLength={700} value={text} onChange={(e) => write(e.target.value)} />
+            </label>
+            <label>
+              Map as
+              <select value={kind} onChange={(e) => change(e.target.value as keyof typeof mapping)}>
+                {Object.entries(mapping).map(([k, [dest]]) => (
+                  <option key={k} value={k}>
+                    {sentence(k)} → {dest}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {kind !== "claim" && (
+              <label>
+                Pack template
+                <select key={kind} name="target">
+                  <option value="">Keep as a note</option>
+                  {templates[kind]?.map((k) => (
+                    <option key={k} value={k}>
+                      {pretty(k)} · {k}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </details>
+          <div className="actions">
+            <button className="btn btn-p" disabled={busy || !text.trim()}>
+              Accept
+            </button>
+            <button type="button" className="btn btn-s" disabled={busy} onClick={() => post(path, { accept: false })}>
+              Reject
+            </button>
+          </div>
+        </form>
+      ) : (
+        <p className="src">
+          Helped {s.helped} · harmed {s.harmed}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function Methods() {
   const { vs, post, busy, notice } = useRemote<Library>("/methods");
+  const [selected, select] = useState("");
   const [given, fromText] = useState(true);
   const [adding, open] = useState(false);
   return (
@@ -21,121 +136,119 @@ export function Methods() {
       isEmpty={() => false}
       empty=""
     >
-      {(v) => (
-        <>
-          {notice}
-          {!v.statements.length && <p className="src">Add a text or review guidance recalled from memory. Each statement starts as a draft.</p>}
-          {v.statements.map((s) => (
-            <div key={s.id} className="method">
-              <b>
-                {s.name} · {s.kind}
-              </b>{" "}
-              <span className="tag">{s.state === "in_use" ? s.title : pretty(s.state)}</span>
-              <p>{s.text}</p>
-              <p className="src">
-                {s.label} {s.passage && <q className="ev">{s.passage}</q>}
-              </p>
-              <p className="src">
-                Helped {s.helped} · harmed {s.harmed}
-              </p>
-              {s.state === "draft" && (
-                <form
-                  className="interview"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    void post("/methods/" + key(s.id), { accept: true, target: new FormData(e.currentTarget).get("target") || undefined });
-                  }}
-                >
-                  {s.kind !== "claim" && (
-                    <label>
-                      Pack template
-                      <select name="target">
-                        <option value="">Match by ID or keep as a note</option>
-                        {v.templates[s.kind]?.map((k) => <option key={k}>{k}</option>)}
-                      </select>
-                    </label>
-                  )}
-                  <div className="actions">
-                    <button className="btn btn-p" disabled={busy}>
-                      Accept
-                    </button>
-                    <button disabled={busy} type="button" className="btn btn-s" onClick={() => post("/methods/" + key(s.id), { accept: false })}>
-                      Reject
-                    </button>
+      {(v) => {
+        const current =
+          v.statements.find((s) => s.id === selected) ?? v.statements[0];
+        return (
+          <>
+            {notice}
+            <details className="agent-import">
+              <summary>Extract ideas with Claude Code or Codex</summary>
+              <AgentRequest task="method" />
+            </details>
+            <p className="src">
+              Review up to seven points per source. Only a linked template can match a choice, trigger or question. Accepted guidance
+              never changes a person’s model.
+            </p>
+            {current && (
+              <div className={v.statements.length > 1 ? "point-review" : undefined}>
+                {v.statements.length > 1 && (
+                  <div className="point-list" role="group" aria-label="Ideas by source">
+                    {v.statements.map((s, i) => (
+                      <button type="button" key={s.id} aria-pressed={current.id === s.id} onClick={() => select(s.id)}>
+                        <small>
+                          {i + 1} · {s.name} · {s.state === "draft" ? sentence(s.kind) : s.title}
+                        </small>
+                        <span>{s.text}</span>
+                      </button>
+                    ))}
                   </div>
-                </form>
-              )}
-            </div>
-          ))}
-          {adding ? (
-            <form
-              className="interview"
-              onSubmit={async (e) => {
-                e.preventDefault();
-                if (await post("/methods", Object.fromEntries(new FormData(e.currentTarget)))) open(false);
-              }}
-            >
-              <label>
-                Method name
-                <input name="name" required autoFocus />
-              </label>
-              <label>
-                Source of guidance
-                <select name="origin" onChange={(e) => fromText(e.target.value === "given")}>
-                  <option value="given">From the text</option>
-                  <option value="named">Named text · recalled</option>
-                  <option value="model">Model · no source</option>
-                </select>
-              </label>
-              <label>
-                Text or recalled guidance
-                <textarea required={given} name="text" rows={5} />
-              </label>
-              <span className="src">
-                {!given && "With a connected model, leave this blank to recall guidance. "}Use one statement per line. You can start each with
-                Claim, Move, Cue or Measure followed by a colon.
-              </span>
-              <div className="actions">
-                <button className="btn btn-p" disabled={busy}>
-                  Draft statements
-                </button>
-                <button type="button" className="btn" onClick={() => open(false)}>
-                  Cancel
-                </button>
+                )}
+                <MethodPoint key={current.id} s={current} templates={v.templates} busy={busy} post={post} />
               </div>
-            </form>
-          ) : (
-            <button
-              className="btn"
-              onClick={() => {
-                fromText(true);
-                open(true);
-              }}
-            >
-              Add a method
-            </button>
-          )}
-          <div className="hr" />
-          <h3 className="ai-h">Playbook · lessons with their record</h3>
-          {!v.lessons.length && <p className="src">No lessons yet.</p>}
-          <ul className="learn">
-            {v.lessons.map((l, i) => (
-              <li key={i}>
-                <b>{l.text}</b>
-                <span>
-                  {l.origin} · Helped {l.helped} · harmed {l.harmed}
-                  {l.retired && " · retired"}
+            )}
+            {adding ? (
+              <form
+                className="interview"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const result = await post<{ first: string }>("/methods", Object.fromEntries(new FormData(e.currentTarget)));
+                  if (result) {
+                    select(result.first);
+                    open(false);
+                  }
+                }}
+              >
+                <label>
+                  Method name
+                  <input name="name" required autoFocus />
+                </label>
+                <label>
+                  Source of guidance
+                  <select name="origin" onChange={(e) => fromText(e.target.value === "given")}>
+                    <option value="given">From the text</option>
+                    <option value="named">Named text · recalled</option>
+                    <option value="model">Model · no source</option>
+                  </select>
+                </label>
+                <label>
+                  Text or recalled guidance
+                  <textarea required={given} name="text" rows={5} />
+                </label>
+                <span className="src">
+                  {!given && "With a connected model, leave this blank to recall guidance. "}Paste a guide or notes. Local extraction
+                  looks for steps, actions and questions. For a precise mapping, start each line with Claim, Move, Cue or Measure
+                  followed by a colon.
                 </span>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
+                <div className="actions">
+                  <button className="btn btn-p" disabled={busy}>
+                    Draft statements
+                  </button>
+                  <button type="button" className="btn" onClick={() => open(false)}>
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <button
+                className="btn"
+                onClick={() => {
+                  fromText(true);
+                  open(true);
+                }}
+              >
+                Add a method
+              </button>
+            )}
+            <div className="hr" />
+            <h3 className="ai-h">Playbook · lessons with their record</h3>
+            {!v.lessons.length && <p className="src">No lessons yet.</p>}
+            <ul className="learn">
+              {v.lessons.map((l, i) => (
+                <li key={i}>
+                  <b>{l.text}</b>
+                  <span>
+                    {l.origin} · Helped {l.helped} · harmed {l.harmed}
+                    {l.retired && " · retired"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </>
+        );
+      }}
     </Panel>
   );
 }
 
-type Check = { id: string; about: string; reply?: string; record: string; outcome: string; outcomes: { outcome: string; means: string }[] };
+type Check = {
+  id: string;
+  about: string;
+  reply?: string;
+  record: string;
+  outcome: string;
+  outcomes: { outcome: string; means: string }[];
+};
 export function SpotCheck() {
   const { vs, post, busy, notice } = useRemote<{ checks: Check[] }>("/judge/checks");
   return (

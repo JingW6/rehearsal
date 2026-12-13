@@ -1,0 +1,177 @@
+# Rehearsal walkthroughs
+
+Rehearsal helps you understand people, projects and other things you track, notice changes and compare decisions. It runs locally.
+
+## Quickstart
+
+Give this request to **Claude Code or Codex** in this repository.
+
+> Set up Rehearsal for me. Open it in my browser and help me compare my first decision. Ask before importing anything.
+
+<details>
+<summary>What happens after I ask?</summary>
+
+The agent checks the [build tools](#build-tools), builds the app and opens your local folder in **Today**. The first build can take a few minutes. On first launch, step through [How Rehearsal thinks](tour.html#thinking) to see an invented upload forecast change. After intake, [Today → For you](tour.html#review/9) shows [your activity and one suggested next step](model-coverage.md#your-own-activity). A new folder has built-in models for people, teams, meetings, projects, money and deliveries. It starts with no personal records.
+
+1. **Share one source.** Give the agent a transcript, note or export, or approve a single conversation through a connector it already has.
+2. **Review in World.** Add or ignore suggested people. Select a person to see the exchange, shared records and dated excerpts. Check the suggested observation or edit it in place.
+3. **Get recommendation.** Compare sending now, asking first and waiting. The first simulation uses [default reply and delay assumptions](../packs/people/behaviours/reply_assumed.yaml). You can inspect the runs even when the evidence is too thin to recommend a choice.
+
+The [project skill](../integrations/skills/rehearsal/SKILL.md) needs no separate plugin, model key or MCP setup. You can also open [Start with an agent](tour.html#start) from a local checkout or choose **Start intake with an agent** on a fresh Today screen. Review the request in your agent before sending it.
+
+[Use an existing connector](#use-a-connector-you-already-have) · [Create an entity and draw a link](#draw-the-relationship) · [Check forecast accuracy](#did-the-forecasts-get-better)
+
+</details>
+
+### Explore the knowledge map
+
+Ask **“Open the Rehearsal knowledge map with sample data”** or run `./start map`. Select **Walk through** to follow the original exchange, the model’s assumptions, and the simulated results. Choose **Inspect a run** to see one possible path.
+
+[![Maya’s knowledge map with two messages, a stated observation, the Cedar project and a comparison.](../web/shots/live/knowledge-map-light.png)](tour.html#review/8)
+
+Blue nodes show records and topics. Orange links show model assumptions. Green nodes show the decision and results. Search for **Packing time** to explore the supplier’s effect on an estimate. From a comparison, choose **Explore context** to return to the map.
+
+### Understand one subject or review a change
+
+> Show me what we know about Cedar Mill, what changed and what matters for the next delivery. Cite the sources, flag assumptions and suggest one next step. Skip simulation.
+
+- **World → open a card.** Set **My goal** to change the advice. Open **How this is modeled** for the active method, inputs and limits. Correct a statement, estimate or outgoing connection from the card.
+- **Today → What changed.** In the sample folder, paste `Packing time: 25 minutes per crate` as a record in **Sources**. Review the proposed change from 20. Try a new record with 39 to see an alert outside the range. Acknowledging the alert leaves the estimate alone.
+- **World → Methods.** Give your agent an article or policy. Check the extracted points against their passages and edit the suggested mapping before accepting. In an eligible comparison, use **Change goal** to rerun the choices against a different outcome.
+
+[Which models are active, what is missing and how feedback works](model-coverage.md)
+
+### Try the demo first
+
+[![Maya hears about a delay from someone else. The clock rewinds to your unsent draft. Who do you tell first?](media/rehearsal.gif)](media/rehearsal.mp4)
+
+[Watch Before Monday · 52 seconds](media/rehearsal.mp4) · [Read the story](media/README.md) · [Play Monday offline](monday.html)
+
+Maya and the results are fictional. The video shows example replies from the preview. The standard build lets you practise a draft and check past messages. It never sends the draft. Recording a choice never moves money.
+
+> Start the Rehearsal demo. Open it in my browser and walk me through Maya’s decision using only the example data.
+
+The demo uses a separate temporary folder and two invented messages. You can ask the agent to stop it at any time.
+
+**Just looking?** Ask “Open the Rehearsal tour” or open [docs/tour.html](tour.html) from the checkout. The seven stories, [interactive map](tour.html#loop) and command guide work offline, with no build.
+
+### Maya’s decision
+
+1. In **Today**, find Maya’s review request and choose **Compare choices**. A new folder has no track record, so the app can hold back a recommendation. You can still compare.
+2. In **Compare**, read the reply question and its range. Choose **Open the runs** to follow one possible outcome. Return to **Compare choices**.
+3. Select **Send them the message now**, then **Rehearse**. Try “Could you review section two by Friday?” Choose **Ask about Maya** and ask “What did Maya say about the river survey?” Read her message from `demo-mail`. Choose **Back to draft**, then **Practise draft**. This build offers wording practice. Personal replies require a connected model and a current fidelity pass.
+4. Return to **Compare choices**. When the runs finish, choose **I’m taking this** on that same option. Find Maya’s open two-day forecast in **Ledger**. The draft stays local.
+
+[![One captured simulation. Both message options tie at 45% of runs with a reply. The recommendation is held back.](../web/shots/live/tour-compare-light.png)](tour.html#review/2)
+
+This is one run of the demo. The percentages are shares of simulated outcomes. They can change when you run it again.
+
+### Try another story
+
+Try [a custom field station](custom-scenario.md) with `./start field`, or [an approved sequence of new messages](connector-watch.md). For a supplier update that is already waiting for review, run `./start updates`. Open **Packing time** in Today. The source reports 25 minutes per crate. Confirm the estimate or enter a correction and inspect the change log.
+
+
+| Ask your agent | What to look for |
+|---|---|
+| [Show me how Cedar Mill affects packing time.](tour.html#world) | **World** links a supplier to an estimate. Open either end of the arrow. Try a new kind, a number or a relationship with **Add something**. |
+| [Compare ordering boxes today with waiting a week.](../web/README.md#try-a-delivery-simulation) | A quoted order gives four options. Compare the share of runs that arrive within 14 days, then open a run to see what happened. |
+| [Show me how an unanswered request surfaces.](tour.html#evidence) | **Sources** shows imports and read access. **Today** groups suggestions and commitments. A controlled mail replay shows how later evidence corrects a score or citation. |
+| [Start the calibration demo.](tour.html#calibration) | **Ledger** compares three months of reply forecasts. See an improvement, then spot a change that the overall reply rate hides. |
+| [Help me test a new review policy.](tour.html#policy) | **World → Methods** separates a policy from what actually happened. Review each draft, edit a belief on Maya’s card and inspect its change log. |
+| [Show me the cash buffer example.](tour.html#money) | A replay compares 500 paths per choice and checks a later statement. No live bank account is used. |
+| [Show me the commands.](tour.html#commands) | The guide groups every public command by task. It marks optional downloads and settings separately. |
+
+[![Cedar Mill points to Packing time. The proposed link increases delay and has strong stated influence.](../web/shots/live/tour-graph-light.png)](tour.html#world/3)
+
+### Did the forecasts get better?
+
+Ask **“Start the calibration demo”** or run `./start calibration`. This opens **Ledger** in a fresh folder with 180 scored forecasts from invented mail. The app calculates the adjustments and scores. No mailbox connection is needed.
+
+1. Select **Sep 2026**. Maya and Dan reply to 60% and 40% of requests. The model expected 90% and 10%.
+2. Select **Oct 2026**. The weekly adjustment uses earlier results. The new forecasts are 59.4% and 40.6%. The original forecasts stay on record.
+3. Select **Nov 2026**. The reply rates shift to 30% and 70%. The overall rate is still 50%, but calibration error jumps from 0.6 to 29.7 percentage points. Check both groups before relying on the forecast.
+
+[![October’s forecasts are close to the observed reply rates. The monthly rows show the error falling and then rising again.](../web/shots/live/calibration-oct-light.png)](tour.html#calibration/2)
+
+[Walk through the three months offline](tour.html#calibration) · [How the scores are calculated](../web/README.md#calibration-over-time)
+
+### Use a connector you already have
+
+In **Sources → Use a connector in Claude Code or Codex**, copy the request or tell your agent what you want.
+
+> Use my existing Gmail connection. Show me the account, folder and search before reading. Import only the last seven days of messages with [reviewer’s email] about [project] into my own Rehearsal folder. Draft the reviewer and project in World. After I confirm them, propose a Reviews link.
+
+The agent reads through its approved account and hands selected records to local storage. A one-time import needs no second sign-in to Rehearsal. Check the imported count in **Sources**. The demo uses [two invented messages](../integrations/examples/cedar-review.json) instead of connecting to an account. [Connector access and limits](../integrations/README.md#use-an-existing-connector)
+
+### Try a transcript without a connector
+
+In **Sources**, paste [this invented transcript](../integrations/examples/cedar-conversation.txt) outside a text field or choose the .txt file with **Add a source**. Choose **record** if prompted. Open **Review in World**, add Maya and Eli, and select Maya. Both appeared in one document. You can inspect exactly what each said.
+
+[![Maya’s conversation, the source excerpts and a suggested comparison.](../web/shots/live/source-profile-light.png)](tour.html#start)
+
+Local discovery uses repeated sender IDs, both sides of a direct exchange and repeated `Name: speech` lines in plain text. Speaker names stay local to that transcript. An imported date is the filing date. For free-form notes, ambiguous names or a proposed project link, let your agent use the selected evidence to draft a model. Only confirmed links enter the model. A shared record alone never changes the simulation.
+
+### Draw the relationship
+
+You can start with a sentence, even without a connector. Try this in the demo.
+
+> In World, define a supplier type and add Valley Box as a supplier. It ships boxes to us. Show me the drafts, then help me link Valley Box to Packing time with “Adds delay”. Mark the effect as an assumption.
+
+To do the same by hand, follow these steps.
+
+1. In **World → Add something**, choose **A person** or **An entity**. For a new category, create **A kind** first, such as `supplier`.
+2. Choose **Save draft**, review the details, then **Confirm**. Once the kind is ready, choose **An entity**, name it **Valley Box**, select `yours/supplier` and confirm its draft. Each confirmed entity appears as a node.
+3. Choose **A link between entities**. Set **From** to Valley Box, **To** to Packing time and **Name** to Adds delay. Choose the direction and strength of the assumed influence, review and confirm. Select a node or either name below the graph to inspect its card.
+
+A link records your interpretation. Simulation also needs compatible behaviours, choices and a measurable outcome. [Walk through a custom type and link](tour.html#world)
+
+### Where your data lives
+
+The [launcher](../start) runs as `./start` for personal use and `./start demo` for Maya’s example. To add someone yourself, choose **Today → Add a person**, describe one exchange, **Save draft**, review and **Confirm**.
+
+- **Data stays separate.** Each demo uses a new temporary directory. Normal startup uses `REHEARSAL_HOME` or `~/Rehearsal`. If that default is a Git checkout, the launcher uses `~/.rehearsal` instead. For direct CLI commands, pass `--data` with the printed folder. Closing a tab leaves the server running. Ask the agent to stop the demo or use the printed `down` command. Stopping preserves the folder.
+- **Use care with personal records.** The app keeps the data key in your system keychain. Save the recovery phrase privately when shown. Keep it out of chats and screenshots. Ledger CSV exports forecasts and corrections only.
+- **Imports are optional.** For the [sample mailbox](../crates/server/tests/fixtures/mail/first.mbox), enter `sam@example.com` under **Your email addresses**, then select **Export file → Add a source**. Expect two records. Automatic mail forecasts also need a compatible reply question and matching recipient. The bundled people pack supports the decision example above. [How the controlled mail replay works](../web/README.md#live-browser-example).
+
+## Build tools
+
+For a source build on macOS or Linux, use Bash, Rust with Cargo (workspace minimum 1.89), a C/C++ toolchain and linker, and Node.js with npm (20.19+ on Node 20 or 22.12+). The launcher installs locked project dependencies and builds the screens before Cargo embeds them. The tour only needs a browser and the checkout.
+
+<details>
+<summary>Manual build, private sign-in and troubleshooting</summary>
+
+Run from the repository root.
+
+```sh
+npm --prefix web ci
+npm --prefix web run build
+cargo build --locked -p cli
+demo=$(mktemp -d)
+./target/debug/rehearsal --data "$demo" up
+./target/debug/rehearsal --data "$demo" status
+```
+
+This manual route starts an empty folder. Open the private **Open the screens** link in your own browser. Keep it out of chats and logs. If the launcher could not open a browser, use the fallback command it printed in a private terminal. A bare server address cannot sign you in.
+
+If the screens are missing or old, stop that folder’s server, build the web files first and start the new binary. `up` reuses an existing server for the same folder.
+
+```sh
+./target/debug/rehearsal --data "$demo" down
+```
+
+</details>
+
+<details>
+<summary>More about the screens</summary>
+
+Choose **Describe a situation** on **Today** and select a person, project or account to see editable examples. In **Compare**, open **How to read these numbers** for help with the chart. In **Rehearse**, use **Ask about** to check past messages. Choose **Back to draft** to keep the evidence in view while editing.
+
+[Explore all eight screens](../web/README.md#fixture-preview) · [See light and dark themes](../web/README.md#screenshots) · [Read the design](design.html)
+
+</details>
+
+## Verify locally
+
+Install Playwright Chromium with `npx --prefix web playwright install chromium` after the build. The model checks need Python 3, Java 11+ and the [verified TLA+ tools](../spec/README.md). Run `./preflight` for the workspace, browser tests and 46 model checks. Tests use invented data and recorded responses. No live accounts or paid calls are needed.
+
+See the [screen guide](../web/README.md), [design](design.html), [build rules](../CLAUDE.md) and [open issues](https://github.com/windoliver/rehearsal/issues). The roadmap runs through [Contract](https://github.com/windoliver/rehearsal/issues/1), [Parts](https://github.com/windoliver/rehearsal/issues/2), [Loop](https://github.com/windoliver/rehearsal/issues/3), [Model](https://github.com/windoliver/rehearsal/issues/4), [Decide](https://github.com/windoliver/rehearsal/issues/5), [Fields](https://github.com/windoliver/rehearsal/issues/6) and [Reach](https://github.com/windoliver/rehearsal/issues/7).

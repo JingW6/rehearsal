@@ -3,6 +3,7 @@ name = "kernel"
 description = "The twelve nouns, seven verbs and five traits. Depends on no other crate of this workspace."
 version = "1.0.0"
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

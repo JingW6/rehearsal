@@ -3,6 +3,7 @@ name = "stats"
 description = "The arithmetic of forecasting: scores, fits, calibration maps, resampling, shrinking and conformal coverage, each pinned to stored reference values."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

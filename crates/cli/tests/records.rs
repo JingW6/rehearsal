@@ -398,3 +398,67 @@ fn retention_reviews_before_erasing_and_preserves_allowed_citations() {
     assert_eq!(db.projections().unwrap(), projections);
     assert!(ok(rehearsal(root, &["retention"], None)).contains("originals=0"));
 }
+
+#[test]
+fn help_never_creates_a_source_or_runs_a_command() {
+    let folder = Folder(scratch("nested-help"));
+    for cmd in [
+        &["scope", "add", "--help"][..],
+        &["scope", "allow", "-h"],
+        &["intake", "--help"],
+        &["recommend", "--help"],
+        &["add", "--help"],
+    ] {
+        let help = ok(rehearsal(&folder.0, cmd, None));
+        assert!(help.contains(cmd[0]), "{help}");
+        assert!(!folder.0.exists(), "asking for help ran {cmd:?}");
+    }
+}
+
+#[test]
+fn an_agent_can_use_the_confirmed_entity_without_guessing_its_id() {
+    let dir = Folder(scratch("agent-ids"));
+    let cli = |args: &[&str]| ok(rehearsal(&dir.0, args, None));
+    cli(&["scope", "add", "demo-mail"]);
+    cli(&["scope", "allow", "demo-mail", "person", "maya@example.org"]);
+    ok(rehearsal(
+        &dir.0,
+        &["ingest", "--stdin"],
+        Some(include_str!(
+            "../../../integrations/examples/cedar-review.json"
+        )),
+    ));
+    let review: serde_json::Value =
+        serde_json::from_str(&cli(&["intake", "list", "--json"])).unwrap();
+    assert_eq!(review[0]["name"], "maya@example.org");
+    let draft = review[0]["id"].as_str().unwrap();
+    let saved: serde_json::Value =
+        serde_json::from_str(&cli(&["intake", "confirm", draft, "--json"])).unwrap();
+    let id = saved["entity"].as_str().expect("confirmed entity id");
+    assert_ne!(id, draft);
+    let answer: serde_json::Value = serde_json::from_str(&cli(&[
+        "recommend",
+        "Ask for section two?",
+        "--about",
+        id,
+        "--wait",
+        "0",
+        "--json",
+    ]))
+    .unwrap();
+    assert!(answer["described"].as_str().is_some(), "{answer}");
+}
+
+#[test]
+fn an_agent_can_discover_the_next_command_without_trial_writes() {
+    let folder = Folder(scratch("discovery"));
+    let help = ok(rehearsal(&folder.0, &["intake", "--help"], None));
+    assert!(
+        help.contains("kind") && help.contains("dependencies") && help.contains("keep"),
+        "{help}"
+    );
+    let error = rehearsal(&folder.0, &["recommend", "--job", "example"], None);
+    assert!(!error.status.success());
+    assert!(text(&error).contains("simulate --job"), "{}", text(&error));
+    assert!(!folder.0.exists());
+}

@@ -126,6 +126,16 @@ impl Interview {
         }
     }
 
+    pub(crate) fn entity_id(&self) -> String {
+        // Two transcripts can each have a speaker called Alex. Confirming
+        // one label never attaches it to another Alex's records.
+        if self.mode == Mode::Record && self.from.starts_with("transcript-") {
+            slug(&self.from)
+        } else {
+            slug(&self.name)
+        }
+    }
+
     pub(crate) fn check(&self, i: &Intake) -> Result<()> {
         let good = |s: &str| !s.trim().is_empty() && !s.contains(['\r', '\n']) && s.len() <= 4096;
         ensure!(
@@ -163,7 +173,7 @@ impl Interview {
             ensure!(!known, "That kind already exists");
         } else {
             ensure!(
-                !i.profiles.contains_key(&slug(&self.name)),
+                !i.profiles.contains_key(&self.entity_id()),
                 "That name is already in use"
             );
         }
@@ -214,7 +224,7 @@ impl Intake<'_> {
                 relations: Default::default(),
             });
         let mut entity = Entity {
-            id: slug(&input.name).as_str().into(),
+            id: input.entity_id().as_str().into(),
             kind: key.clone(),
             keys: Default::default(),
             stated: Default::default(),

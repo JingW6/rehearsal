@@ -20,6 +20,7 @@
 //! stream, and both screens fetch their view again when one arrives.
 
 pub(crate) mod upload;
+mod watch;
 
 use std::collections::BTreeSet;
 
@@ -75,6 +76,8 @@ pub fn routes<W: Wire + 'static>() -> RouteModule {
                 ledger_response(state, export, ledger::Selection::All)
             }),
             Route::get("/view/sources", sources_view),
+            Route::get("/agent-watch", |state| watch::view(state, false)),
+            Route::post("/agent-watch/stop", |state| watch::view(state, true)),
             Route::get("/export/ledger.csv", move |state| ledger_csv(state, csv)),
             Route::get("/settings.toml", settings_file),
             Route::post("/drop", drop::<W>),

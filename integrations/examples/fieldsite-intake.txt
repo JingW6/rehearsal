@@ -1,0 +1,10 @@
+Cedar Ridge has six hours of relay access to upload its river survey.
+number
+Cedar Ridge
+fieldsite/station
+Hours per upload
+2.5
+7.5
+4
+80
+yes

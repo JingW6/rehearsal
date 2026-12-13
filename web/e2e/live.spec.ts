@@ -652,6 +652,7 @@ production("World keeps a draft apart until confirmed and the card closes edited
   await beliefs.getByLabel("Then", {exact:true}).fill("asks for a call");
   await beliefs.getByRole("button", {name:"Save"}).click();
   await expect(beliefs).toContainText("asks for a call");
+  await page.getByText("Manage card", { exact: true }).click();
   await page.getByRole("button", {name:"Rebuild card"}).click();
   await expect(page.getByRole("status")).toContainText(/compared/i);
   await beliefs.getByRole("button", {name:"Delete"}).click();
@@ -663,6 +664,7 @@ production("World keeps a draft apart until confirmed and the card closes edited
 production("World installs a pack from a folder and keeps it after reload", async ({ page, live }) => {
   await page.goto(live.url);
   await page.getByRole("link", { name: "World", exact: true }).click();
+  await page.getByRole("button", { name: /Model settings/ }).click();
   const packs = panel(page, "world", "packs");
   await expect(packs).toContainText("people");
   async function choose(path: string) {

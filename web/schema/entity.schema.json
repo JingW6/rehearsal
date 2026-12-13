@@ -13,6 +13,9 @@
       "type": "string",
       "const": "entity"
     },
+    "overview": {
+      "$ref": "#/definitions/Overview"
+    },
     "name": {
       "$ref": "#/definitions/Text"
     },
@@ -35,6 +38,93 @@
           },
           "grounding": {
             "$ref": "#/definitions/Grounding"
+          },
+          "range": {
+            "type": "boolean"
+          },
+          "method": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "form": {
+                "type": "string"
+              },
+              "about": {
+                "type": "string"
+              },
+              "reads": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "on": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "chance": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "unit": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "range": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "param": {
+                        "type": "string"
+                      },
+                      "low": {
+                        "type": "number"
+                      },
+                      "high": {
+                        "type": "number"
+                      },
+                      "best": {
+                        "type": "number"
+                      },
+                      "sure": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "param",
+                      "low",
+                      "high",
+                      "best",
+                      "sure"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "form",
+              "about",
+              "reads",
+              "on",
+              "chance",
+              "unit",
+              "range"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -118,6 +208,332 @@
       "type": "string",
       "description": "Text shown to the person. Never empty.",
       "minLength": 1
+    },
+    "Overview": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "sent": {
+          "type": "number"
+        },
+        "received": {
+          "type": "number"
+        },
+        "meetings": {
+          "type": "number"
+        },
+        "turns": {
+          "type": "number"
+        },
+        "shared": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          }
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "last": {
+          "type": "string"
+        },
+        "outgoing": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "previous": {
+                "type": "object",
+                "properties": {
+                  "to": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "direction": {
+                    "type": "string"
+                  },
+                  "strength": {
+                    "type": "string"
+                  },
+                  "since": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "to",
+                  "label",
+                  "direction",
+                  "strength",
+                  "since"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "name",
+              "previous"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "estimate": {
+          "type": "object",
+          "properties": {
+            "param": {
+              "type": "string"
+            },
+            "low": {
+              "type": "number"
+            },
+            "best": {
+              "type": "number"
+            },
+            "high": {
+              "type": "number"
+            },
+            "sure": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "param",
+            "low",
+            "best",
+            "high",
+            "sure"
+          ],
+          "additionalProperties": false
+        },
+        "update": {
+          "type": "object",
+          "properties": {
+            "token": {
+              "type": "string"
+            },
+            "entity": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            },
+            "reason": {
+              "type": "string"
+            },
+            "detail": {
+              "type": "string"
+            },
+            "at": {
+              "type": "string"
+            },
+            "source": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "sample": {
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "token",
+            "entity",
+            "name",
+            "kind",
+            "reason",
+            "detail",
+            "at",
+            "source",
+            "sample"
+          ],
+          "additionalProperties": false
+        },
+        "recent": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "at": {
+                "type": "string"
+              },
+              "direction": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "body": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "at",
+              "direction",
+              "source",
+              "title",
+              "body"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "links": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "incoming": {
+                "type": "boolean"
+              },
+              "observed": {
+                "type": "boolean"
+              },
+              "since": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "kind",
+              "label",
+              "incoming",
+              "observed"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "topics": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "count": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "name",
+              "count"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "observation": {
+          "type": "object",
+          "properties": {
+            "when": {
+              "type": "string"
+            },
+            "then": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "when",
+            "then"
+          ],
+          "additionalProperties": false
+        },
+        "decision": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            },
+            "at": {
+              "type": "string"
+            },
+            "simulated": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "id",
+            "text",
+            "at",
+            "simulated"
+          ],
+          "additionalProperties": false
+        },
+        "recorded": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            },
+            "at": {
+              "type": "string"
+            },
+            "choice": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "text",
+            "at",
+            "choice"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "last",
+        "links",
+        "meetings",
+        "received",
+        "recent",
+        "sent",
+        "shared",
+        "sources",
+        "topics",
+        "turns"
+      ],
+      "additionalProperties": false
     },
     "Grounding": {
       "type": "string",

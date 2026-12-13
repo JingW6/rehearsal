@@ -1,0 +1,8 @@
+choice: fieldsite/check_signal
+for: fieldsite/station
+about: Ask for a signal check and start in one hour
+change:
+  inject:
+    - {event: fieldsite/question, after: 0s}
+    - {event: fieldsite/started, after: 1h}
+opens: [fieldsite/arrived-v1]

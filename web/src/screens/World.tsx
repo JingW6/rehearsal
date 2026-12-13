@@ -1,3 +1,5 @@
+import { KnowledgeMap } from "./KnowledgeMap";
+import { shortLabel } from "./Connections";
 import { Methods } from "./decision/Library";
 import type { Graph, Panel as PanelState, Proposal, WorldView } from "../view";
 import { useEffect, useState } from "react";
@@ -130,12 +132,13 @@ function Proposals({ items, decide }: { items: Proposal[]; decide: (item: Propos
       {items.map((it) => (
         <div key={it.id ?? it.name}>
           <span>
-            <b>{it.name}</b>
-            {it.kind && ` · ${it.kind}`}
-            <small>{it.detail}</small>
+            <b>{shortLabel(it.name)}</b>
+            {it.kind && ` · ${it.kind === "people/person" ? "person" : it.kind}`}
+            {it.identifier && !it.identifier.startsWith("transcript-") && it.identifier !== shortLabel(it.name) && <small>{it.identifier}</small>}
+            <small>{[it.detail, ...(it.sources ?? [])].join(" · ")}</small>
           </span>
           {it.badge ? <StateBadge badge={it.badge} /> : it.actions && it.id ? (
-            <span className="actions">{it.actions.map((label) => <button key={label} type="button" className="btn btn-s" onClick={() => decide(it, label)}>{label}</button>)}</span>
+            <span className="actions">{it.actions.map((label) => <button key={label} type="button" className={label === "Add" ? "btn btn-p" : "btn btn-s"} onClick={() => decide(it, label)}>{label}</button>)}</span>
           ) : it.actions ? <Buttons labels={it.actions} /> : null}
         </div>
       ))}
@@ -148,7 +151,7 @@ export function World({ which }: { which: string }) {
   const guided = live && served("today") && new URLSearchParams(location.search).get("add") === "person";
   const { act, busy, notice } = useIntake();
   const [entry, setStart] = useState<Start | undefined>(guided ? { mode: "person" } : undefined);
-  const [showFolder, setShowFolder] = useState(false);
+  const [settings, showSettings] = useState(false);
   function open(s?: Start) {
     setStart(s);
     if (s) requestAnimationFrame(() => document.querySelector('[data-panel="world.intake"]')?.scrollIntoView({ block: "nearest" }));
@@ -162,6 +165,11 @@ export function World({ which }: { which: string }) {
   const p = <T,>(f: (v: WorldView) => PanelState<T>) => pick(vs, f);
   const graph = p((v) => v.panels.graph);
   const kinds = p((v) => v.panels.kinds);
+  const summary = live && graph.status === "ready"
+    ? [`${graph.data.nodes.length} confirmed`,
+       graph.data.edges.length > 0 && `${graph.data.edges.length} modelled ${graph.data.edges.length === 1 ? "link" : "links"}`,
+       "Shared records show who appeared together."].filter(Boolean).join(" · ")
+    : vs.status === "ready" ? vs.view.summary : "";
   const intake = p((v) => v.panels.intake);
   // Reloading after "Save draft" must return to review, never create a duplicate.
   const reviewing = intake.status === "ready" && intake.data.pending?.some((d) => d.input.mode === "person");
@@ -175,10 +183,36 @@ export function World({ which }: { which: string }) {
           intake={d} start={start} open={open} act={act} busy={busy}
           onConfirmed={(mode) => {
             if (guided && mode === "person") return navigate("/today?describe");
+            if (mode === "kind") showSettings(true);
             const panel = mode === "kind" ? "world.kinds" : "world.graph";
             requestAnimationFrame(() => document.querySelector(`[data-panel="${panel}"]`)?.scrollIntoView({ block: "center" }));
           }} />
       </>}
+    </Panel>
+  );
+  const found = p((v) => v.panels.found);
+  const hasProposals = found.status !== "ready" || found.data.items.length + found.data.merges.length + found.data.unclassified.length > 0;
+  const proposals = (
+    <Panel id="world.found" title="Found in your records" note={live ? "Review before adding" : "counted, not guessed"} panel={found} isEmpty={(d) => d.items.length + d.merges.length + d.unclassified.length === 0} empty="Nothing new found in your records.">
+      {(d) => (
+        <>
+          {d.items.length > 0 && <Proposals decide={decide} items={d.items} />}
+          {d.merges.length > 0 && (
+            <>
+              <div className="hr" />
+              <h3 className="ai-h">The same thing twice?</h3>
+              <Proposals decide={decide} items={d.merges} />
+            </>
+          )}
+          {d.unclassified.length > 0 && (
+            <>
+              <div className="hr" />
+              <h3 className="ai-h">Fits no kind</h3>
+              <Proposals decide={decide} items={d.unclassified} />
+            </>
+          )}
+        </>
+      )}
     </Panel>
   );
   const packs = (
@@ -202,16 +236,23 @@ export function World({ which }: { which: string }) {
       )}
     </Panel>
   );
+  if (live && served("today") && new URLSearchParams(location.search).has("methods")) return (
+    <Frame vs={vs} title="Methods" settings={vs.status === "ready" ? vs.view.settings : undefined}>
+      <Head title="Methods" summary="Review ideas from a guide or article. Each one starts as a proposal."
+        actions={<Link href="/world">Back to World</Link>} />
+      <Methods />
+    </Frame>
+  );
   return (
     <Frame vs={vs} title="World" settings={vs.status === "ready" ? vs.view.settings : undefined}>
       <Head
         title="World"
-        summary={summaryOf(vs.status, () => (vs.status === "ready" ? vs.view.summary : ""), vs.status === "failed" ? vs.error : undefined)}
+        summary={summaryOf(vs.status, () => summary, vs.status === "failed" ? vs.error : undefined)}
         actions={
           <>
             {guided ? <Link className="btn" href="/today">Back to Today</Link> : live ? <>
-              <button className="btn" type="button" aria-expanded={showFolder} onClick={() => setShowFolder(!showFolder)}>Kind files</button>
-              <button className="btn btn-p" type="button" onClick={() => open({})}>Add something</button>
+              {served("today") && <Link href="/world?methods=1">Methods</Link>}
+              <button className="btn" type="button" onClick={() => open({})}>Add something</button>
             </> : <>
               <Btn action={{ label: "Open kind files" }} />
               <Btn action={{ label: "Add something", primary: true }} />
@@ -220,13 +261,23 @@ export function World({ which }: { which: string }) {
         }
       />
       <div className="stack">
-        {showFolder && intake.status === "ready" && <div className="src">Edit YAML in <code>{intake.data.folder}</code>. Reload World to validate your changes.</div>}
         {!start && notice}
-        {guided && interview}
-        <Panel id="world.graph" title="Entities and relations" note="solid box: scored or exact · dashed box: assumed, not scored yet" panel={p((v) => v.panels.graph)} isEmpty={(d) => d.nodes.length === 0} empty="No entities yet. Add a source or describe something to add.">
-          {(d) => <WorldGraph g={d} />}
+        {live && !guided && hasProposals && proposals}
+        {live && (guided || start || intake.status !== "ready" || !!intake.data.pending?.length) && interview}
+        <Panel id="world.graph" title={live ? "Knowledge map" : "Entities and relations"}
+          note={live ? "Select a node to inspect it" : "solid box: scored or exact · dashed box: assumed, not scored yet"}
+          panel={graph} isEmpty={(d) => d.nodes.length === 0}
+          empty={live && hasProposals ? "Your connections appear here after you add a person." : "No entities yet. Add a source or describe something to add."}>
+          {(d) => live && served("entity") && (d.activity?.length || d.nodes.some(n=>n.kind==="person") || new URLSearchParams(location.search).has("focus"))
+            ? <KnowledgeMap graph={d} /> : <WorldGraph g={d} />}
         </Panel>
-        <div className="two">
+        {live && !start && !guided && intake.status === "ready" && !intake.data.pending?.length &&
+          graph.status === "ready" && graph.data.nodes.length === 0 && !hasProposals && interview}
+        {live && <button className="model-toggle" aria-expanded={settings} onClick={() => showSettings(!settings)}>
+          {settings ? "▾" : "▸"} Model settings · kinds, packs and methods
+        </button>}
+        {settings && intake.status === "ready" && <div className="src">Edit YAML in <code>{intake.data.folder}</code>. Reload World to validate your changes.</div>}
+        <div className="two" hidden={live && !settings}>
           <div className="stack">
             <Panel id="world.kinds" title="Kinds" note="how each is modelled" panel={kinds} isEmpty={(d) => d.items.length === 0} empty="No kinds yet. A pack or intake adds them.">
               {(d) => (
@@ -256,31 +307,11 @@ export function World({ which }: { which: string }) {
                 </div>
               )}
             </Panel>
-            <Panel id="world.found" title="Found in your records" note="counted, not guessed" panel={p((v) => v.panels.found)} isEmpty={(d) => d.items.length + d.merges.length + d.unclassified.length === 0} empty="Nothing new found in your records.">
-              {(d) => (
-                <>
-                  {d.items.length > 0 && <Proposals decide={decide} items={d.items} />}
-                  {d.merges.length > 0 && (
-                    <>
-                      <div className="hr" />
-                      <h3 className="ai-h">The same thing twice?</h3>
-                      <Proposals decide={decide} items={d.merges} />
-                    </>
-                  )}
-                  {d.unclassified.length > 0 && (
-                    <>
-                      <div className="hr" />
-                      <h3 className="ai-h">Fits no kind</h3>
-                      <Proposals decide={decide} items={d.unclassified} />
-                    </>
-                  )}
-                </>
-              )}
-            </Panel>
+            {!live && proposals}
             {!live && packs}
           </div>
           <div className="stack">
-            {live ? !guided && interview : <Panel id="world.intake" title="Intake" note="nothing is saved until you confirm" panel={intake} isEmpty={(d) => d.messages.length === 0 && d.draft.length === 0} empty="No intake is open. “Add something” starts one.">
+            {!live && <Panel id="world.intake" title="Intake" note="nothing is saved until you confirm" panel={intake} isEmpty={(d) => d.messages.length === 0 && d.draft.length === 0} empty="No intake is open. “Add something” starts one.">
               {(d) => (
                 <>
                   <div className="chat">

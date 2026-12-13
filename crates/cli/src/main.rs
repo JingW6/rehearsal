@@ -59,6 +59,26 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Some(name) => match commands.find(name) {
+            Some(command)
+                if args[1..]
+                    .iter()
+                    .any(|arg| matches!(arg.as_str(), "-h" | "--help")) =>
+            {
+                // Handle discovery before dispatch. A flag must never turn
+                // into a source name, a situation, or a file to import.
+                println!("rehearsal {name} · {}", command.about);
+                if name == "intake" {
+                    println!("One input per line. Start with description, mode, name. Then supply the mode's fields:
+  person  exchange, situation, response, handle, source
+  kind    possible event, dependencies, prediction, source
+  thing   kind ID, possible event, dependencies, prediction, source
+  number  kind ID, measure, low, high, best, confidence percent
+  link    from ID, to ID, up/down, weak/medium/strong
+Finish with keep for review. Use intake list --json, then intake confirm <draft-id> --json when approved.
+Use the returned entity ID with recommend --about.");
+                }
+                ExitCode::SUCCESS
+            }
             Some(command) => (command.run)(&context, &args[1..]),
             None => {
                 eprintln!("rehearsal: there is no command `{name}`. `rehearsal help` lists them.");

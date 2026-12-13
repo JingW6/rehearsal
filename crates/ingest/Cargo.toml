@@ -3,6 +3,7 @@ name = "ingest"
 description = "Everything that arrives becomes one record, however many routes it arrived by: the envelope, seen_via, versions and tombstones, record and cursor in one transaction, the order inside one sync, identity links, episodes, scope, attachments by type, the sync job and hand-off."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

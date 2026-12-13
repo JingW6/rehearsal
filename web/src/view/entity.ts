@@ -66,13 +66,61 @@ export interface Fidelity {
   figures: Figure[];
 }
 
+export interface Activity {
+  id: string;
+  sent: number;
+  received: number;
+  meetings: number;
+  turns: number;
+  shared: Record<string, number>;
+  sources: string[];
+  last: string;
+}
+
+export interface Overview extends Activity {
+  outgoing?: { name: string; previous: { to: string; label: string; direction: string; strength: string; since: string } }[];
+  estimate?: { param: string; low: number; best: number; high: number; sure: number };
+  update?: {
+    token: string;
+    entity: string;
+    name: string;
+    kind: string;
+    reason: string;
+    detail: string;
+    at: string;
+    source: string | null;
+    sample: number | null;
+  };
+  recent: { at: string; direction: string; source: string; title: string; body: string }[];
+  links: { id: string; name: string; kind: string; label: string; incoming: boolean; observed: boolean; since?: string | null }[];
+  topics: { name: string; count: number }[];
+  observation?: { when: string; then: string };
+  decision?: { id: string; text: string; at: string; simulated: boolean };
+  recorded?: { id: string; text: string; at: string; choice: string };
+}
+
 export interface EntityView extends ScreenBase {
   screen: "entity";
+  overview?: Overview;
   name: Text;
   initials: Text;
   kind: Text;
   summary: Text;
-  modelled: Array<{ part: Text; grounding: Grounding }>;
+  modelled: Array<{
+    part: Text;
+    grounding: Grounding;
+    range?: boolean;
+    method?: {
+      id: string;
+      form: string;
+      about: string;
+      reads: string[];
+      on: string[];
+      chance: number | null;
+      unit: string | null;
+      range: { param: string; low: number; high: number; best: number; sure: number } | null;
+    };
+  }>;
   panels: {
     beliefs: Panel<Beliefs>;
     goals: Panel<Goals>;

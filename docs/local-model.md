@@ -1,0 +1,37 @@
+# Optional local model
+
+The quickstart, evidence lookup, agent-assisted intake, decision comparisons and all demo launchers work without this setting. This adapter is for a model **you already run locally**. It never installs a model, launches an agent or borrows a connector login.
+
+## Choose what the model can see
+
+In the data folder printed by `./start`, create `local-model.json`. Use the name and port of your own local chat completions server. A minimal example is
+
+```json
+{
+  "model": "my-local-model",
+  "port": 8080
+}
+```
+
+This enables title or topic recall in **World → Methods → Add a method**. Choose a recalled source and leave its text blank. Check the result against the original. The app labels unverified recollections. Supplying a text directly still uses local passage extraction or the reviewed agent handoff.
+
+| Setting | Default | What enabling it authorizes |
+|---|---|---|
+| `allow_records` | false | Local extraction and naming from records in this folder, including work records. Use only with a service approved for this data. |
+| `evaluate_voice` | false | The scheduled fidelity check and eligible rehearsal replies. Requires `allow_records`. Model evaluation can involve thousands of calls. |
+
+The adapter connects to `http://127.0.0.1:<port>/v1/chat/completions`. The client disables redirects and environment proxies for local calls. Verify the service itself keeps requests on your machine. The model must return valid structured replies. No model key belongs in this file. Removing it disables the adapter on subsequent requests. Stop the server first if work may already be running.
+
+## What the check measures
+
+The [local adapter](../crates/server/src/local_model/) counts direct, one-to-one outgoing messages with a matching reply on the same source and thread within two days. It ignores unanswered messages and group threads. The check measures stance **conditional on a matched reply**. It cannot infer silence from an incomplete export. A historical bulk import may lack a card that was available before the evaluation window.
+
+1. The scheduled check sees message headers before it claims a read. It requires at least 300 eligible replies for the person and a usable earlier card.
+2. Only after a claim does the judge use the [stance rubric](../packs/people/rubrics/stance.yaml) on the corresponding replies. The predictor sees the earlier card and the outgoing message. The local judge uses the same model, so its labels are a proxy for human ratings. Hour and weekday use UTC. Unobserved inbox load is held at zero.
+3. The [fidelity gate](../crates/learn/src/fidelity/) checks held-out performance, uncertainty, spread and card swaps. A setup change requires a fresh pass. Check **Measures and change history → Fidelity**. Practice and lookup remain available while the gate is closed.
+
+Use a new model identifier when changing weights behind a local server. The app cannot detect changed weights behind an unchanged identifier. A pass applies only to the tested setup and person. It does not validate the size of a simulated effect or a prediction of anyone’s intentions.
+
+## Verify without an account
+
+Run `cargo test --locked -p cli --test local_model`. A loopback replay verifies the app’s real HTTP path, draft status and opt-in boundaries. The second test ingests invented mail and checks that the group message is excluded and the gate stays closed. The [live decision tests](../web/e2e/decision.live.spec.ts) use stored responses to exercise a pass, a failure and a rollback. They do not benchmark a new language model.

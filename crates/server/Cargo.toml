@@ -3,6 +3,7 @@ name = "server"
 description = "The process that owns the data folder: the folder lock, server.json and its token, the HTTP skeleton and event stream, settings, the registries of routes and commands, and the screens built into the binary."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
@@ -12,6 +13,7 @@ publish.workspace = true
 first-wording = []
 
 [dependencies]
+evals = { path = "../../evals" }
 reqwest = { version = "0.13.5", default-features = false, features = ["blocking", "rustls", "json", "form"] }
 sha2 = "0.11"
 base64 = "0.23"
@@ -66,5 +68,3 @@ jsonschema = { version = "0.65.0", default-features = false }
 tempfile = "3"
 # The spot-check route's test settles a judged question first, on stored replies.
 gateway = { path = "../gateway" }
-# The fidelity route's test runs package 2.3's check first, on stored persona replies.
-evals = { path = "../../evals" }

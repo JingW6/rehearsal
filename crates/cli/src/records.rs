@@ -37,7 +37,7 @@ pub fn module() -> CommandModule {
             },
             Command {
                 name: "scope",
-                about: "scope [--json] | scope add|allow|block|remove|mark|enable|disable <source> …: who and what may be read",
+                about: "scope [--json] | scope add <source> | scope allow|block <source> person <handle> | channel <id> | all | remove|mark|enable|disable",
                 hidden: false,
                 run: scope,
             },
@@ -107,7 +107,7 @@ fn call(
 }
 
 /// Call a route and print its error if it refused. `Ok` carries the reply.
-fn route(
+pub(crate) fn route(
     ctx: &Context,
     command: &str,
     method: &str,

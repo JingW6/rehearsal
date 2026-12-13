@@ -178,6 +178,12 @@
     "Graph": {
       "type": "object",
       "properties": {
+        "activity": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Activity"
+          }
+        },
         "description": {
           "$ref": "#/definitions/Text",
           "description": "The graph in words, for a screen reader."
@@ -199,6 +205,52 @@
         "description",
         "nodes",
         "edges"
+      ],
+      "additionalProperties": false
+    },
+    "Activity": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "sent": {
+          "type": "number"
+        },
+        "received": {
+          "type": "number"
+        },
+        "meetings": {
+          "type": "number"
+        },
+        "turns": {
+          "type": "number"
+        },
+        "shared": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          }
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "last": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "sent",
+        "received",
+        "meetings",
+        "turns",
+        "shared",
+        "sources",
+        "last"
       ],
       "additionalProperties": false
     },
@@ -499,6 +551,15 @@
       "properties": {
         "id": {
           "$ref": "#/definitions/Text"
+        },
+        "identifier": {
+          "type": "string"
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         },
         "name": {
           "$ref": "#/definitions/Text"

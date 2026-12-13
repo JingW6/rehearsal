@@ -643,12 +643,27 @@ impl<'a> Advisor<'a> {
         } else {
             format!("{}-runs-{}", s.id, n + 1)
         };
+        let weights = ranked(self.world, s);
+        // When a single common outcome defines success, its share and interval
+        // must describe the same outcome that the advisor is ranking.
+        let lead = weights.iter().next().and_then(|(key, weight)| {
+            let (question, outcome) = key.rsplit_once('/')?;
+            (weights.len() == 1
+                && *weight > 0.0
+                && s.choices
+                    .iter()
+                    .all(|c| c.forecast().any(|q| q.as_str() == question)))
+            .then(|| runs::Lead {
+                question: kernel::nouns::QuestionTemplateId::new(question),
+                outcome: outcome.to_owned(),
+            })
+        });
         let ask = Ask {
             subject: s.subject.clone(),
             choices: s.choices.iter().map(|c| c.choice.clone()).collect(),
             situation: s.text.clone(),
-            lead: None,
-            weights: ranked(self.world, s),
+            lead,
+            weights,
             as_of: now,
             horizon: None,
             wider: false,

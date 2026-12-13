@@ -1,0 +1,16 @@
+pack: fieldsite
+version: 0.1.0
+kernel: ">=1.0 <2.0"
+purpose: Compare when to start uploading survey data before a relay closes in six hours.
+not_modelled:
+  - Energy use, cost, or the value of including later samples
+  - Changes in signal quality after a check
+  - Automatic collection of weather or equipment telemetry
+uses: []
+adds:
+  kinds: [fieldsite/station]
+  behaviours: [fieldsite/transfer-v1]
+  questions: [fieldsite/arrived-v1]
+  choices: [fieldsite/upload_now, fieldsite/batch_later, fieldsite/check_signal, fieldsite/hold]
+permissions: {network: none, model: none}
+code: none

@@ -3,6 +3,7 @@ name = "scoring"
 description = "The feedback loop: shadow forecasts opened when you send, three baselines, settling with watermarks, correction rows, calibration, the display threshold, selection, tier badges and the ledger views."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

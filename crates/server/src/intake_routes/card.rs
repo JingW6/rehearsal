@@ -122,7 +122,9 @@ pub(super) fn context(s: &Shared, i: &Intake, query: &str, items: ContextItems) 
     let p = resolve(i, query)?;
     let access = access(s, i, p)?;
     let text = items.context(s.db(), &p.entity.id, access, || {
-        let card = base(s, i, p, ContextItems::Absent).map_err(|e| StoreError(e.to_string()))?;
+        let records = i.records().map_err(|e| StoreError(e.to_string()))?;
+        let card =
+            base(s, i, p, ContextItems::Absent, &records).map_err(|e| StoreError(e.to_string()))?;
         Ok(render(&card))
     })?;
     Ok(json!(text))
@@ -185,7 +187,88 @@ fn render(v: &Value) -> String {
 }
 
 pub(super) fn view(s: &Shared, i: &Intake, query: &str, items: ContextItems) -> Result<Value> {
-    base(s, i, resolve(i, query)?, items)
+    let p = resolve(i, query)?;
+    let records = i.records()?;
+    let mut card = base(s, i, p, items, &records)?;
+    // Keep message excerpts local. The agent context path uses base() behind
+    // its own access checks and does not include the local relationship view.
+    let mut overview = super::connections::overview(i, &records, Some(p.entity.id.as_str()));
+    if advisor::situations::present(s.db())? {
+        let world = i.world();
+        let advisor = advisor::situations::Advisor::new(s.db(), &world, vec![])?;
+        let situations = advisor.situations()?;
+        let for_entity = || situations.iter().filter(|sit| sit.subject == p.entity.id);
+        if let Some(existing) = for_entity()
+            .filter(|sit| {
+                sit.state.pending()
+                    && sit.state != advisor::situations::State::Dismissed
+                    && sit.deadline >= s.now()
+            })
+            .max_by_key(|sit| sit.raised_at)
+        {
+            overview["decision"] = json!({"id":existing.id,"text":existing.text,"at":existing.raised_at.to_string(),"simulated":existing.job.is_some()});
+        }
+        if let Some(past) = for_entity()
+            .filter(|sit| sit.taken.is_some())
+            .max_by_key(|sit| sit.taken.as_ref().map(|t| t.at))
+            && let Some(taken) = &past.taken
+        {
+            let choice = past
+                .choices
+                .iter()
+                .find(|c| Some(&c.choice) == taken.choice.as_ref())
+                .map(|c| c.about.as_str())
+                .unwrap_or("Another choice");
+            overview["recorded"] =
+                json!({"id":past.id,"text":past.text,"at":taken.at.to_string(),"choice":choice});
+        }
+    }
+    if let Some(range) = &p.range {
+        overview["estimate"] = json!(range);
+    }
+    if !p.links.is_empty() {
+        overview["outgoing"] = json!(
+            p.links
+                .iter()
+                .filter_map(|l| {
+                    let to = i.profiles.get(&l.to)?;
+                    (!i.merged.contains_key(&l.to)).then(|| json!({"name":to.name,"previous":l}))
+                })
+                .collect::<Vec<_>>()
+        );
+    }
+    if p.range.is_some() || !p.links.is_empty() {
+        let history: Vec<(i64, String)> = s.db().read_sql(|c| {
+            c.prepare("SELECT recorded_at,body FROM intake_versions WHERE object=? AND recorded_at<=? ORDER BY seq DESC LIMIT 51")?
+            .query_map(store::rusqlite::params![format!("entity:{}",p.entity.id),s.now().0], |r| Ok((r.get(0)?,r.get(1)?)))?.collect()
+        })?;
+        if let Some(changes) = card["panels"]["changes"]["data"]["items"].as_array_mut() {
+            for pair in history.windows(2) {
+                if let (Ok(current), Ok(old)) = (
+                    serde_json::from_str::<Profile>(&pair[0].1),
+                    serde_json::from_str::<Profile>(&pair[1].1),
+                ) && (old.range != current.range || old.links != current.links)
+                    && let Some(detail) = crate::decision::attention::difference(&old, &current)
+                {
+                    let title = if old.range != current.range {
+                        "Estimate revised"
+                    } else {
+                        "Connection revised"
+                    };
+                    changes.push(json!({"title":format!("{} · {title}",day(Time(pair[0].0))),"detail":[detail]}));
+                }
+            }
+        }
+    }
+    if kind_name(p.entity.kind.as_str()) != "person"
+        && let Some(note) =
+            crate::decision::attention::list(s.db(), s.now(), Some(p.entity.id.as_str()), &[])?
+                .first()
+    {
+        overview["update"] = json!(note);
+    }
+    card["overview"] = overview;
+    Ok(card)
 }
 
 fn figure(label: impl Into<String>, value: impl Into<String>) -> Figure {
@@ -198,7 +281,13 @@ fn day(t: Time) -> String {
     t.to_string()[..10].into()
 }
 
-fn base(s: &Shared, i: &Intake, p: &Profile, items: ContextItems) -> Result<Value> {
+fn base(
+    s: &Shared,
+    i: &Intake,
+    p: &Profile,
+    items: ContextItems,
+    records: &[kernel::nouns::Event],
+) -> Result<Value> {
     let db = s.db();
     let now = s.now();
     let id = &p.entity.id;
@@ -219,7 +308,9 @@ fn base(s: &Shared, i: &Intake, p: &Profile, items: ContextItems) -> Result<Valu
         detail.extend(c.rows.iter().map(|r| {
             format!(
                 " · When {}, then {} ({:.2})",
-                r.situation, r.behaviour, r.confidence
+                r.situation.strip_prefix("When ").unwrap_or(&r.situation),
+                r.behaviour,
+                r.confidence
             )
         }));
         changes.push(
@@ -287,7 +378,7 @@ fn base(s: &Shared, i: &Intake, p: &Profile, items: ContextItems) -> Result<Valu
     let mut figures = vec![];
     let mut modelled = vec![];
     if let Some(r) = &p.range {
-        modelled.push(json!({"part":format!("{} · {} to {}, best {} ({:.0}% sure, widened)",r.param,r.low,r.high,r.best,r.sure*100.),"grounding":"assumed"}));
+        modelled.push(json!({"range":true,"part":format!("{} · {} to {}, best {} ({:.0}% stated confidence)",r.param,r.low,r.high,r.best,r.sure*100.),"grounding":"assumed"}));
     } else if let Some(prediction) = &p.prediction {
         modelled.push(json!({"part":prediction,"grounding":"assumed"}));
     }
@@ -310,9 +401,9 @@ fn base(s: &Shared, i: &Intake, p: &Profile, items: ContextItems) -> Result<Valu
     let handles = ingest::Identities::open(db)?.handles_of(id)?;
     let mut count = 0;
     let mut words = 0;
-    for e in i.records()? {
+    for e in records {
         if e.kind.as_str() == "message"
-            && privacy::author(&e).is_some_and(|h| {
+            && privacy::author(e).is_some_and(|h| {
                 handles.contains(&h)
                     || h == id.as_str()
                     || p.entity.keys.values().any(|v| privacy::handle(v) == h)
@@ -425,7 +516,14 @@ fn behaviours(
             Target::Variable(v) => v.clone(),
         };
         let b = &i.schema.behaviours[&id];
-        modelled.push(json!({"part":name,"grounding":b.grounding}));
+        modelled.push(json!({
+            "part":name, "grounding":b.grounding,
+            "method": {
+                "id":id, "form":b.form, "about":b.about, "reads":b.reads, "on":b.on,
+                "chance":b.params.get("chance").and_then(|v|v.as_number()),
+                "unit":b.params.get("unit").and_then(|v|v.as_text()), "range":b.assumed
+            }
+        }));
         let beside = learn.beside(&i.schema, entity, kind, target, s.now())?;
         for q in i.schema.questions.values().filter(|q| q.about == *kind) {
             if let Some(fit) = learn.fit_in_force(&id, &q.question, entity, s.now())? {

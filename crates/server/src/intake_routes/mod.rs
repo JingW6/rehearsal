@@ -1,6 +1,7 @@
 //! #23. Both clients use the same draft, decision and card code. Serialise
 //! an entire load / decision / write so two tabs cannot confirm one proposal.
 mod card;
+mod connections;
 mod world;
 
 use crate::{Route, RouteModule, Shared, context_items::ContextItems, wire};
@@ -112,6 +113,23 @@ enum Action {
     Undo {
         id: String,
     },
+    Connection {
+        entity: String,
+        previous: intake::Link,
+        direction: String,
+        strength: String,
+    },
+    Estimate {
+        entity: String,
+        previous: kernel::schema::AssumedRange,
+        range: kernel::schema::AssumedRange,
+        reviewed: Option<String>,
+    },
+    Observe {
+        entity: String,
+        when: String,
+        then: String,
+    },
     Edit {
         entity: String,
         id: String,
@@ -142,12 +160,87 @@ fn change<D: crate::remember::Door>(
             pending.extend(i.drafts()?.into_iter().filter(|d| d.count == 0));
             return Ok(json!(pending));
         }
-        Action::Confirm { id } => i.confirm(&id)?,
+        Action::Confirm { id } => {
+            if let Some(entity) = i.confirm_with_entity(&id)? {
+                out["entity"] = json!(entity);
+            }
+        }
         Action::Ignore { id } => i.ignore(&id)?,
         Action::Merge { id } => {
             i.merge(&id)?;
         }
         Action::Undo { id } => i.undo(&id)?,
+        Action::Connection {
+            entity,
+            previous,
+            direction,
+            strength,
+        } => {
+            let mut profile = i.profiles.get(&entity).context("Unknown entity")?.clone();
+            let link = profile
+                .links
+                .iter_mut()
+                .find(|l| **l == previous)
+                .context("The connection changed. Reopen the card before editing it.")?;
+            link.direction = direction;
+            link.strength = strength;
+            ensure!(*link != previous, "The connection is unchanged.");
+            i.save_profile(profile)?;
+            out = json!({"message":"Connection updated. Earlier runs keep their original assumptions."});
+        }
+        Action::Estimate {
+            entity,
+            previous,
+            range,
+            reviewed,
+        } => {
+            let mut profile = i.profiles.get(&entity).context("Unknown entity")?.clone();
+            ensure!(
+                profile.range.as_ref() == Some(&previous) && previous.param == range.param,
+                "This estimate changed. Reopen the card to review its current values."
+            );
+            ensure!(range != previous, "The estimate is unchanged.");
+            if let Some(token) = &reviewed {
+                ensure!(
+                    crate::decision::attention::list(s.db(), s.now(), Some(&entity), &[])?
+                        .iter()
+                        .any(|n| &n.token == token),
+                    "The source changed. Reopen the card and check the latest evidence."
+                );
+            }
+            if let Some(estimate) = profile.entity.stated.get_mut("estimate") {
+                *estimate = kernel::nouns::Value::Number(range.best);
+            }
+            profile.range = Some(range);
+            i.save_profile(profile)?;
+            if let Some(token) = reviewed {
+                crate::decision::attention::acknowledge(s.db(), s.now(), &[token])?;
+            }
+            out = json!({"message":"Estimate revised. Earlier runs keep their original assumptions."});
+        }
+        Action::Observe { entity, when, then } => {
+            let mut profile = i.profiles.get(&entity).context("Unknown entity")?.clone();
+            let row = Statement {
+                when: when.trim().to_owned(),
+                then: then.trim().to_owned(),
+            };
+            ensure!(
+                [&row.when, &row.then]
+                    .iter()
+                    .all(|v| !v.is_empty() && v.len() <= 4096 && !v.contains(['\r', '\n'])),
+                "Enter a situation and an observed response."
+            );
+            if let Some(why) = memory::checkable::uncheckable(&row.when, &row.then) {
+                anyhow::bail!(why);
+            }
+            ensure!(
+                !profile.statements.contains(&row),
+                "This observation is already on the card."
+            );
+            profile.statements.push(row);
+            i.save_profile(profile)?;
+            out = json!({"message":"Observation saved as your statement."});
+        }
         Action::Rebuild { entity } => {
             let p = i.profiles.get(&entity).context("Unknown entity")?;
             let r = Memory::open(s.db())?.rebuild(&p.entity.id, s.now())?;

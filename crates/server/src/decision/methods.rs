@@ -53,11 +53,22 @@ fn updated(s: &Shared) -> Value {
     s.events().publish("intake", json!({"methods":true}));
     json!({"ok":true})
 }
+#[derive(Deserialize)]
+pub(super) struct Draft {
+    #[serde(flatten)]
+    source: Source,
+    points: Option<Vec<intake::methods::Point>>,
+}
+
 pub(super) async fn draft<D: crate::remember::Door>(
     State(s): State<Shared>,
-    Json(source): Json<Source>,
+    Json(Draft { source, points }): Json<Draft>,
 ) -> Response {
     read(s, move |s| {
+        ensure!(
+            points.is_none() || source.origin == intake::methods::Origin::Given,
+            "Points require a given document"
+        );
         let source =
             if source.origin != intake::methods::Origin::Given && source.text.trim().is_empty() {
                 let gateway = D::gateway(s.db()).map_err(anyhow::Error::msg)?.context(
@@ -69,8 +80,10 @@ pub(super) async fn draft<D: crate::remember::Door>(
             };
         let lock = crate::situations::writing(s.root());
         let _one = lock.lock().unwrap_or_else(|p| p.into_inner());
-        Library::new(s.db(), s.now()).draft(source)?;
-        Ok(updated(s))
+        let rows = Library::new(s.db(), s.now()).draft_points(source, points)?;
+        let mut reply = updated(s);
+        reply["first"] = json!(rows[0].id);
+        Ok(reply)
     })
     .await
 }
@@ -79,6 +92,8 @@ pub(super) async fn draft<D: crate::remember::Door>(
 pub(super) struct Review {
     accept: bool,
     target: Option<String>,
+    kind: Option<intake::methods::Kind>,
+    text: Option<String>,
 }
 pub(super) async fn review(
     State(s): State<Shared>,
@@ -90,7 +105,13 @@ pub(super) async fn review(
         let _one = lock.lock().unwrap_or_else(|p| p.into_inner());
         let lib = Library::new(s.db(), s.now());
         if b.accept {
-            lib.accept(&id, &catalog(s)?, b.target.as_deref())?;
+            lib.accept_review(
+                &id,
+                &catalog(s)?,
+                b.target.as_deref(),
+                b.kind,
+                b.text.as_deref(),
+            )?;
         } else {
             lib.reject(&id)?;
         }

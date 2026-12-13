@@ -1,0 +1,5 @@
+choice: fieldsite/batch_later
+for: fieldsite/station
+about: Wait three hours for the next batch of samples
+change: {inject: [{event: fieldsite/started, after: 3h}]}
+opens: [fieldsite/arrived-v1]

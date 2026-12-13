@@ -1,4 +1,5 @@
 import type { Grounding, Item, Panel, ScreenBase, StateBadge, Text, Tier } from "./common";
+import type { Activity } from "./entity";
 
 export interface GraphNode {
   id: Text;
@@ -29,6 +30,7 @@ export interface GraphEdge {
 }
 
 export interface Graph {
+  activity?: Activity[];
   /** The graph in words, for a screen reader. */
   description: Text;
   nodes: GraphNode[];
@@ -62,6 +64,8 @@ export interface Kinds {
 
 export interface Proposal {
   id?: Text;
+  identifier?: string;
+  sources?: string[];
   name: Text;
   kind?: Text;
   detail: Text;

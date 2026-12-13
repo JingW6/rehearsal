@@ -1,0 +1,18 @@
+kind: fieldsite/station
+version: 1
+about: A remote survey station that uploads records over a shared relay.
+attributes:
+  estimate:
+    type: number
+    unit: hours
+    about: Best estimate of upload duration, e.g. 4 hours.
+events:
+  fieldsite/question:
+    version: 1
+    about: The station operator requests a signal check.
+  fieldsite/started:
+    version: 1
+    about: The upload starts.
+  fieldsite/received:
+    version: 1
+    about: The receiving station acknowledges the complete dataset.

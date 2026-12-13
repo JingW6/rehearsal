@@ -7,7 +7,7 @@ use store::{
     rusqlite::{OptionalExtension, params},
 };
 
-fn present(db: &Db, table: &str) -> Result<bool> {
+pub(super) fn present(db: &Db, table: &str) -> Result<bool> {
     Ok(db.read_sql(|c| {
         c.query_row(
             "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name=?)",

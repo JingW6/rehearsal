@@ -1,3 +1,6 @@
+import { Link } from "../app/Link";
+import { Insights } from "./Insights";
+import { Relationship, shortLabel } from "./Connections";
 import { served } from "../data/source";
 import { useState, type CSSProperties } from "react";
 import type { EntityView, Panel as PanelState } from "../view";
@@ -13,12 +16,14 @@ import { Avatar, Figures, ItemList } from "../parts/Lists";
 
 export function Entity({ which, entity }: { which: string; entity: string }) {
   const live = isLive();
-  const { act, busy, notice } = useIntake();
+  const intake = useIntake();
+  const { act, busy, notice } = intake;
   const [editing, edit] = useState<string>();
   const vs = useView<EntityView>("entity", live ? entity : undefined, which);
   const p = <T,>(f: (v: EntityView) => PanelState<T>) => pick(vs, f);
   const v = vs.status === "ready" ? vs.view : null;
   const title = v?.name ?? "Entity card";
+  const label = live && v?.kind === "person" ? shortLabel(title) : title;
   const forget = useForget(entity, title);
   const nonPerson = live && v && v.kind !== "person";
   const between = p((x) => x.panels.between);
@@ -26,15 +31,15 @@ export function Entity({ which, entity }: { which: string; entity: string }) {
   return (
     <Frame vs={vs} title={title} settings={v?.settings}>
       <Head
-        title={title}
+        title={label}
         lead={v ? <Avatar person={{ initials: v.initials, name: v.name }} large /> : undefined}
         summary={summaryOf(
           vs.status,
           () =>
             v && (
               <>
-                <span className="tag">{v.kind}</span> {v.summary}
-                {v.modelled.map((m) => (
+                <span className="tag">{v.kind}</span> {label!==title && <>{title} · </>}{v.summary}
+                {(!live || !v.overview) && v.modelled.map((m) => (
                   <span key={m.part}>
                     {" · "}
                     {m.part}: <GroundingBadge grounding={m.grounding} />
@@ -46,11 +51,9 @@ export function Entity({ which, entity }: { which: string; entity: string }) {
         )}
         actions={
           <>
+            {live && served("world") && <Link href={"/world?focus="+encodeURIComponent(entity)}>Explore context</Link>}
             {live && served("rehearse") && v?.kind === "person" && <Btn action={{ label: "Rehearse", href: "/chat/" + encodeURIComponent(entity) }} />}
-            {live ? <>
-              <button type="button" className="btn" disabled={busy || !v} onClick={() => act("rebuild", { entity })}>Rebuild card</button>
-              {v?.kind === "person" && forget.button}
-            </> : <>
+            {!live && <>
               <Btn action={{ label: "Rebuild card" }} />
               <Btn action={{ label: "Forget this person" }} />
             </>}
@@ -60,7 +63,9 @@ export function Entity({ which, entity }: { which: string; entity: string }) {
       <div className="stack">
         {notice}
         {live && forget.dialog}
-        <Panel id="entity.beliefs" title="What the model believes" heading={(d) => ({ note: d.note })} flush panel={p((x) => x.panels.beliefs)} isEmpty={(d) => d.rows.length === 0} empty={nonPerson ? "No beliefs recorded yet." : "No beliefs yet. They are written once enough messages are read."}>
+        {live && v?.overview && <Insights key={"insights-"+entity} view={v} intake={intake} />}
+        {live && v?.overview && <Relationship key={entity} overview={v.overview} name={title} person={v.kind==="person"} intake={intake} />}
+        <Panel id="entity.beliefs" title="What the model believes" heading={(d) => ({ note: d.note })} flush panel={p((x) => x.panels.beliefs)} isEmpty={(d) => d.rows.length === 0} empty={nonPerson ? "No beliefs recorded yet." : live ? "No beliefs yet. Review an observation to add one." : "No beliefs yet. They are written once enough messages are read."}>
           {(d) => (
             <>
               <Table className={live ? "beliefs live-beliefs" : "beliefs"} label="Beliefs" head={["When", live ? "Then" : "Then she", "Confidence", "Evidence", "Last seen", "State", ...(live ? ["Actions"] : [])]}>
@@ -117,9 +122,12 @@ export function Entity({ which, entity }: { which: string; entity: string }) {
             </>
           )}
         </Panel>
-        <Panel id="entity.goals" title="Stated goals" note={nonPerson ? undefined : live ? "in their own words · dated" : "in her words, with dates · never guessed"} panel={p((x) => x.panels.goals)} isEmpty={(d) => d.items.length === 0} empty={live ? "No stated goals yet." : "No goal stated in her own words yet. Goals are never guessed."}>
+        {(!live || !v || v.panels.goals.status !== "ready" || v.panels.goals.data.items.length > 0) && <Panel id="entity.goals" title="Stated goals" note={nonPerson ? undefined : live ? "in their own words · dated" : "in her words, with dates · never guessed"} panel={p((x) => x.panels.goals)} isEmpty={(d) => d.items.length === 0} empty={live ? "No stated goals yet." : "No goal stated in her own words yet. Goals are never guessed."}>
           {(d) => <ItemList items={d.items.map((g) => ({ title: g.title, detail: [{ quote: g.quote }, ` ${g.source}`] }))} />}
-        </Panel>
+        </Panel>}
+        <details className="history" open={!live || !!nonPerson}>
+        <summary>Measures and change history</summary>
+        <div className="stack">
         <Panel id="entity.changes" title="Change log" note="automatic unless marked" panel={p((x) => x.panels.changes)} isEmpty={(d) => d.items.length === 0} empty="Nothing has changed on this card yet.">
           {(d) => <ItemList items={d.items} />}
         </Panel>
@@ -157,6 +165,12 @@ export function Entity({ which, entity }: { which: string; entity: string }) {
             {(d) => <Figures figures={d.figures} />}
           </Panel>}
         </div>
+        </div>
+        </details>
+        {live && <details className="history"><summary>Manage card</summary><div className="actions">
+          <button type="button" className="btn" disabled={busy || !v} onClick={() => act("rebuild", { entity })}>Rebuild card</button>
+          {v?.kind === "person" && forget.button}
+        </div></details>}
       </div>
     </Frame>
   );

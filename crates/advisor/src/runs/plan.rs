@@ -51,6 +51,38 @@ pub struct Weakest {
     pub sure: f64,
 }
 
+/// Starting values of the subject's assumed timing model. Capture only
+/// numeric inputs, never source text or the rest of the subject's card.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Timing {
+    pub delay: f64,
+    pub unit: String,
+    pub chance: Option<f64>,
+}
+
+impl Timing {
+    fn for_subject(world: &World, ask: &Ask, weakest: &Weakest) -> Option<Self> {
+        let subject = world.entities.get(&ask.subject)?;
+        let def = world.schema.behaviours.get(&weakest.behaviour)?;
+        if def.kind != subject.kind || def.form != "stated_range" || weakest.param != "delay" {
+            return None;
+        }
+        let input = def.params.get("delay")?;
+        let delay = input.as_number().or_else(|| {
+            let name = input.as_text()?;
+            if !def.reads.iter().any(|r| r == name) {
+                return None;
+            }
+            subject.stated.get(name)?.as_number()
+        })?;
+        Some(Self {
+            delay,
+            unit: def.params.get("unit")?.as_text()?.to_owned(),
+            chance: def.params.get("chance").and_then(Value::as_number),
+        })
+    }
+}
+
 /// A run set, planned.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Plan {
@@ -64,6 +96,9 @@ pub struct Plan {
     pub unread: Vec<QuestionTemplateId>,
     pub lead: Lead,
     pub weakest: Option<Weakest>,
+    // A saved comparison must never borrow a newer estimate from a live card.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timing: Option<Timing>,
     /// Wordings of the voice prompt, and the model tiers, each run draws from.
     pub wordings: usize,
     pub tiers: Vec<Tier>,
@@ -190,6 +225,9 @@ impl Plan {
             questions,
             unread: unread.into_iter().collect(),
             lead,
+            timing: weakest
+                .as_ref()
+                .and_then(|input| Timing::for_subject(world, ask, input)),
             weakest,
             wordings,
             tiers,
