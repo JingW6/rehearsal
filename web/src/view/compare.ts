@@ -114,9 +114,12 @@ export interface FanChoice {
 export interface Paths {
   heading: Text;
   note: Text;
-  floor: { value: number; label: Text };
+  /** Absent when no floor is set. */
+  floor?: { value: number; label: Text };
   /** Top of the value axis. */
   max: number;
+  /** Bottom of the value axis; 0 when absent. */
+  min?: number;
   /** Prefix and suffix printed with values, such as "$" and "K". */
   prefix: Text;
   suffix: Text;

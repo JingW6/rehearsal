@@ -135,18 +135,32 @@ function OutcomesScreen({ vs }: { vs: ViewState<CompareOutcomesView> }) {
   );
 }
 
+/** Round steps for a value axis from `min` to `max`, about five of them. */
+function ticks(min: number, max: number) {
+  const raw = (max - min) / 5;
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw)!;
+  const out: number[] = [];
+  for (let i = Math.ceil(min / step); i * step <= max; i++) out.push(i * step);
+  return out;
+}
+
 function Fan({ c, d }: { c: FanChoice; d: Paths }) {
   const tip = useTipSetter();
   const [at, setAt] = useState<number | null>(null);
-  const W = 300, H = 200, L = 34, R = 46, T = 10, B = 26, pw = W - L - R, ph = H - T - B;
+  const bottom = d.min ?? 0;
+  const steps = ticks(bottom, d.max);
+  // Room on the left for the longest value label.
+  const longest = Math.max(...steps.map((v) => v.toLocaleString().length));
+  const W = 300, H = 200, L = Math.max(34, 8 + 6.5 * longest), R = 46, T = 10, B = 26, pw = W - L - R, ph = H - T - B;
   const N = c.median.length - 1;
   const X = (t: number) => L + (pw * t) / N;
-  const Y = (v: number) => T + ph * (1 - v / d.max);
+  const Y = (v: number) => T + ph * (1 - (v - bottom) / (d.max - bottom));
   const pt = (v: number, i: number) => `${X(i).toFixed(1)} ${Y(v).toFixed(1)}`;
   const band = `M${c.hi.map(pt).join("L")}L${c.lo.map(pt).reverse().join("L")}Z`;
-  const ticks = [0, 100, 200, 300, 400].filter((v) => v <= d.max);
+  const every = Math.max(1, Math.ceil(N / 3));
   const end = c.median[N];
-  const fmt = (v: number) => `${d.prefix}${Math.round(v)}${d.suffix}`;
+  const fmt = (v: number) => `${d.prefix}${Math.round(v).toLocaleString()}${d.suffix}`;
   return (
     <div>
       <h3>
@@ -154,22 +168,22 @@ function Fan({ c, d }: { c: FanChoice; d: Paths }) {
         {c.label}
       </h3>
       <svg className={`viz s${c.series}`} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={c.description}>
-        {ticks.map((v) => (
+        {steps.map((v) => (
           <g key={v}>
             <line className="g" x1={L} x2={L + pw} y1={Y(v)} y2={Y(v)} />
             <text x={L - 6} y={Y(v) + 3.5} textAnchor="end">
-              {v}
+              {v.toLocaleString()}
             </text>
           </g>
         ))}
         <line className="ax" x1={L} x2={L + pw} y1={Y(0)} y2={Y(0)} />
-        {[0, 20, 40, 60].filter((m) => m <= N).map((m) => (
+        {[0, every, 2 * every, 3 * every].filter((m) => m <= N).map((m) => (
           <text key={m} x={X(m)} y={H - 9} textAnchor="middle">
             {m === 0 ? "now" : `month ${m}`}
           </text>
         ))}
         <path className="band" d={band} />
-        <line className="floor" x1={L} x2={L + pw} y1={Y(d.floor.value)} y2={Y(d.floor.value)} />
+        {d.floor && <line className="floor" x1={L} x2={L + pw} y1={Y(d.floor.value)} y2={Y(d.floor.value)} />}
         <path className="med" d={`M${c.median.map(pt).join("L")}`} />
         <circle className="dot" cx={X(N)} cy={Y(end)} r={4.5} />
         <text className="lab" x={X(N) + 8} y={Y(end) + 4}>
@@ -199,7 +213,7 @@ function Fan({ c, d }: { c: FanChoice; d: Paths }) {
   );
 }
 
-function PathsScreen({ vs }: { vs: ViewState<ComparePathsView> }) {
+export function PathsScreen({ vs, editable = true }: { vs: ViewState<ComparePathsView>; editable?: boolean }) {
   const p = <T,>(f: (v: ComparePathsView) => PanelState<T>) => pick(vs, f);
   return (
     <div className="stack">
@@ -215,10 +229,12 @@ function PathsScreen({ vs }: { vs: ViewState<ComparePathsView> }) {
                 <i className="lk band" />
                 middle 80% of paths
               </span>
-              <span>
-                <i className="lk floor" />
-                {d.floor.label}
-              </span>
+              {d.floor && (
+                <span>
+                  <i className="lk floor" />
+                  {d.floor.label}
+                </span>
+              )}
             </div>
             <div className="fans">
               {d.choices.map((c) => (
@@ -239,6 +255,9 @@ function PathsScreen({ vs }: { vs: ViewState<ComparePathsView> }) {
                 </td>
                 {r.values.map((v, i) => (
                   <td key={i} className="num">
+                    <div className="mobile-label" aria-hidden="true">
+                      {d.columns[i + 1]}
+                    </div>
                     {r.strong?.includes(i) ? <strong>{v}</strong> : v}
                   </td>
                 ))}
@@ -248,7 +267,7 @@ function PathsScreen({ vs }: { vs: ViewState<ComparePathsView> }) {
         )}
       </Panel>
       <div className="three">
-        <Panel id="compare.inputs" title="Inputs the engine used" note="edit any" panel={p((v) => v.panels.inputs)} isEmpty={(d) => d.figures.length === 0} empty="No inputs yet: no transactions are imported.">
+        <Panel id="compare.inputs" title="Inputs the engine used" note={editable ? "edit any" : undefined} panel={p((v) => v.panels.inputs)} isEmpty={(d) => d.figures.length === 0} empty="No inputs yet: no transactions are imported.">
           {(d) => (
             <>
               <Figures figures={d.figures} />

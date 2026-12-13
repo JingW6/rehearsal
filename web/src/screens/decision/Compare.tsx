@@ -22,6 +22,7 @@ import {
   Section,
   useRemote,
 } from "./shared";
+import { MoneyPaths, type Money } from "./Money";
 
 export type Paths = { groups: { steps: string[]; runs: number; share: number; lead: number }[]; why?: string };
 type Shares = Record<string, number>;
@@ -189,6 +190,10 @@ export function LiveCompare({ id }: { id: string }) {
   const explain = (text?: string) => text?.replace(/^[Uu]ntested: /, "").replace(/\b[\w-]+\/[\w-]+/g, name);
   const sensitivity = explain(v?.sensitivity);
   const gapLeader = v?.gaps?.[0]?.lead;
+  // A situation about an account is drawn in the money view, in place of the outcomes.
+  const money = useRemote<Money>("/view/compare/" + key(id) + "/money");
+  const paths = money.data?.decision === "paths" ? money.data : undefined;
+  const outcomes = !paths && money.vs.status !== "loading";
   return (
     <Screen
       title="Compare choices"
@@ -203,6 +208,8 @@ export function LiveCompare({ id }: { id: string }) {
     >
       {v && (
         <div className="stack">
+          {paths && <MoneyPaths m={paths} />}
+          {outcomes && (
           <Section
             id="compare.outcomes"
             title="Outcomes across runs"
@@ -237,6 +244,7 @@ export function LiveCompare({ id }: { id: string }) {
               )}
             </div>
           </Section>
+          )}
           <Section
             id="compare.take"
             title={v.open ? "Choose a next step" : "Review choices"}
@@ -316,6 +324,7 @@ export function LiveCompare({ id }: { id: string }) {
             })}
             {!v.open && <Link href="/ledger">Open Ledger</Link>}
           </Section>
+          {outcomes && (
           <div className="three">
             <Section id="compare.split" title="Why the runs split">
               {!shown && <p>{v.withheld ?? "Waiting for runs."}</p>}
@@ -366,6 +375,7 @@ export function LiveCompare({ id }: { id: string }) {
               )}
             </Section>
           </div>
+          )}
         </div>
       )}
     </Screen>

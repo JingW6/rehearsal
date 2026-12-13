@@ -911,11 +911,16 @@
             "value",
             "label"
           ],
-          "additionalProperties": false
+          "additionalProperties": false,
+          "description": "Absent when no floor is set."
         },
         "max": {
           "type": "number",
           "description": "Top of the value axis."
+        },
+        "min": {
+          "type": "number",
+          "description": "Bottom of the value axis; 0 when absent."
         },
         "prefix": {
           "$ref": "#/definitions/Text",
@@ -934,7 +939,6 @@
       "required": [
         "heading",
         "note",
-        "floor",
         "max",
         "prefix",
         "suffix",
