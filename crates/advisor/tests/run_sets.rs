@@ -929,3 +929,49 @@ fn unanimous_replies_do_not_claim_certainty_or_stop_after_forty() {
         assert!(later.low < later.high && later.high - later.low <= 0.05);
     }
 }
+
+#[test]
+fn sensitivity_changes_only_the_saved_subject_operand() {
+    use advisor::runs::{Plan, Variant};
+    let (mut world, _) = people();
+    let a = ask(&["person_send_now"]);
+    let def = world
+        .schema
+        .behaviours
+        .values_mut()
+        .find(|b| b.behaviour.as_str() == "people/reply_assumed-v1")
+        .unwrap();
+    def.params
+        .insert("delay".into(), Value::Text("estimate".into()));
+    def.reads.push("estimate".into());
+    let id = def.behaviour.clone();
+    world
+        .entities
+        .get_mut(&a.subject)
+        .unwrap()
+        .stated
+        .insert("estimate".into(), Value::Number(7.0));
+    let plan = Plan::new(&world, &a, None, now()).unwrap();
+    world
+        .entities
+        .get_mut(&a.subject)
+        .unwrap()
+        .stated
+        .insert("estimate".into(), Value::Number(10.0));
+    assert_eq!(plan.weakest.as_ref().unwrap().best, 7.0);
+    for (variant, expected) in [
+        (Variant::Base, 7.0),
+        (Variant::WeakestLow, 0.25),
+        (Variant::WeakestHigh, 24.0),
+    ] {
+        let w = plan.world(&world, variant);
+        assert_eq!(
+            w.entities[&a.subject].stated["estimate"],
+            Value::Number(expected)
+        );
+        assert_eq!(
+            w.schema.behaviours[&id].params["delay"],
+            Value::Text("estimate".into())
+        );
+    }
+}

@@ -105,6 +105,8 @@ fn custom_station_offers_four_choices_and_upload_time_changes_the_outcome() {
     assert_eq!(previous["best"], 4.0);
     let mut range = previous.clone();
     range["best"] = update["sample"].clone();
+    range["low"] = json!(3.0);
+    range["high"] = json!(9.0);
     post(
         "intake",
         json!({
@@ -116,6 +118,10 @@ fn custom_station_offers_four_choices_and_upload_time_changes_the_outcome() {
     assert_eq!(corrected["overview"]["estimate"]["best"], 7.0);
     assert!(corrected["overview"]["update"].is_null());
     let second = simulate(&demo);
+    let sensitivity = &second["shown"]["sensitivity"];
+    assert_eq!(sensitivity["weakest"]["best"], 7.0);
+    assert_eq!(sensitivity["low"]["value"], 3.0);
+    assert_eq!(sensitivity["high"]["value"], 9.0);
     assert_eq!(shares(&second), [0.35, 0.175, 0.0, 0.0]);
     let replay: Value = serde_json::from_str(&demo.run(&[
         "simulate",
@@ -125,6 +131,8 @@ fn custom_station_offers_four_choices_and_upload_time_changes_the_outcome() {
     ]))
     .unwrap();
     assert_eq!(shares(&replay), shares(&first));
+    assert_eq!(replay["shown"]["sensitivity"], first["shown"]["sensitivity"]);
+    assert_eq!(replay["shown"]["sensitivity"]["weakest"]["best"], 4.0);
 }
 
 fn simulate(demo: &Demo) -> Value {

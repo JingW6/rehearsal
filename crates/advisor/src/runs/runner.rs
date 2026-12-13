@@ -161,7 +161,17 @@ impl<'a> Runner<'a> {
         };
         let models = self.models(tiers);
         let model = (!models.is_empty()).then(|| models.join(" + "));
-        let plan = Plan::new(self.world, ask, model, now)?;
+        let estimate = if self
+            .world
+            .entities
+            .get(&ask.subject)
+            .is_some_and(|e| e.stated.contains_key("estimate"))
+        {
+            tables::estimate(self.db, ask.subject.as_str())?
+        } else {
+            None
+        };
+        let plan = Plan::with_estimate(self.world, ask, model, now, estimate.as_ref())?;
         let first: Vec<SeedOf> = batch(&plan, Variant::Base, 0, 0, ask.runs.first);
         tables::create(self.db, job, &plan, now)?;
         let subject = format!("simulate:{}", ask.subject);
