@@ -283,11 +283,16 @@ fn only_section_eleven_tools_and_server_checked_hand_in() {
     ] {
         both(call(&root, name, json!({})));
     }
-    let report = both(call(
+    // 6.2: what an agent hands in goes through the inbox. With no model to name its
+    // route, a note is held there until you place it.
+    let item = both(call(
         &root,
         "ingest_file",
         json!({"text":"An invented note."}),
     ));
-    assert_eq!(report["sources"][0]["counts"]["added"], 1);
+    assert_eq!(
+        (item["way"].as_str(), item["state"].as_str()),
+        (Some("mcp"), Some("unclassified"))
+    );
     running.stop();
 }

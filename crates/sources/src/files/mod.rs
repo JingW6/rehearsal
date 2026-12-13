@@ -15,8 +15,10 @@ use kernel::api::{Cursor, Page, Source, SourceError};
 use kernel::nouns::{Event, SourceId, Time};
 use sha2::{Digest, Sha256};
 
+pub mod audio;
 pub mod decimal;
 pub mod envelope;
+pub mod sniff;
 pub mod table;
 
 mod calendar;

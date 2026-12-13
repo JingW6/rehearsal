@@ -21,6 +21,7 @@
 //! - [`job`]: each source syncs as a job on the server's job table, one per source at a
 //!   time, and the sync job is registered on the scheduler.
 //! - [`files`] and [`handoff`]: `rehearsal add <file>` and `rehearsal ingest --stdin`.
+//! - [`inbox`]: one inbox for anything you give it (package 6.2).
 //!
 //! The library keeps its own tables beside the store's (`ingest_*`), reached through
 //! [`store::Db::read_sql`] and [`store::Db::write_sql`]. The app only reads from the
@@ -41,6 +42,7 @@ pub mod episodes;
 pub mod files;
 pub mod handoff;
 pub mod identity;
+pub mod inbox;
 pub mod job;
 pub mod retention;
 mod stage;

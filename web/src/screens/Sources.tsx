@@ -1,5 +1,5 @@
-import { useRef, useState, type DragEvent } from "react";
-import type { DataHome, Panel as PanelState, SourcesView } from "../view";
+import { useEffect, useRef, useState, type DragEvent } from "react";
+import type { DataHome, InboxAnswers, InboxRoute, Panel as PanelState, SourcesView } from "../view";
 import { isLive, pick, useView } from "../data/source";
 import { Frame } from "../app/App";
 import { Btn, Head } from "../app/common";
@@ -121,6 +121,74 @@ async function dropFile(f: File, addresses: string): Promise<string> {
   return `Read ${f.name} into ${r.source}: ${added} new ${added === 1 ? "record" : "records"}.`;
 }
 
+/** What the inbox made of something you handed it: its receipt. */
+async function receipt(res: Response, what: string): Promise<string> {
+  if (!res.ok) return `${what} was not taken: ${await refusal(res)}.`;
+  return `${((await res.json()) as { receipt: string }).receipt}.`;
+}
+
+/** A file dropped on the inbox. It is recognised by its content, not its name. */
+async function toInbox(f: File): Promise<string> {
+  return receipt(await fetch(`/inbox/file?name=${encodeURIComponent(f.name)}`, { method: "POST", body: f }), f.name);
+}
+
+/** Pasted text, or a pasted link, which is read once. */
+async function pasteToInbox(text: string): Promise<string> {
+  const t = text.trim();
+  const body = /^https?:\/\/\S+$/.test(t) ? { link: t } : { text };
+  const res = await fetch("/inbox/add", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  return receipt(res, "The pasted text");
+}
+
+/** Your answer to one inbox item. */
+async function answer(id: string, what: string, body: object = {}): Promise<string> {
+  const res = await fetch(`/inbox/${encodeURIComponent(id)}/${what}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return res.ok ? receipt(res, "It") : `Not done: ${await refusal(res)}.`;
+}
+
+const ROUTES: InboxRoute[] = ["record", "method", "reference", "definition"];
+
+/** What an inbox item waits for: a yes to its route, a route you name, the audio, the voices. */
+function Answers({ id, name, a, busy, run }: { id: string; name: string; a: InboxAnswers; busy: boolean; run: (w: () => Promise<string>) => void }) {
+  return (
+    <div className="actions">
+      {a.confirm && (
+        <button className="btn btn-s btn-p" type="button" disabled={busy} onClick={() => run(() => answer(id, "confirm"))}>
+          Confirm {a.confirm}
+        </button>
+      )}
+      {a.place && (
+        <select className="btn btn-s" aria-label={`Place ${name} as`} disabled={busy} value=""
+          onChange={(e) => run(() => answer(id, "confirm", { route: e.target.value }))}>
+          <option value="" disabled>Place as…</option>
+          {ROUTES.map((r) => <option key={r} value={r}>{r}</option>)}
+        </select>
+      )}
+      {a.discard && (
+        <button className="btn btn-s" type="button" disabled={busy} onClick={() => run(() => answer(id, "discard"))}>Discard</button>
+      )}
+      {a.audio && (
+        <>
+          <small>{a.audio}</small>
+          <button className="btn btn-s" type="button" disabled={busy} onClick={() => run(() => answer(id, "audio", { keep: true }))}>Keep the audio</button>
+          <button className="btn btn-s" type="button" disabled={busy} onClick={() => run(() => answer(id, "audio", { keep: false }))}>Delete the audio</button>
+        </>
+      )}
+      {a.speakers?.filter((s) => s.suggestions.length > 0).map((s) => (
+        <select key={s.speaker} className="btn btn-s" aria-label={`Name ${s.label} in ${name}`} disabled={busy} value=""
+          onChange={(e) => run(() => answer(id, "speaker", { speaker: s.speaker, entity: e.target.value }))}>
+          <option value="" disabled>Name {s.label}…</option>
+          {s.suggestions.map((g) => <option key={g.attendee} value={g.entity}>{g.attendee}</option>)}
+        </select>
+      ))}
+    </div>
+  );
+}
+
 export function Sources({ which }: { which: string }) {
   const vs = useView<SourcesView>("sources", undefined, which);
   const p = <T,>(f: (v: SourcesView) => PanelState<T>) => pick(vs, f);
@@ -159,10 +227,28 @@ export function Sources({ which }: { which: string }) {
         onDrop: (e: DragEvent) => {
           e.preventDefault();
           setOver(false);
-          files(e.dataTransfer.files);
+          // 6.2: whatever is dropped on the inbox goes through the inbox.
+          const all = Array.from(e.dataTransfer.files);
+          const text = e.dataTransfer.getData("text/plain");
+          if (all.length > 0) run(async () => (await Promise.all(all.map(toInbox))).join(" "));
+          else if (text.trim()) run(() => pasteToInbox(text));
         },
       }
     : {};
+  // A link or text pasted anywhere on the screen but a field goes to the inbox.
+  useEffect(() => {
+    if (!live) return;
+    const paste = (e: ClipboardEvent) => {
+      const at = e.target as HTMLElement | null;
+      if (at?.closest("input, textarea, select, [contenteditable]")) return;
+      const all = Array.from(e.clipboardData?.files ?? []);
+      const text = e.clipboardData?.getData("text/plain") ?? "";
+      if (all.length > 0) run(async () => (await Promise.all(all.map(toInbox))).join(" "));
+      else if (text.trim()) run(() => pasteToInbox(text));
+    };
+    document.addEventListener("paste", paste);
+    return () => document.removeEventListener("paste", paste);
+  });
   return (
     <Frame vs={vs} title="Sources" settings={vs.status === "ready" ? vs.view.settings : undefined}>
       <Head
@@ -266,15 +352,31 @@ export function Sources({ which }: { which: string }) {
             {(d) => live && adding ? (
               <LiveSource key={kind} kind={kind} close={(message) => { add(false); setNote(message ?? null); }} />
             ) : live ? (
-              <div className="inbox-import">
-                <p>Mail, calendar and bank exports are read at once. Only unrestricted sources keep a copy in the inbox folder.</p>
-                <div className="actions">
-                  <label htmlFor="mail-addresses">Your email addresses</label>
-                  <input id="mail-addresses" ref={email} type="email" multiple disabled={busy}
-                    autoComplete="off" placeholder="you@example.com" aria-describedby="mail-hint" />
-                  <span id="mail-hint">Optional. Separate addresses with commas to identify new mail you sent.</span>
+              <>
+                <div className="inbox-import">
+                  <p>Mail, calendar and bank exports are read at once. Only unrestricted sources keep a copy in the inbox folder.</p>
+                  <div className="actions">
+                    <label htmlFor="mail-addresses">Your email addresses</label>
+                    <input id="mail-addresses" ref={email} type="email" multiple disabled={busy}
+                      autoComplete="off" placeholder="you@example.com" aria-describedby="mail-hint" />
+                    <span id="mail-hint">Optional. Separate addresses with commas to identify new mail you sent.</span>
+                  </div>
                 </div>
-              </div>
+                {d.items.length > 0 && (
+                  <div className="klist inbox-items">
+                    {d.items.map((it) => (
+                      <div key={it.id ?? it.name}>
+                        <b>
+                          {it.name} <span>{it.type}</span>
+                        </b>
+                        <small>{it.detail}</small>
+                        <StateBadge badge={it.badge} />
+                        {it.id && it.answers && <Answers id={it.id} name={it.name} a={it.answers} busy={busy} run={run} />}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </>
             ) : (
               <div className="klist">
                 {d.items.map((it) => (

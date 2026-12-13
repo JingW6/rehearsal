@@ -113,18 +113,20 @@ impl Pin {
         // can change a question in a different pack without changing its pin.
         for owner in loaded {
             for (q, template) in &owner.schema.questions {
-                // An off component has no live observer declaration. Use the
-                // kernel fixture convention (unversioned, reads all events).
-                // This never registers an observer with the scoring loop.
+                // A code observer is keyed by its component's content hash, so its
+                // forecasts start unscored and a new component starts a new track record
+                // (6.2). It reads what it declares, or every event type. This never
+                // registers an observer with the scoring loop.
                 if has_code(owner)
                     && let Some(name) = &template.observer
                     && !observers.iter().any(|o| &o.observer == name)
                 {
-                    observers.push(ObserverKey {
-                        observer: name.clone(),
-                        version: String::new(),
-                        reads: schema.event_types.keys().cloned().collect(),
-                    });
+                    observers.push(wasm_host::observer_key(
+                        owner.manifest.code.as_deref(),
+                        &owner.manifest.pack,
+                        name,
+                        schema.event_types.keys().cloned(),
+                    ));
                 }
                 let key = SetupKey::for_template(schema, q, &observers, None, None)
                     .map_err(anyhow::Error::msg)?

@@ -22,8 +22,15 @@ serde_json = "1.0.149"
 sha2 = "0.11.0"
 # Attachment bytes in a hand-off page.
 base64 = "0.23.1"
+# Package 6.2: the inbox asks a model to name a route, typed by its schema, and reads a
+# PDF's text through a scratch file.
+gateway = { path = "../gateway" }
+schemars = "1.2.3"
+tempfile = "3"
 
 [dev-dependencies]
 # The tests turn the first-wording switches on; the app never does.
 ingest = { path = ".", features = ["first-wording"] }
 spec = { path = "../../spec" }
+# The inbox test reads a transcript's promises through package 4.4 (package 6.2).
+commitments = { path = "../commitments" }

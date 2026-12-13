@@ -300,6 +300,8 @@ fn main() {
         server::core_routes(),
         server::ingest_routes::routes::<Live>(),
         server::screens::routes::<Live>(),
+        // 6.2: the inbox on the Sources screen.
+        server::inbox_routes::routes(),
         RouteModule {
             name: "test",
             routes: vec![

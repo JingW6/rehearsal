@@ -1,0 +1,33 @@
+[package]
+name = "wasm-host"
+description = "The WebAssembly host: a code pack's form, observer, source or selection policy runs as a component with no files, no network and no clock except what the kernel hands it, under fuel and memory limits, and only at the content hash you allowed."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[features]
+# The rules of [Trust] as first worded, one switch per flaw, for its property tests.
+# Never on in the app.
+first-wording = []
+
+[dependencies]
+kernel = { path = "../kernel" }
+store = { path = "../store" }
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = "1.0.149"
+serde-saphyr = "3.0.0"
+sha2 = "0.11.0"
+# 36 is a long-term-support release. No WASI: nothing but what the kernel hands a
+# component is ever linked.
+wasmtime = { version = "36.0.24", default-features = false, features = ["runtime", "cranelift", "component-model", "std"] }
+
+[dev-dependencies]
+# The tests turn the first-wording switches on; the app never does.
+wasm-host = { path = ".", features = ["first-wording"] }
+spec = { path = "../../spec" }
+intake = { path = "../intake" }
+scoring = { path = "../scoring" }
+tempfile = "3"
+# Test components are written as text.
+wat = "1"

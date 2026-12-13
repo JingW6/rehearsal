@@ -41,6 +41,8 @@ learn = { path = "../learn" }
 advisor = { path = "../advisor" }
 # Package 4.4: the routes of `rehearsal items`.
 commitments = { path = "../commitments" }
+# Package 6.2: `rehearsal pack allow`, which reviews and allows the code of a pack.
+wasm-host = { path = "../wasm-host" }
 jiff = { version = "0.2", default-features = false, features = ["std", "tz-system", "tzdb-bundle-always"] }
 # The `uses` of a pack's manifest, read as the kernel reads it.
 serde-saphyr = "3.0.0"
@@ -60,6 +62,8 @@ server = { path = ".", features = ["first-wording"] }
 spec = { path = "../../spec" }
 # The view models the server sends are checked against the screens' JSON Schemas.
 jsonschema = { version = "0.65.0", default-features = false }
+# The inbox panel test keeps a data folder of its own (package 6.2).
+tempfile = "3"
 # The spot-check route's test settles a judged question first, on stored replies.
 gateway = { path = "../gateway" }
 # The fidelity route's test runs package 2.3's check first, on stored persona replies.

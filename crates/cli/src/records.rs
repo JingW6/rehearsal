@@ -220,7 +220,8 @@ fn importer_of(path: &Path) -> Option<&'static str> {
 
 const ADD_USAGE: &str = "rehearsal add <file> [--as <importer>] [--source <name>] [--me <address or name>]… \
      [--zone <IANA zone>] [--account <id>] [--day-first | --month-first] [--json]\n\
-     importers: mbox, takeout, pst, whatsapp, telegram, calendar, ofx, qfx, beancount, hledger, pdf";
+     importers: mbox, takeout, pst, whatsapp, telegram, calendar, ofx, qfx, beancount, hledger, pdf\n\
+     rehearsal add <link | \"text\" | -> [--json]   through the inbox, which takes a file no importer is named for too";
 
 /// `rehearsal add <file> …`.
 fn add(ctx: &Context, args: &[String]) -> ExitCode {
@@ -255,7 +256,23 @@ fn add(ctx: &Context, args: &[String]) -> ExitCode {
     let Some(file) = file else {
         return usage(ADD_USAGE);
     };
+    // 6.2: a link, pasted text, or a file no importer is named for goes to the inbox,
+    // which recognises it by its content and keeps a receipt.
+    let plain = importer.is_none() && source.is_none() && me.is_empty() && zone.is_none();
+    let plain = plain && account.is_none() && day_first.is_none();
+    if plain && (file.starts_with("https://") || file.starts_with("http://")) {
+        return crate::inbox::add(ctx, serde_json::json!({ "link": file }), json);
+    }
+    if plain && file == "-" {
+        return crate::inbox::add_stdin(ctx, json);
+    }
     let path = std::path::absolute(&file).unwrap_or_else(|_| file.clone().into());
+    if plain && !path.exists() && file.contains(char::is_whitespace) {
+        return crate::inbox::add(ctx, serde_json::json!({ "text": file }), json);
+    }
+    if plain && path.is_file() && importer_of(&path).is_none() {
+        return crate::inbox::add_file(ctx, &path, json);
+    }
     if !path.is_file() {
         eprintln!("rehearsal add: there is no file {}", path.display());
         return ExitCode::FAILURE;

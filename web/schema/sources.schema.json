@@ -318,6 +318,14 @@
         },
         "badge": {
           "$ref": "#/definitions/StateBadge"
+        },
+        "id": {
+          "type": "string",
+          "description": "Live only: the item, for your answers to it."
+        },
+        "answers": {
+          "$ref": "#/definitions/InboxAnswers",
+          "description": "Live only: what it waits for from you."
         }
       },
       "required": [
@@ -325,6 +333,87 @@
         "type",
         "detail",
         "badge"
+      ],
+      "additionalProperties": false
+    },
+    "InboxAnswers": {
+      "type": "object",
+      "properties": {
+        "confirm": {
+          "$ref": "#/definitions/InboxRoute",
+          "description": "The route a model proposed: it is filed there only on your yes."
+        },
+        "place": {
+          "type": "boolean",
+          "description": "You may name the route yourself."
+        },
+        "discard": {
+          "type": "boolean"
+        },
+        "audio": {
+          "$ref": "#/definitions/Text",
+          "description": "After transcription you choose whether the audio is kept. The consent note."
+        },
+        "speakers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/SpeakerToName"
+          },
+          "description": "Voices no one has named, with the names the calendar invite suggests."
+        }
+      },
+      "additionalProperties": false,
+      "description": "What an inbox item waits for from you (package 6.2)."
+    },
+    "InboxRoute": {
+      "type": "string",
+      "enum": [
+        "record",
+        "method",
+        "reference",
+        "definition"
+      ],
+      "description": "A route an item can be placed on (design section 10)."
+    },
+    "SpeakerToName": {
+      "type": "object",
+      "properties": {
+        "speaker": {
+          "type": "number"
+        },
+        "label": {
+          "$ref": "#/definitions/Text",
+          "description": "\"speaker 2\"."
+        },
+        "suggestions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/NameSuggestion"
+          },
+          "description": "Only the people on the invite of a meeting held at the same time: invitees whose address is linked to a person."
+        }
+      },
+      "required": [
+        "speaker",
+        "label",
+        "suggestions"
+      ],
+      "additionalProperties": false
+    },
+    "NameSuggestion": {
+      "type": "object",
+      "properties": {
+        "attendee": {
+          "$ref": "#/definitions/Text"
+        },
+        "entity": {
+          "type": "string",
+          "description": "The person the address is linked to."
+        }
+      },
+      "required": [
+        "attendee",
+        "entity"
       ],
       "additionalProperties": false
     },

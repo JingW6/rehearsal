@@ -9,7 +9,7 @@ pub fn module() -> CommandModule {
         name: "packs",
         commands: vec![Command {
             name: "pack",
-            about: "pack add <folder> | remove <pack>   Install, upgrade or archive a pack",
+            about: "pack add <folder> | remove <pack> | allow <pack>   Install, upgrade or archive a pack, or allow its code",
             hidden: false,
             run,
         }],
@@ -26,8 +26,10 @@ fn run(ctx: &Context, args: &[String]) -> ExitCode {
             }
         },
         [op, pack] if op == "remove" => ("/pack/remove", json!({"pack":pack})),
+        // 6.2: allow the code of one content hash, after printing its components.
+        [op, pack] if op == "allow" => return crate::allow::run(ctx, pack),
         _ => {
-            eprintln!("usage: rehearsal pack add <folder> | remove <pack>");
+            eprintln!("usage: rehearsal pack add <folder> | remove <pack> | allow <pack>");
             return ExitCode::from(2);
         }
     };

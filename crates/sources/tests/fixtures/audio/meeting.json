@@ -1,0 +1,32 @@
+[
+  {
+    "voice": "Samantha",
+    "text": "Can we move the launch review to Thursday morning?",
+    "start_ms": 0,
+    "end_ms": 2646
+  },
+  {
+    "voice": "Daniel",
+    "text": "Thursday works for me. I will send the budget numbers by Wednesday.",
+    "start_ms": 3246,
+    "end_ms": 7430
+  },
+  {
+    "voice": "Samantha",
+    "text": "Great. Please add the hiring plan to the same document.",
+    "start_ms": 8030,
+    "end_ms": 11315
+  },
+  {
+    "voice": "Daniel",
+    "text": "Sure. I will add it tonight.",
+    "start_ms": 11915,
+    "end_ms": 13959
+  },
+  {
+    "voice": "Samantha",
+    "text": "Thanks. See you on Thursday.",
+    "start_ms": 14559,
+    "end_ms": 16756
+  }
+]

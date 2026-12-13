@@ -25,6 +25,40 @@ export interface InboxItem {
   /** The receipt: what the app made of it. */
   detail: Text;
   badge: StateBadge;
+  /** Live only: the item, for your answers to it. */
+  id?: string;
+  /** Live only: what it waits for from you. */
+  answers?: InboxAnswers;
+}
+
+/** A route an item can be placed on (design section 10). */
+export type InboxRoute = "record" | "method" | "reference" | "definition";
+
+/** What an inbox item waits for from you (package 6.2). */
+export interface InboxAnswers {
+  /** The route a model proposed: it is filed there only on your yes. */
+  confirm?: InboxRoute;
+  /** You may name the route yourself. */
+  place?: boolean;
+  discard?: boolean;
+  /** After transcription you choose whether the audio is kept. The consent note. */
+  audio?: Text;
+  /** Voices no one has named, with the names the calendar invite suggests. */
+  speakers?: SpeakerToName[];
+}
+
+export interface SpeakerToName {
+  speaker: number;
+  /** "speaker 2". */
+  label: Text;
+  /** Only the people on the invite of a meeting held at the same time: invitees whose address is linked to a person. */
+  suggestions: NameSuggestion[];
+}
+
+export interface NameSuggestion {
+  attendee: Text;
+  /** The person the address is linked to. */
+  entity: string;
 }
 
 export interface Inbox {
