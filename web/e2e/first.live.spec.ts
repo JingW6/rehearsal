@@ -552,6 +552,13 @@ test("the knowledge map walks from a dated message to a statement, model link an
     await expect(detail).toContainText(/reply within two days/i, {timeout:120000});
     await expect(detail.getByRole("link",{name:"Compare choices"})).toBeVisible();
     await expect(detail).toContainText(/runs · done/, {timeout:120000});
+    // The desktop demo should expose both actions without scrolling inside a panel.
+    const clipped = await detail.evaluate(el => {
+      const edge = el.getBoundingClientRect().bottom;
+      return [...el.querySelectorAll("a")].filter(a=>a.getBoundingClientRect().bottom > edge).map(a=>a.innerText);
+    });
+    expect(clipped).toEqual([]);
+    await expect(map).toContainText("Select a node to show details");
     for (const line of await detail.locator(".km-outcome").all()) {
       await expect(line.locator("small")).toHaveCount(1);
       await expect(line.getByText(/share of runs/i)).toBeVisible();
@@ -1037,7 +1044,19 @@ test("the draft and its plan use the completed comparison's reply timing", async
     await expect(timing).not.toContainText(/expected/i);
     const plan = page.getByRole("heading",{name:"If-then plan"}).locator("..");
     await expect(plan).toContainText(/check in.*2 days/i);
+    await expect(plan).not.toContainText("If maya ");
     await expect(plan).toContainText(share+" of runs");
     await expect(plan).not.toContainText(/expected/i);
+  });
+});
+
+test("a missing subject in a populated World never falls back to Maya", async ({page}) => {
+  await withLauncher(page,"map",async()=>{
+    await expect(page.locator(".km-open")).toContainText("Maya");
+    await page.goto(new URL("/world?focus=missing-card",page.url()).href);
+    await expect(page.getByText("This card is unavailable.",{exact:false})).toBeVisible();
+    await expect(page.locator(".km-open")).toHaveCount(0);
+    await page.getByRole("link",{name:"Open map",exact:true}).click();
+    await expect(page.locator(".km-open")).toContainText("Maya");
   });
 });

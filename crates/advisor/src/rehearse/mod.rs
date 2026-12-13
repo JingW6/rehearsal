@@ -754,7 +754,7 @@ impl<'a> Rehearse<'a> {
                 let last = shown.last();
                 let state = s.forecasts.get(choice.as_str()).copied();
                 (
-                    last.and_then(|t| offer(&r.person, s, choice, &t.timing, now)),
+                    last.and_then(|t| offer(s, choice, &t.timing, now)),
                     Some(Take {
                         situation: s.id.clone(),
                         choice: choice.clone(),
@@ -930,13 +930,7 @@ fn names(s: &Situation) -> String {
 /// cannot imply a reaction the gate withholds. Offered while the choice may still be
 /// taken, and once you took this choice, since 4.2 keeps a plan only with the choice you
 /// took. `None` otherwise.
-fn offer(
-    person: &EntityId,
-    s: &Situation,
-    choice: &ChoiceTemplateId,
-    timing: &Timing,
-    now: Time,
-) -> Option<Offered> {
+fn offer(s: &Situation, choice: &ChoiceTemplateId, timing: &Timing, now: Time) -> Option<Offered> {
     let open = s.state.pending() && now <= s.deadline;
     let taken =
         s.state == State::Acted && s.taken.as_ref().and_then(|t| t.choice.as_ref()) == Some(choice);
@@ -946,11 +940,8 @@ fn offer(
     // The check-in is a suggested action at the end of the reply window.
     // A conditional median says nothing about when to send a reminder.
     let after = timing.window;
-    let text = format!(
-        "If {person} hasn’t replied, check in after {}.",
-        span_words(after)
-    );
-    let ask = format!("Has {person} replied? If not, check in.");
+    let text = format!("If there’s no reply, check in after {}.", span_words(after));
+    let ask = "Did you get a reply? If not, check in.".to_owned();
     Some(Offered {
         situation: s.id.clone(),
         choice: choice.clone(),

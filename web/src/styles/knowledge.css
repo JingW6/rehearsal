@@ -23,7 +23,7 @@
 .km-legend span::before, .km-kicker::before {
   content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; background: var(--tone);
 }
-.km-workspace { display: grid; grid-template-columns: minmax(0,1fr) minmax(274px,31%); align-items: start; border: 1px solid var(--rule); border-radius: 9px; overflow: hidden; }
+.km-workspace { display: grid; grid-template-columns: minmax(0,1fr) minmax(300px,36%); align-items: start; border: 1px solid var(--rule); border-radius: 9px; overflow: hidden; }
 .km-board { min-width: 0; background: var(--paper); }
 .km-plane {
   position: relative; height: 414px; background-image: radial-gradient(circle, var(--rule) 1px, transparent 1.25px);
@@ -70,6 +70,9 @@
 .km-detail blockquote small { display: block; margin-top: 10px; }
 .km-detail summary { color: var(--accent); cursor: pointer; margin-top: 14px; }
 .km-open { display: block; border-top: 1px solid var(--rule); margin-top: 16px; padding-top: 12px; font-weight: 500; }
+.km-detail:has(.km-outcome) { padding: 14px 16px; }
+.km-detail:has(.km-outcome) p { margin: 6px 0; }
+.km-detail:has(.km-outcome) .km-open { margin-top: 9px; padding-top: 8px; }
 .km-outcome { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; font-size: var(--t-sm); margin-top: 10px; }
 .km-outcome > div { grid-column: 1 / -1; height: 5px; background: var(--rule); }
 .km-outcome i { display: block; background: var(--tone); height: 100%; }
