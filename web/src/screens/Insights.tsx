@@ -310,7 +310,7 @@ export function Insights({ view, intake }: { view: EntityView; intake: ReturnTyp
   return (
     <section aria-label="At a glance" className="insight">
       <header>
-        <h2>At a glance</h2>
+        <h2>At a glance · <small>Suggestions only · No simulation</small></h2>
         <label>
           My goal
           <select value={goal} onChange={(e) => setGoal(e.target.value as Focus)}>
@@ -334,7 +334,7 @@ export function Insights({ view, intake }: { view: EntityView; intake: ReturnTyp
           <b>{update.reason}</b> · <q>{update.detail}</q>
         </div>
       )}
-      <small className="advice-note">Suggestion only · No simulation</small>
+
       <Estimate v={v} intake={intake} />
       <details onToggle={(e) => setOpen(e.currentTarget.open)}>
         <summary>How this is modeled</summary>

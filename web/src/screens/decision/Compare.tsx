@@ -272,8 +272,8 @@ function ComparisonBasis({ v }: { v: Comparison }) {
     : v.progress?.state !== "done"
       ? "Wait for the comparison to finish before deciding."
       : reply
-        ? "Check the latest exchange and deadline in Explore context."
-        : "Check the assumptions in Explore context before recording your choice.";
+        ? "Check the latest exchange and deadline in Open map."
+        : "Check the assumptions in Open map before recording your choice.";
   return (
     <section className="card explain-comparison" aria-label="Behind this comparison">
       <h2>Behind this comparison</h2>
@@ -329,7 +329,7 @@ export function LiveCompare({ id }: { id: string }) {
       notice={notice}
       actions={
         <>
-          {v && <Link href={"/world?focus=" + key(v.subject)}>Explore context</Link>}
+          {v && <Link href={"/world?focus=" + key(v.subject)}>Open map</Link>}
           <Link href="/today" className="btn">
             Today
           </Link>

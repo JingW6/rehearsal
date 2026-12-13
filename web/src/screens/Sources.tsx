@@ -262,8 +262,9 @@ function Answers({ id, name, a, busy, run }: { id: string; name: string; a: Inbo
   );
 }
 
+const watching = (v:{state:string})=>v.state!=="stopped";
 function WatchStatus() {
-  const {data, post, busy, notice} = useRemote<{state:string; snapshots:number}>("/agent-watch",true);
+  const {data, post, busy, notice} = useRemote<{state:string; snapshots:number}>("/agent-watch",true,watching);
   if (!data || data.state==="stopped") return null;
   const info: Record<string,string> = {
     watching: "Watching one approved file",

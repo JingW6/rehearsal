@@ -119,7 +119,7 @@ test("model a supplier, review a link and open the estimate from the phone graph
     await target.press("Enter");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Packing time");
     await expect(page.locator("main")).toContainText("Minutes per crate · 8 to 32, best 20");
-    await expect(page.locator("main")).toContainText("assumed");
+    await expect(page.locator("main .gb-assumed:visible").first()).toHaveText("assumed");
     await expect(page.locator("main")).not.toContainText(/Fidelity|Between you|in their own words|enough messages/i);
   } finally {
     cli("down");

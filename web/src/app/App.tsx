@@ -176,11 +176,17 @@ export function App() {
   const route = match(loc.pathname);
   const shell = useView<ShellView>("shell", undefined, "filled", undefined, served("shell"));
   const which = variant(loc.search);
+  // The map owns its selection. Other route changes still reset the screen.
+  const params = new URLSearchParams(loc.search);
+  if (route.screen === "world") {
+    params.delete("focus");
+    params.delete("me");
+  }
   return (
     <TipProvider>
       <div className="app">
         <Side shell={shell} current={route.screen} />
-        <Screen key={`${loc.pathname}${loc.search}`} route={route} which={which} />
+        <Screen key={loc.pathname+"?"+params.toString()} route={route} which={which} />
       </div>
     </TipProvider>
   );

@@ -108,7 +108,7 @@ export function NextDecision({ id, name, decision }: { id: string; name: string;
         </Link>
       ) : (
         <button className="btn btn-p" disabled={waiting} onClick={compare}>
-          {waiting ? "Comparing…" : "Get recommendation"}
+          {waiting ? "Comparing…" : "Compare choices"}
         </button>
       )}
     </div>

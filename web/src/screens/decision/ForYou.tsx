@@ -54,7 +54,7 @@ function suggest(v: TodayData, me: Personal, visible: TodayData["cards"]) {
       return {
         step: "Check for an unanswered request.",
         why: "No open decision is ready for a follow-up here. Look at your latest exchange.",
-        link: "Review context",
+        link: "Open card",
         href: "/world",
       };
     const who = v.starters.subjects[next.subject];
@@ -70,7 +70,7 @@ function suggest(v: TodayData, me: Personal, visible: TodayData["cards"]) {
               ? "Check what " + name + " asked for before following up."
               : "Check the key assumption for " + name + ".",
       why: changed ? changed.reason + " · " + date(changed.at) : next.text,
-      link: "Review context",
+      link: "Open card",
       href: who?.name
         ? "/world/" + key(who.kind.split("/").pop()!) + "/" + key(next.subject)
         : "/world?focus=" + key(next.subject),
@@ -85,7 +85,7 @@ function suggest(v: TodayData, me: Personal, visible: TodayData["cards"]) {
             ? "You often chose to wait here. Check whether waiting helped or cost time."
             : "Check what happened after your last choice.",
       why: "You chose “" + (me.latest.label || "another option") + "” · " + date(me.latest.at),
-      link: "Review outcomes",
+      link: "Open Ledger",
       href: "/ledger",
     };
   return {

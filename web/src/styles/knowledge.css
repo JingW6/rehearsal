@@ -98,3 +98,4 @@
 }
 .my-exchange { height: 7px; border-radius: 4px; overflow: hidden; background: var(--s2); }
 .my-exchange i { display: block; background: var(--s1); height: 100%; }
+.km-open[data-scored="false"] span { border: 1px dashed currentColor; border-radius: 4px; padding: 1px 5px; }

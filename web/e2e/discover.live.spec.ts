@@ -63,7 +63,7 @@ test("a two-way exchange becomes a reviewable contact, a relationship and a comp
     await page.setViewportSize({ width: 360, height: 800 });
     await expect(profile).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
-    await button("Get recommendation").click();
+    await button("Compare choices").click();
     await expect(page.locator(".cmp")).toContainText(/within two days/i, { timeout: 120_000 });
     await expect(page.getByRole("button", { name: "I’m taking this" }).first()).toBeEnabled({ timeout: 120_000 });
     const take = page.locator('[data-panel="compare.take"]');

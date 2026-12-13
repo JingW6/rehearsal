@@ -346,7 +346,7 @@ export function LiveToday() {
         <button disabled={busy} className="btn btn-s" onClick={() => post("/situations/" + key(s.id) + "/dismiss")}>
           Dismiss
         </button>
-        <Link href={"/world?focus=" + key(s.subject)}>Explore context</Link>
+        <Link href={"/world?focus=" + key(s.subject)}>Open map</Link>
         <Link className="btn btn-p" href={"/s/" + key(s.id)}>
           Compare choices
         </Link>

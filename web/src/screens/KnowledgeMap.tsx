@@ -22,7 +22,10 @@ export function KnowledgeMap({ graph }: { graph: Graph }) {
   const [query, search] = useState("");
   const [browsing, browse] = useState(false);
   const newest = [...(graph.activity ?? [])].sort((a, b) => b.last.localeCompare(a.last))[0];
-  const focus = graph.nodes.find((n) => n.id === requested) ?? graph.nodes.find((n) => n.id === newest?.id) ?? graph.nodes[0];
+  const focus = requested === null || mine
+    ? graph.nodes.find((n) => n.id === newest?.id) ?? graph.nodes[0]
+    : graph.nodes.find((n) => n.id === requested);
+  if (!focus) return <p role="status">This card is unavailable. <Link href="/world">Open map</Link></p>;
   const matches = graph.nodes.filter((n) => (n.label + " " + n.kind).toLowerCase().includes(query.trim().toLowerCase()));
   function visit(id: string) {
     search("");
@@ -57,7 +60,7 @@ export function KnowledgeMap({ graph }: { graph: Graph }) {
             if (e.key === "Enter" && matches.length === 1) visit(matches[0].id);
           }}
         />
-        <Link href={mine ? focusUrl(focus.id) : "/world?me"}>{mine ? "Explore entities" : "My connections"}</Link>
+        <Link href={mine ? focusUrl(focus.id) : "/world?me"}>{mine ? "Show entities" : "My connections"}</Link>
         <div className="km-legend">
           <span data-tone="fact">Observed</span>
           <span data-tone="model">Model</span>
@@ -67,7 +70,8 @@ export function KnowledgeMap({ graph }: { graph: Graph }) {
           <div className="km-results">
             {!matches.length && <span>No matches in World</span>}
             {matches.slice(0, 25).map((n) => (
-              <button key={n.id} aria-label={"Focus " + n.label} onClick={() => visit(n.id)}>
+              <button key={n.id} aria-label={"Show " + n.label}
+                onMouseDown={(e) => e.preventDefault()} onClick={() => visit(n.id)}>
                 {n.label} <small>{n.kind}</small>
               </button>
             ))}
@@ -277,7 +281,7 @@ function Neighbourhood({ focus, visit }: { focus: GraphNode; visit: (id: string)
               {stamp(r.at)} · {recordTitle(r)}
             </p>
           ))}
-          <Link href="/sources">Inspect source scope</Link>
+          <Link href="/sources">Open source scope</Link>
         </>
       ),
     });
@@ -381,7 +385,7 @@ function Neighbourhood({ focus, visit }: { focus: GraphNode; visit: (id: string)
           : "Model assumption. Direction and strength were confirmed in World. This link alone cannot predict an outcome."}
       </p>
       <button className="btn" onClick={() => visit(l.id)}>
-        Explore {shortLabel(l.name)}
+        Show {shortLabel(l.name)}
       </button>
     </div>
   );
@@ -484,7 +488,7 @@ function Neighbourhood({ focus, visit }: { focus: GraphNode; visit: (id: string)
           <small>{stamp(entry.at)}</small>
           <p>Recorded choice · {entry.choice}</p>
           <p>Check the Ledger for the outcome and any corrections.</p>
-          <Link href="/ledger">Review outcomes</Link>
+          <Link href="/ledger">Open Ledger</Link>
         </>
       ),
     });
@@ -553,7 +557,7 @@ function Neighbourhood({ focus, visit }: { focus: GraphNode; visit: (id: string)
           <small className="km-kicker">{selected.title}</small>
           {selected.body}
           <Link className="km-open" data-scored={String(focus.scored)} href={cardUrl(focus)}>
-            Open {person}’s card ↗
+            Open {person}’s card ↗ · <span>{focus.scored ? "scored or exact" : "assumed"}</span>
           </Link>
         </section>
       </div>
@@ -570,8 +574,10 @@ function Neighbourhood({ focus, visit }: { focus: GraphNode; visit: (id: string)
   );
 }
 
+const pendingComparison = (v:Comparison) => !!v.job && ["running","pending","queued"].includes(v.progress?.state ?? "running");
+
 function Decision({ decision, results = false }: { decision: NonNullable<Overview["decision"]>; results?: boolean }) {
-  const { data: v, vs } = useRemote<Comparison>("/view/compare/" + encodeURIComponent(decision.id), true);
+  const { data: v, vs } = useRemote<Comparison>("/view/compare/" + encodeURIComponent(decision.id), true, pendingComparison);
   const shown = v?.shown;
   const seed = shown?.choices.find((c) => c.seeds_done.length)?.seeds_done[0];
   return (
@@ -582,7 +588,7 @@ function Decision({ decision, results = false }: { decision: NonNullable<Overvie
       {v?.withheld && <p>{v.withheld}</p>}
       {shown && (
         <>
-          <p>{sentence(v?.questionText?.[shown.lead.question] ?? shown.lead.question)}</p>
+          <p>{sentence(v?.questionText?.[shown.lead.question] ?? shown.lead.question)} · {sentence(shown.lead.outcome)}</p>
           {shown.choices.map((c) => (
             <div className="km-outcome" key={c.choice}>
               <span>{sentence(v?.choices.find((row) => row.choice === c.choice)?.about ?? c.choice)}</span>
@@ -590,7 +596,12 @@ function Decision({ decision, results = false }: { decision: NonNullable<Overvie
               <div>
                 <i style={{ width: 100 * c.lead.share + "%" }} />
               </div>
-              {results && c.done > 0 && (
+              {c.done > 0 && (
+                <small>
+                  {shown.anchor?.scored ? "Adjusted share of runs" : "Share of runs"} · {[...new Set(v?.basis?.classes ?? [])].join(", ") || "simulation"}
+                </small>
+              )}
+              {c.done > 0 && (
                 <small>
                   80% interval · {percent(c.lead.low)}–{percent(c.lead.high)}%
                 </small>
@@ -608,7 +619,7 @@ function Decision({ decision, results = false }: { decision: NonNullable<Overvie
       {results && seed !== undefined && v?.job && (
         <p>
           <Link href={"/s/" + encodeURIComponent(v.id) + "/runs/" + seed + "?job=" + encodeURIComponent(v.job)}>
-            Inspect a run
+            Open a run
           </Link>
         </p>
       )}
@@ -650,7 +661,7 @@ function MapDiagram({ pins, active, choose }: { pins: Pin[]; active: Pin; choose
             type="button"
             key={"edge" + p.id}
             className="km-edge"
-            aria-label={"Inspect " + p.relation + " · " + p.label}
+            aria-label={"Show " + p.relation + " · " + p.label}
             onClick={() => choose(p.id)}
             style={{ left: (48 + p.x) / 2 + "%", top: (48 + p.y) / 2 + "%" }}
           >
@@ -662,6 +673,7 @@ function MapDiagram({ pins, active, choose }: { pins: Pin[]; active: Pin; choose
           type="button"
           key={p.id}
           className="km-pin"
+          autoFocus={p.id==="focus" && new URLSearchParams(location.search).has("focus")}
           style={{ left: p.x + "%", top: p.y + "%" }}
           data-tone={p.tone}
           aria-label={p.title + " · " + p.label}

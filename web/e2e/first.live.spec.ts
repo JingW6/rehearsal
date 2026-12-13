@@ -368,7 +368,7 @@ test("the agent demo opens a private, isolated decision, practises a draft and r
     await expect(graph).toContainText("Adds delay");
     await graph.getByRole("button", { name: /Recorded choice/ }).click({timeout: 4000});
     await expect(graph.getByRole("region",{name:"Selected context"})).toContainText(/send them the message now/i);
-    await expect(graph.getByRole("link",{name:"Review outcomes"})).toHaveAttribute("href","/ledger");
+    await expect(graph.getByRole("link",{name:"Open Ledger"})).toHaveAttribute("href","/ledger");
     await capture("tour-graph", '[data-panel="world.graph"]');
     await graph.getByRole("link", { name: "Packing time" }).first().click();
     await expect(page.locator("main")).toContainText("Minutes per crate · 8 to 32, best 20");
@@ -543,6 +543,14 @@ test("the knowledge map walks from a dated message to a statement, model link an
     await expect(detail).toContainText(/reply within two days/i, {timeout:120000});
     await expect(detail.getByRole("link",{name:"Compare choices"})).toBeVisible();
     await expect(detail).toContainText(/runs · done/, {timeout:120000});
+    for (const line of await detail.locator(".km-outcome").all()) {
+      await expect(line.getByText(/share of runs/i)).toBeVisible();
+      await expect(line.getByText(/80% interval/)).toBeVisible();
+      await expect(line).toContainText(/assumed/i);
+    }
+    const before = seen.asked.filter(u=>u.startsWith("/view/compare/")).length;
+    await page.waitForTimeout(2400);
+    expect(seen.asked.filter(u=>u.startsWith("/view/compare/"))).toHaveLength(before);
     if (process.env.AGENT_SHOTS) {
       await page.evaluate(() => document.fonts.ready);
       for (const theme of ["dark", "light"] as const) {
@@ -552,17 +560,17 @@ test("the knowledge map walks from a dated message to a statement, model link an
     }
     await select(/Outcome.*Simulated results/);
     await expect(detail).toContainText("80% interval", {timeout:120000});
-    await expect(detail.getByRole("link",{name:"Inspect a run"})).toBeVisible();
+    await expect(detail.getByRole("link",{name:"Open a run"})).toBeVisible();
     await detail.getByRole("link",{name:"Compare choices"}).click();
     await expect(page.locator(".cmp")).toContainText(/within two days/i,{timeout:120000});
-    await page.getByRole("link",{name:"Explore context"}).click();
+    await page.getByRole("link",{name:"Open map"}).click();
     await expect(detail).toContainText("Maya");
     await select(/Walk through/);
     await expect(detail).toContainText("Could you review");
     await select(/Next step/);
     await expect(detail).toContainText("one section at a time");
     await map.getByRole("searchbox").fill("Packing");
-    await select(/Focus Packing time/);
+    await select(/Show Packing time/);
     await expect(detail).toContainText("Minutes per crate");
     await page.reload();
     await expect(detail).toContainText("Packing time");
@@ -574,7 +582,7 @@ test("the knowledge map walks from a dated message to a statement, model link an
   });
 });
 
-test("a profile gives sourced advice and explains the model without starting a simulation", async ({ page, seen }) => {
+test("a profile labels suggestions separately from evidence and explains the model without starting a simulation", async ({ page, seen }) => {
   await withLauncher(page, "map", async () => {
     const writes: string[] = [];
     page.on("request", r => { if (r.method() === "POST") writes.push(new URL(r.url()).pathname); });
@@ -587,6 +595,7 @@ test("a profile gives sourced advice and explains the model without starting a s
       await expect(insights.getByText(label,{exact:true})).toBeVisible();
     }
     await expect(insights.getByText(/^50% is the starting chance of a reply/i)).toBeVisible();
+    await expect(insights.getByText("Suggestions only · No simulation",{exact:true})).toBeVisible();
     await insights.getByLabel("My goal").selectOption("check");
     await expect(insights).toContainText("counterexample");
     await insights.getByText("How this is modeled").click();
@@ -594,9 +603,9 @@ test("a profile gives sourced advice and explains the model without starting a s
     await expect(insights).toContainText("50%");
     await expect(insights).toContainText("Voice");
     expect(writes).toEqual([]);
-    await page.getByRole("link", { name: "Explore context" }).click();
+    await page.getByRole("link", { name: "Open map" }).click();
     await map.getByRole("searchbox").fill("Packing");
-    await map.getByRole("button", { name: /Focus Packing time/ }).click();
+    await map.getByRole("button", { name: /Show Packing time/ }).click();
     await map.getByRole("link", { name: /Open Packing time/ }).click();
     await expect(insights).toContainText("Minutes per crate");
     await expect(insights).toContainText(/measurement/i);
@@ -698,7 +707,7 @@ test("a supplier relationship can be corrected without changing past runs", asyn
   await withLauncher(page,"map",async()=>{
     const map=page.getByRole("region",{name:"Knowledge map"});
     await map.getByRole("searchbox").fill("Cedar Mill");
-    await map.getByRole("button",{name:/Focus Cedar Mill/}).click();
+    await map.getByRole("button",{name:/Show Cedar Mill/}).click();
     await map.getByRole("link",{name:/Open Cedar Mill/}).click();
     await page.getByText("Review connections",{exact:true}).click({timeout:3000});
     await page.getByLabel("Strength").selectOption("weak");
@@ -706,7 +715,7 @@ test("a supplier relationship can be corrected without changing past runs", asyn
     await expect(page.getByRole("region",{name:"Relationship overview"})).toContainText("up weak");
     await page.reload();
     await expect(page.locator('[data-panel="entity.changes"]')).toContainText("up strong → up weak");
-    await page.getByRole("link",{name:"Explore context"}).click();
+    await page.getByRole("link",{name:"Open map"}).click();
     await map.getByRole("button",{name:/^Inspect Adds delay.*Packing time/}).click();
     await expect(map.getByRole("region",{name:"Selected context"})).toContainText("weak");
     expect(seen.failed).toEqual([]);
@@ -741,7 +750,7 @@ test("field demo opens a four-choice simulation for a new kind and checks the or
     const firstComparison = page.url();
     const explanation = page.getByRole("region",{name:"Behind this comparison"});
     await expect(explanation).toContainText("4 hours");
-    await page.getByRole("link",{name:"Explore context"}).click();
+    await page.getByRole("link",{name:"Open map"}).click();
     await page.getByRole("link",{name:/Open Cedar Ridge/}).click();
     const info = page.getByRole("region",{name:"At a glance"});
     await expect(info).toContainText("best 4");
@@ -843,7 +852,7 @@ test("For you separates my sent activity from incoming evidence and remembers my
     await expect(me.locator("[data-sent]")).toHaveAttribute("data-sent",String(prior+1));
     await focus.selectOption("follow_up");
     await expect(me).toContainText(/Maya/);
-    await me.getByRole("link",{name:"Review context"}).click();
+    await me.getByRole("link",{name:"Open card"}).click();
     await expect(page.getByRole("region",{name:"At a glance"})).toContainText("Thursday noon");
     await page.getByRole("link",{name:"Today",exact:true}).click();
     await expect(focus).toHaveValue("follow_up");
@@ -863,4 +872,53 @@ test("For you separates my sent activity from incoming evidence and remembers my
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
     expect(seen.failed).toEqual([]);
   });
+});
+
+test("map search selects a suggestion on pointer click", async ({page,browserName}) => {
+  console.log("Search engine",browserName);
+  await withLauncher(page,"map",async()=>{
+    const search=page.getByRole("searchbox",{name:"Find an entity"});
+    await search.fill("Packing");
+    await page.locator(".km-results button").filter({hasText:"Packing time"}).click({timeout:4000});
+    await expect(page.getByRole("region",{name:"Selected context"})).toContainText("Minutes per crate");
+  });
+});
+
+test("map hops keep World mounted and keyboard focus follows the target", async ({page})=>{
+  await withLauncher(page,"map",async()=>{
+    const settings=page.getByRole("button",{name:/Model settings/});
+    await settings.click();
+    await page.locator(".km").evaluate(el=>el.setAttribute("data-mounted","yes"));
+    const search=page.getByRole("searchbox",{name:"Find an entity"});
+    await search.fill("Packing");
+    await search.press("Enter");
+    await expect(page.getByRole("region",{name:"Selected context"})).toContainText("Minutes per crate");
+    await expect(page.locator(".km")).toHaveAttribute("data-mounted","yes");
+    await expect(settings).toHaveAttribute("aria-expanded","true");
+    await expect(page.locator(".km-pin[aria-pressed=true]")).toBeFocused();
+  });
+});
+test("an unknown map id never opens a different card", async ({page,up})=>{
+  await enter(page,up);
+  await page.goto(new URL("/world?focus=missing-card",page.url()).href);
+  await expect(page.locator("main")).toContainText("This card is unavailable");
+  await expect(page.locator(".km-open")).toHaveCount(0);
+});
+test("Sources stops polling an idle file watcher", async ({page,up,seen})=>{
+  await enter(page,up);
+  await page.getByRole("link",{name:"Sources",exact:true}).click();
+  await expect.poll(()=>seen.asked.filter(x=>x==="/agent-watch").length).toBeGreaterThan(0);
+  await page.waitForTimeout(500);
+  const n=seen.asked.filter(x=>x==="/agent-watch").length;
+  await page.waitForTimeout(2400);
+  expect(seen.asked.filter(x=>x==="/agent-watch")).toHaveLength(n);
+});
+test("only the tab carries the pixel stamp",async({page,up})=>{
+  await enter(page,up);
+  const icon=page.locator('head link[rel=icon]');
+  await expect(icon).toHaveAttribute("href",/\.svg$/);
+  const res=await page.request.get(new URL((await icon.getAttribute("href"))!,page.url()).href);
+  expect(res.headers()["content-type"]).toContain("image/svg+xml");
+  expect(await res.text()).toContain("crispEdges");
+  await expect(page.locator('body img[src*="stamp"]')).toHaveCount(0);
 });

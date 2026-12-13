@@ -15,7 +15,7 @@ The agent checks the [build tools](#build-tools), builds the app and opens your 
 
 1. **Share one source.** Give the agent a transcript, note or export, or approve a single conversation through a connector it already has.
 2. **Review in World.** Add or ignore suggested people. Select a person to see the exchange, shared records and dated excerpts. Check the suggested observation or edit it in place.
-3. **Get recommendation.** Compare sending now, asking first and waiting. The first simulation uses [default reply and delay assumptions](../packs/people/behaviours/reply_assumed.yaml). You can inspect the runs even when the evidence is too thin to recommend a choice.
+3. **Compare choices.** Compare sending now, asking first and waiting. The first simulation uses [default reply and delay assumptions](../packs/people/behaviours/reply_assumed.yaml). You can inspect the runs even when the evidence is too thin to recommend a choice.
 
 The [project skill](../integrations/skills/rehearsal/SKILL.md) needs no separate plugin, model key or MCP setup. You can also open [Start with an agent](tour.html#start) from a local checkout or choose **Start intake with an agent** on a fresh Today screen. Review the request in your agent before sending it.
 
@@ -25,11 +25,11 @@ The [project skill](../integrations/skills/rehearsal/SKILL.md) needs no separate
 
 ### Explore the knowledge map
 
-Ask **“Open the Rehearsal knowledge map with sample data”** or run `./start map`. Select **Walk through** to follow the original exchange, the model’s assumptions, and the simulated results. Choose **Inspect a run** to see one possible path.
+Ask **“Open the Rehearsal knowledge map with sample data”** or run `./start map`. Select **Walk through** to follow the original exchange, the model’s assumptions, and the simulated results. Choose **Open a run** to see one possible path.
 
 [![Maya’s knowledge map with two messages, a stated observation, the Cedar project and a comparison.](../web/shots/live/knowledge-map-light.png)](tour.html#review/8)
 
-Blue nodes show records and topics. Orange links show model assumptions. Green nodes show the decision and results. Search for **Packing time** to explore the supplier’s effect on an estimate. From a comparison, choose **Explore context** to return to the map.
+Blue nodes show records and topics. Orange links show model assumptions. Green nodes show the decision and results. Search for **Packing time** to explore the supplier’s effect on an estimate. From a comparison, choose **Open map** to return to the map.
 
 ### Understand one subject or review a change
 

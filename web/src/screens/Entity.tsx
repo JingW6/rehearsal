@@ -39,6 +39,7 @@ export function Entity({ which, entity }: { which: string; entity: string }) {
             v && (
               <>
                 <span className="tag">{v.kind}</span> {label!==title && <>{title} · </>}{v.summary}
+                {live && v.overview && [...new Set(v.modelled.map(m=>m.grounding))].map(g => <span key={g}> · <GroundingBadge grounding={g}/></span>)}
                 {(!live || !v.overview) && v.modelled.map((m) => (
                   <span key={m.part}>
                     {" · "}
@@ -51,7 +52,7 @@ export function Entity({ which, entity }: { which: string; entity: string }) {
         )}
         actions={
           <>
-            {live && served("world") && <Link href={"/world?focus="+encodeURIComponent(entity)}>Explore context</Link>}
+            {live && served("world") && <Link href={"/world?focus="+encodeURIComponent(entity)}>Open map</Link>}
             {live && served("rehearse") && v?.kind === "person" && <Btn action={{ label: "Rehearse", href: "/chat/" + encodeURIComponent(entity) }} />}
             {!live && <>
               <Btn action={{ label: "Rebuild card" }} />
