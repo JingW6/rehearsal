@@ -1,0 +1,13 @@
+# Does it go under your floor in the next 90 days? "Yes" on the bank's alert set at your
+# floor; "no" once every source is read 90 days on without one. So the bank's floor
+# alerts must be among what you import, or a dip under the floor reads as none.
+question: money/under_floor_by-v1
+about: money/account
+text: does its balance go under your floor in the next 90 days?
+answer: {outcomes: ["yes", "no"]}
+horizon: 90d
+settle: {event_by: {event: money/below_floor}}
+controlled_by: both
+# Statements and downloads come monthly: a source may be read past the due date up to
+# 35 days after it before the question goes void.
+grace: 35d

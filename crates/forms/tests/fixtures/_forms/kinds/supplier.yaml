@@ -32,3 +32,9 @@ events:
   _forms/invoice:
     version: 1
     about: the supplier's invoice falls due
+  _forms/billed:
+    version: 1
+    about: the invoice's amount, as a decimal string, and its currency
+    fields:
+      amount: {type: text}
+      currency: {type: text}

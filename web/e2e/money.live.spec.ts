@@ -1,0 +1,98 @@
+// Package 5.2 (issue 30), end to end on the app's own server: a money situation opens
+// Compare in the money view, and its number question settles from a later statement.
+// The server is crates/server/tests/money_browser.rs, on an invented account.
+import { test as base, expect as check, type Page } from "@playwright/test";
+import { spawn } from "node:child_process";
+import { createInterface } from "node:readline";
+import { join } from "node:path";
+
+const expect = check.configure({ timeout: 15000 });
+const test = base.extend<{ served: { situation: string; step: (line: string) => Promise<void> } }>({
+  served: async ({ page }, use) => {
+    const server = spawn("cargo", ["test", "--locked", "-p", "server", "--test", "money_browser", "--", "--ignored", "--nocapture"], {
+      cwd: join(import.meta.dirname, "../.."),
+      stdio: ["pipe", "pipe", "inherit"],
+    });
+    const lines = createInterface({ input: server.stdout })[Symbol.asyncIterator]();
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(String(error)));
+    async function ready() {
+      for (;;) {
+        const { value, done } = await lines.next();
+        if (done) throw new Error("money server exited");
+        if (value.startsWith("ready ")) return value.split(" ").slice(1);
+      }
+    }
+    try {
+      const [url, token, situation] = await ready();
+      await page.goto(new URL("/?token=" + token, url).href);
+      await use({
+        situation,
+        step: async (line) => {
+          server.stdin.write(line + "\n");
+          await ready();
+        },
+      });
+      expect(errors).toEqual([]);
+    } finally {
+      server.stdin.end();
+    }
+  },
+});
+test.describe.configure({ timeout: 480_000 });
+
+async function capture(page: Page, name: string) {
+  const desktop = page.viewportSize()!;
+  async function shot(label: string) {
+    if (!process.env.MONEY_SHOTS) return;
+    await page.evaluate(() => document.fonts.ready);
+    await page.screenshot({ path: join(import.meta.dirname, "../shots/live/money-" + name + "-" + label + ".png"), fullPage: true, animations: "disabled" });
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+  await shot("light");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await shot("dark");
+  await page.emulateMedia({ colorScheme: "light" });
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), name + " at " + width).toBeLessThanOrEqual(width);
+    if (width === 390) await shot("phone");
+  }
+  await page.setViewportSize(desktop);
+}
+
+test("a money situation opens Compare in the money view, and its balance question settles from a later statement", async ({ page, served }) => {
+  await page.goto(new URL("/s/" + encodeURIComponent(served.situation), page.url()).href);
+  const main = page.locator("main");
+  await expect(main).toContainText("the bank warned a day ago that its balance is running low");
+  const paths = page.locator('[data-panel="compare.paths"]');
+  await expect(paths).toContainText("Balance over the next 12 months, 500 paths per choice");
+  const jan31 = "(31 Jan 2026|Jan 31, 2026)";
+  await expect(paths).toContainText(new RegExp("from the balance on " + jan31));
+  await expect(paths).toContainText("your floor, $6,000");
+  const fans = paths.locator("svg.viz");
+  await expect(fans).toHaveCount(3);
+  for (const name of ["Spend 250.00 a month less from it", "Ask", "Do nothing for now"]) await expect(paths.getByRole("heading", { name: new RegExp(name) })).toBeVisible();
+  await expect(fans.first().locator("line.floor")).toHaveCount(1);
+  const table = page.locator('[data-panel="compare.table"]');
+  await expect(table.getByRole("row", { name: /Median balance/ })).toBeVisible();
+  await expect(table.getByRole("row", { name: /Chance it goes under your floor/ })).toContainText("%");
+  const inputs = page.locator('[data-panel="compare.inputs"]');
+  await expect(inputs).toContainText(new RegExp("\\$6,845 on " + jan31));
+  await expect(inputs).toContainText("$250 a month");
+  await expect(page.locator('[data-panel="compare.moves"]')).toContainText("than doing nothing");
+  await expect(page.locator('[data-panel="compare.about"]')).toContainText("No language model produces these numbers");
+  // The money view stands in for the outcomes; the choices are still there to take.
+  await expect(page.locator('[data-panel="compare.outcomes"]')).toHaveCount(0);
+  await expect(page.locator('[data-panel="compare.take"]')).toBeVisible();
+  // The figures are the server's: its month-12 median for the first choice, to the dollar.
+  const view = await (await page.request.get(new URL("/view/compare/" + encodeURIComponent(served.situation) + "/money", page.url()).href)).json();
+  const median = Math.round(Number(view.choices[0].median[12])).toLocaleString("en-US");
+  await expect(table.getByRole("row", { name: /Median balance/ })).toContainText("$" + median);
+  await capture(page, "compare");
+
+  await served.step("statement");
+  await page.goto(new URL("/ledger", page.url()).href);
+  await expect(main).toContainText("6535.15");
+  await capture(page, "ledger");
+});

@@ -1,0 +1,8 @@
+# Asking first, then letting the month run as it does: the month starts a second after
+# the question. A statement's balance stands where this choice's start would have put
+# it, so each one opens both questions.
+choice: money/ask_first
+for: money/account
+about: ask whoever shares the account where it stands first
+change: {inject: [{event: money/question}, {event: money/balance, after: 1s}]}
+opens: [money/under_floor_by-v1, money/balance_on-v1]

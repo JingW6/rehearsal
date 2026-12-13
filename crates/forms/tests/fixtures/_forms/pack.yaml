@@ -16,6 +16,7 @@ adds:
     - _forms/supplier_ship-v1
     - _forms/supplier_deliver-v1
     - _forms/supplier_invoice-v1
+    - _forms/supplier_bill-v1
   questions: [_forms/shipped_by-v1]
   choices: [_forms/order, _forms/wait]
 permissions: {network: none, model: none}

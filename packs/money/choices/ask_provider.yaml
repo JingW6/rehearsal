@@ -1,0 +1,5 @@
+choice: money/ask_provider
+for: money/contract
+about: ask the provider what it will charge before it renews, and let it renew
+change: {inject: [{event: money/question}, {event: money/renewal, after: 1s}]}
+opens: [money/charge_after-v1]

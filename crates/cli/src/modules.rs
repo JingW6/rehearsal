@@ -47,6 +47,8 @@ pub fn routes() -> Vec<RouteModule> {
         server::delivery::routes(),
         // 4.5 · decision screens and the method library.
         server::decision::routes::<server::rehearse::Unwired>(),
+        // 5.2 · money pack: the money view on Compare, /view/compare/{situation}/money.
+        server::money::routes(),
     ]
 }
 

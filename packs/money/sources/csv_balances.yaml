@@ -1,0 +1,12 @@
+# A bank's balance history as CSV: one row a statement's closing balance, with the
+# columns Date, Account, Balance and Currency. A balance is read at the start of its day.
+source: money/csv_balances
+about: one row a statement's closing balance, as a bank's balance history download writes it; the Account column holds the account's id in the app
+event: money/balance
+at: {column: Date, format: "%Y-%m-%d", zone: UTC}
+entities:
+  - {column: Account}
+fields:
+  amount: {column: Balance, type: decimal}
+  currency: {column: Currency}
+key: [Account, Date]

@@ -1,0 +1,9 @@
+intake: money/contract
+for: money/contract
+about: something that charges you each period and comes up for renewal, such as a plan, a tariff or a lease
+questions:
+  - {ask: "Tell me about the last time it renewed, in your own words: what it charged before, and what after.", answer: account}
+  - {ask: "When does it next come up for renewal?", answer: date}
+  - {ask: "Is there a most it may charge after renewal, in its terms or by law, such as a rent cap?", answer: number}
+  - {ask: "Where is its payment history: which provider's download?", answer: source}
+counts: [money/charged, money/renewal]

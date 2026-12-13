@@ -1,0 +1,9 @@
+intake: money/account
+for: money/account
+about: a bank or card account whose balance you want to forecast
+questions:
+  - {ask: "Tell me about one recent month on this account, in your own words: what came in, what went out, and where the balance ended.", answer: account}
+  - {ask: "Where are its statements: an OFX or CSV download, and from which bank?", answer: source}
+  - {ask: "What is the least you want in it, such as three months of your spending?", answer: number}
+  - {ask: "Does the bank send you an alert when the balance runs low, and at what level?", answer: number}
+counts: [money/balance, money/moved, money/low_balance, money/below_floor]

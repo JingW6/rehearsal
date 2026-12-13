@@ -8,17 +8,23 @@ use kernel::engine::{Declared, Rng, View};
 use kernel::nouns::{Event, EventType, Time, Value};
 use kernel::schema::{BehaviourDef, Grounding, Target};
 
+use crate::decimal::Dec;
 use crate::spec::{
-    Args, Built, Governs, Kind, Operand, Param, React, Spec, UNITS, after, emit, governed_event,
+    Args, Built, Currency, Governs, Kind, Operand, Param, React, Spec, UNITS, after, emit,
+    governed_event,
 };
 
 // ---------------------------------------------------------------------------
 // Arithmetic
 
 /// Arithmetic: on its trigger, the variable it governs is combined with an amount, kept
-/// between an optional floor and cap, and emitted as `field` on an `emit` event. A bound
-/// that is unknown does not bind. A level plus what was added, up to a capacity; a
-/// balance less a payment.
+/// between an optional floor and cap, and emitted as `field` on an `emit` event, after
+/// an optional fixed delay in `unit`. A bound that is unknown does not bind. A level plus
+/// what was added, up to a capacity; a balance less a payment.
+///
+/// With a `currency` it works on money: each amount is read exactly from its decimal
+/// string, the result is written as one, and the event carries the currency's code as
+/// its `currency` field. Nothing passes through a float.
 pub static ARITHMETIC: Spec = Spec {
     form: "arithmetic",
     version: "1",
@@ -31,6 +37,9 @@ pub static ARITHMETIC: Spec = Spec {
         Param::new("cap", Kind::Operand),
         Param::new("emit", Kind::Event).required(),
         Param::new("field", Kind::Field).required(),
+        Param::new("currency", Kind::Currency),
+        Param::new("after", Kind::Time),
+        Param::new("unit", Kind::Word(UNITS)),
     ],
     per_attribute: None,
     reads_governed: true,
@@ -44,6 +53,9 @@ struct Arithmetic {
     cap: Option<Operand>,
     emit: EventType,
     field: String,
+    currency: Option<Currency>,
+    after: Option<Operand>,
+    unit_seconds: f64,
 }
 
 pub(crate) fn arithmetic(
@@ -65,12 +77,61 @@ pub(crate) fn arithmetic(
             cap: a.operand("cap"),
             emit: EventType::new(a.text("emit").expect("checked")),
             field: a.text("field").expect("checked"),
+            currency: a.currency("currency"),
+            after: a.operand("after"),
+            unit_seconds: a.unit_seconds(),
         },
     }))
 }
 
+impl Arithmetic {
+    /// The same sum on money: exact, in the currency, or nothing if any amount or the
+    /// currency is unknown.
+    fn money(
+        &self,
+        currency: &Currency,
+        view: &View,
+        trigger: &Event,
+    ) -> Option<Vec<(String, Value)>> {
+        let code = currency.get(view, trigger)?;
+        let base = Operand::Attribute(self.variable.clone()).amount(view, trigger)?;
+        let amount = self.amount.amount(view, trigger)?;
+        let mut result = match self.op.as_str() {
+            "add" => base.add(&amount),
+            "subtract" => base.sub(&amount),
+            _ => base.mul(&amount),
+        };
+        let bound = |b: &Option<Operand>| -> Option<Dec> { b.as_ref()?.amount(view, trigger) };
+        if let Some(cap) = bound(&self.cap).filter(|c| result > *c) {
+            result = cap;
+        }
+        if let Some(floor) = bound(&self.floor).filter(|f| result < *f) {
+            result = floor;
+        }
+        Some(vec![
+            (self.field.clone(), Value::Text(result.to_string())),
+            ("currency".to_owned(), Value::Text(code)),
+        ])
+    }
+}
+
 impl React for Arithmetic {
     fn react(&self, view: &View, trigger: &Event, _rng: &mut Rng) -> Vec<Event> {
+        let wait = self
+            .after
+            .as_ref()
+            .map_or(Some(0.0), |o| o.get(view, trigger))
+            .filter(|w| *w >= 0.0);
+        let Some(wait) = wait else {
+            return Vec::new();
+        };
+        let at = after(trigger.at, wait, self.unit_seconds);
+        if let Some(currency) = &self.currency {
+            return match self.money(currency, view, trigger) {
+                Some(fields) => vec![emit(&self.emit, at, view, fields.into_iter().collect())],
+                None => Vec::new(),
+            };
+        }
         let (Some(base), Some(amount)) =
             (view.number(&self.variable), self.amount.get(view, trigger))
         else {
@@ -88,7 +149,7 @@ impl React for Arithmetic {
             result = result.max(floor);
         }
         let fields = BTreeMap::from([(self.field.clone(), Value::Number(result))]);
-        vec![emit(&self.emit, trigger.at, view, fields)]
+        vec![emit(&self.emit, at, view, fields)]
     }
 }
 
@@ -175,7 +236,9 @@ pub fn working_days_after(at: Time, days: i64) -> Time {
 /// Stock and flow: from a stock and its inflow and outflow per `unit` of time, the event
 /// it governs happens when the stock reaches the threshold (0 unless given). If the
 /// stock is at the threshold, now; if the flows carry it away, or there is no net flow,
-/// never. Stock running out; cash reaching a floor.
+/// never. With `within`, a crossing later than that many units is left out: the flows
+/// hold only that long, as a month's cash flow holds until the next statement. Stock
+/// running out; cash reaching a floor.
 pub static STOCK_FLOW: Spec = Spec {
     form: "stock_flow",
     version: "1",
@@ -186,6 +249,7 @@ pub static STOCK_FLOW: Spec = Spec {
         Param::new("inflow", Kind::Operand).settable(),
         Param::new("outflow", Kind::Operand).settable(),
         Param::new("threshold", Kind::Operand),
+        Param::new("within", Kind::Time),
         Param::new("unit", Kind::Word(UNITS)).required(),
     ],
     per_attribute: None,
@@ -198,6 +262,7 @@ struct StockFlow {
     inflow: Option<Operand>,
     outflow: Option<Operand>,
     threshold: Option<Operand>,
+    within: Option<Operand>,
     unit_seconds: f64,
 }
 
@@ -215,6 +280,7 @@ pub(crate) fn stock_flow(
             inflow: a.operand("inflow"),
             outflow: a.operand("outflow"),
             threshold: a.operand("threshold"),
+            within: a.operand("within"),
             unit_seconds: a.unit_seconds(),
         },
     }))
@@ -239,6 +305,11 @@ impl React for StockFlow {
         } else {
             return Vec::new();
         };
+        match self.within.as_ref().map(|w| w.get(view, trigger)) {
+            Some(Some(w)) if wait <= w => {}
+            Some(_) => return Vec::new(),
+            None => {}
+        }
         vec![emit(
             &self.event,
             after(trigger.at, wait, self.unit_seconds),

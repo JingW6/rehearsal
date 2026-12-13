@@ -15,6 +15,12 @@
 //! A mapping for a statement says `record: transaction` instead of `event:`, and maps
 //! the fields `account`, `amount` (or `credit` and `debit`), `counterparty`, `currency`,
 //! `memo` and `pending`; its key is the transaction key of section 10.
+//!
+//! A mapping with `ofx: transactions` or `ofx: balance` reads a bank or card statement in
+//! OFX instead of a table: each transaction line (`STMTTRN`), or each statement's ledger
+//! balance (`LEDGERBAL`), is a row whose columns are its tags, such as `TRNAMT`, `FITID`
+//! or `BALAMT`, with the statement's `ACCTID`, `BANKID` and `CURDEF` on every row. Times
+//! in OFX are read with `format: ofx`.
 
 use std::collections::BTreeMap;
 use std::io::Cursor;
@@ -26,7 +32,10 @@ use kernel::schema::{Pack, ValueType};
 use serde::{Deserialize, Serialize};
 
 use super::envelope::{Body, Mapped, Record, Transaction};
-use super::{Context, Parse, Parsed, Problem, decimal, time};
+use super::{Context, Parse, Parsed, Problem, decimal, ofx, time};
+
+/// The time format of OFX, `YYYYMMDD[HHMMSS[.XXX]][[±h:TZ]]`, for `at.format`.
+pub const OFX_TIME: &str = "ofx";
 
 /// A column mapping: one file layout, read as data.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -53,6 +62,9 @@ pub struct Mapping {
     /// Lines above the header to pass over, such as a bank's title lines.
     #[serde(default)]
     pub skip_lines: usize,
+    /// For a statement in OFX: the part each row is, in place of a table's rows.
+    #[serde(default)]
+    pub ofx: Option<OfxPart>,
     pub at: TimeColumn,
     #[serde(default)]
     pub entities: Vec<EntityColumn>,
@@ -61,6 +73,16 @@ pub struct Mapping {
     /// The columns whose values identify a row. All the mapped columns when left out.
     #[serde(default)]
     pub key: Vec<String>,
+}
+
+/// The part of an OFX statement a layout reads as rows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OfxPart {
+    /// Each transaction line, `STMTTRN`.
+    Transactions,
+    /// Each statement's ledger balance, `LEDGERBAL`: `BALAMT` as of `DTASOF`.
+    Balance,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -154,6 +176,14 @@ impl Mapping {
             }
             (Some(_), Some(_)) => r.push("it names both an `event` and a `record`".into()),
         }
+        if self.ofx.is_some()
+            && (self.sheet.is_some()
+                || self.delimiter.is_some()
+                || self.decimal_comma
+                || self.skip_lines > 0)
+        {
+            r.push("an OFX layout reads no sheet, delimiter, decimal comma or title lines".into());
+        }
         for e in &self.entities {
             if e.column.is_some() == e.id.is_some() {
                 r.push("an entity names either a `column` or an `id`".into());
@@ -169,7 +199,9 @@ impl Mapping {
                 r.push(format!("field `{name}` takes its value from one `column`, a `value`, or `credit` and `debit`"));
             }
         }
-        for k in &self.key {
+        // A table's key is read from its mapped columns; an OFX part may be keyed on any
+        // of its tags, such as the bank's transaction id, FITID.
+        for k in self.key.iter().filter(|_| self.ofx.is_none()) {
             if !self.columns().contains(&k.as_str()) {
                 r.push(format!("key column `{k}` is not a mapped column"));
             }
@@ -286,7 +318,7 @@ pub fn pack_mappings(pack: &Pack) -> Result<Vec<Mapping>, Vec<String>> {
 }
 
 /// Rows of a table: each row's place in the file, and its cells by header name.
-type Rows = Vec<(String, u64, BTreeMap<String, String>)>;
+pub(crate) type Rows = Vec<(String, u64, BTreeMap<String, String>)>;
 
 pub(crate) fn parse(bytes: &[u8], path: &Path, m: &Mapping, cx: &Context) -> Parse {
     let problems = m.problems();
@@ -303,7 +335,9 @@ pub(crate) fn parse(bytes: &[u8], path: &Path, m: &Mapping, cx: &Context) -> Par
         )
     });
     let mut problems = Vec::new();
-    let rows = if spreadsheet {
+    let rows = if let Some(part) = m.ofx {
+        ofx::rows(bytes, part)?
+    } else if spreadsheet {
         sheet_rows(bytes, m)?
     } else {
         csv_rows(bytes, m, &mut problems)?
@@ -487,12 +521,15 @@ fn row(
 ) -> Result<Record, String> {
     let cell = |c: &str| cells.get(c).map(String::as_str).unwrap_or_default();
     let when_text = cell(&m.at.column);
-    let when = time::with_format(when_text, &m.at.format, zone)
-        .or_else(|e| {
+    let when = if m.at.format == OFX_TIME {
+        ofx::ofx_time(when_text).map(|(_, t)| t)
+    } else {
+        time::with_format(when_text, &m.at.format, zone).or_else(|e| {
             // A spreadsheet date cell arrives as a full time.
             kernel::nouns::Time::parse(when_text).map_err(|_| e)
         })
-        .map_err(|e| format!("column `{}`: {e}", m.at.column))?;
+    }
+    .map_err(|e| format!("column `{}`: {e}", m.at.column))?;
     let value_of = |name: &str, f: &FieldColumn| -> Result<Option<Value>, String> {
         let raw: String = if let Some(v) = &f.value {
             v.clone()
@@ -567,8 +604,12 @@ fn row(
             edited_at: None,
             body: Body::Transaction(Transaction {
                 account,
-                date: time::date_as_written(when_text, &m.at.format)
-                    .unwrap_or_else(|_| when.to_string()[..10].to_owned()),
+                date: if m.at.format == OFX_TIME {
+                    ofx::ofx_time(when_text).map(|(date, _)| date)
+                } else {
+                    time::date_as_written(when_text, &m.at.format)
+                }
+                .unwrap_or_else(|_| when.to_string()[..10].to_owned()),
                 amount,
                 currency: text("currency"),
                 counterparty: text("counterparty").unwrap_or_default(),

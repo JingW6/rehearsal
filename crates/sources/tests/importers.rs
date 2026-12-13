@@ -648,3 +648,97 @@ fields:
         assert_eq!(text(&rows[0], "amount"), "-1234.0500");
     }
 }
+
+#[test]
+fn an_ofx_layout_reads_statement_lines_and_the_ledger_balance_for_the_account() {
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("ofx-layouts");
+    fs::create_dir_all(&dir).unwrap();
+    let source = |name: &str, yaml: &str, file: std::path::PathBuf| {
+        let path = dir.join(format!("{name}.yaml"));
+        fs::write(&path, yaml).unwrap();
+        let mapping = Mapping::load(&path).unwrap();
+        FileSource::new(
+            SourceId::new(name),
+            file,
+            Format::Table(Box::new(mapping)),
+            fetched(),
+        )
+    };
+    let lines = source(
+        "lines",
+        r#"source: fx/ofx_lines
+event: fx/moved
+ofx: transactions
+at: {column: DTPOSTED, format: ofx}
+entities: [{column: ACCTID}]
+fields:
+  amount: {column: TRNAMT, type: decimal}
+  currency: {column: CURDEF}
+  payee: {column: NAME}
+key: [ACCTID, FITID]
+"#,
+        fixture("money/statement.ofx"),
+    );
+    let es = lines.import().unwrap().events;
+    assert_eq!(es.len(), 4, "two lines alike, told apart by FITID");
+    let bakery = with(&es, "amount", "-12.50");
+    assert_eq!(bakery.kind.as_str(), "fx/moved");
+    assert_eq!(
+        bakery.entities,
+        vec![kernel::nouns::EntityId::new("00001234")]
+    );
+    assert_eq!(
+        bakery.at,
+        t("2026-12-08T17:00:00Z"),
+        "the offset in the OFX time"
+    );
+    assert_eq!(text(bakery, "currency"), "USD", "the statement's CURDEF");
+    assert_eq!(text(bakery, "payee"), "CORNER BAKERY");
+    assert_eq!(
+        text(with(&es, "payee", "INVENTED PAYROLL LTD"), "amount"),
+        "1234.56"
+    );
+
+    let balance = source(
+        "balance",
+        r#"source: fx/ofx_balance
+event: fx/balance
+ofx: balance
+at: {column: DTASOF, format: ofx}
+entities: [{column: ACCTID}]
+fields:
+  amount: {column: BALAMT, type: decimal}
+  currency: {column: CURDEF}
+key: [ACCTID, DTASOF]
+"#,
+        fixture("money/statement.ofx"),
+    );
+    let es = balance.import().unwrap().events;
+    assert_eq!(es.len(), 1);
+    assert_eq!(es[0].kind.as_str(), "fx/balance");
+    assert_eq!(es[0].at, t("2026-12-10T00:00:00Z"));
+    assert_eq!(
+        es[0].entities,
+        vec![kernel::nouns::EntityId::new("00001234")]
+    );
+    assert_eq!(es[0].fields["amount"], Value::Text("1000.00".into()));
+    assert_eq!(text(&es[0], "currency"), "USD");
+
+    // A CSV file is not a statement in OFX.
+    let wrong = source(
+        "wrong",
+        &fs::read_to_string(dir.join("balance.yaml")).unwrap(),
+        fixture("money/statement.csv"),
+    );
+    let r = wrong.import().unwrap_err();
+    assert!(r.not_read[0].why.contains("not an OFX file"), "{r}");
+
+    // A part of the statement the layout cannot read.
+    let path = dir.join("bad.yaml");
+    fs::write(
+        &path,
+        "source: fx/bad\nevent: fx/balance\nofx: positions\nat: {column: DTASOF, format: ofx}\n",
+    )
+    .unwrap();
+    assert!(Mapping::load(&path).is_err());
+}

@@ -1,0 +1,12 @@
+# The same statement's ledger balance: BALAMT as of DTASOF, in the statement's currency.
+source: money/ofx_balance
+about: the ledger balance of an OFX statement, as of its date; its ACCTID is the account's id in the app
+event: money/balance
+ofx: balance
+at: {column: DTASOF, format: ofx}
+entities:
+  - {column: ACCTID}
+fields:
+  amount: {column: BALAMT, type: decimal}
+  currency: {column: CURDEF}
+key: [ACCTID, DTASOF]

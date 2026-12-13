@@ -1,0 +1,14 @@
+# The pack's seeded run: the everyday account cuts back by 250.00 a month from now,
+# twelve times over, one seed each. Each month's net flow is drawn from the fitted
+# knots, plus the cut; each balance is the last plus that flow, to the cent; and the
+# floor is crossed when a month's flow carries the balance under it. It must reproduce
+# `expected` byte for byte.
+frame:
+  as_of: 2026-03-02T09:00:00Z
+  recorded_at: 2026-03-02T09:00:00Z
+  horizon: 2026-06-30T09:00:00Z
+  seed: 20261212
+question: money/balance_on-v1
+choice: {template: money/cut_back, subject: everyday}
+runs: 12
+expected: expected-run.json

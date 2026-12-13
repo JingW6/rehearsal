@@ -1,6 +1,7 @@
-//! Fitted forms: base rate, timing, regression. Their numbers come from fits on your own
-//! history (`stats`), so a choice may set none of them: a choice changes what happens,
-//! not what the record says. Each draws one number per reaction, whatever it decides.
+//! Fitted forms: base rate, timing, regression, amount. Their numbers come from fits on
+//! your own history (`stats`), so a choice may set none of them: a choice changes what
+//! happens, not what the record says. Each draws one number per reaction, whatever it
+//! decides.
 
 use std::collections::BTreeMap;
 
@@ -11,8 +12,10 @@ use kernel::schema::{BehaviourDef, Grounding};
 use stats::logistic::{Logistic, sigmoid};
 use stats::survival::{Timing, delay_at};
 
+use crate::decimal::Dec;
 use crate::spec::{
-    Args, Built, Governs, Kind, Operand, Param, React, Spec, UNITS, after, emit, governed_event,
+    Args, Built, Currency, Governs, Kind, Operand, Param, React, Spec, UNITS, after, emit,
+    governed_event,
 };
 
 /// An optional fixed delay after the trigger, in the form's unit.
@@ -280,5 +283,118 @@ impl React for Regression {
             }
             _ => Vec::new(),
         }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Amount
+
+/// Amount: the event it governs follows its trigger, after an optional fixed delay,
+/// carrying an amount of money drawn from a fit's knots: `q0` to `q100` are the amounts
+/// below which each share in [`stats::survival::KNOT_LEVELS`] of the amounts seen fell,
+/// read linearly between them. The draw is rounded once, to `places` decimal places (2
+/// unless given), and written as a decimal string in `amount`, with the currency's code in
+/// `currency`. A `shift`, if given, is added exactly after rounding; one that is unknown
+/// adds nothing, as a bound that is unknown does not bind. A month's net cash flow; how
+/// much a price moves at renewal.
+pub static AMOUNT: Spec = Spec {
+    form: "amount",
+    version: "1",
+    grounding: Grounding::Fitted,
+    governs: Governs::Event,
+    params: &[
+        Param::new("q0", Kind::Operand).required(),
+        Param::new("q10", Kind::Operand).required(),
+        Param::new("q25", Kind::Operand).required(),
+        Param::new("q50", Kind::Operand).required(),
+        Param::new("q75", Kind::Operand).required(),
+        Param::new("q90", Kind::Operand).required(),
+        Param::new("q100", Kind::Operand).required(),
+        Param::new("places", Kind::Operand),
+        Param::new("currency", Kind::Currency).required(),
+        Param::new("shift", Kind::Operand),
+        Param::new("after", Kind::Time),
+        Param::new("unit", Kind::Word(UNITS)),
+    ],
+    per_attribute: None,
+    reads_governed: false,
+};
+
+/// The most decimal places an amount is drawn to.
+const MOST_PLACES: f64 = 6.0;
+
+struct AmountForm {
+    event: EventType,
+    knots: [Operand; 7],
+    places: usize,
+    currency: Currency,
+    shift: Option<Operand>,
+    delay: Delay,
+}
+
+pub(crate) fn amount(
+    def: &BehaviourDef,
+    params: &BTreeMap<String, Value>,
+) -> Result<Box<dyn Behaviour>, String> {
+    AMOUNT.check(def, params)?;
+    let numbers: Vec<f64> = KNOTS
+        .iter()
+        .filter_map(|k| Operand::parse(k, &params[*k]).ok()?.constant())
+        .collect();
+    if numbers.len() == KNOTS.len() && numbers.windows(2).any(|w| w[0] > w[1]) {
+        return Err(format!("the amounts {} never fall", KNOTS.join(", ")));
+    }
+    let places = match params.get("places") {
+        None => 2.0,
+        Some(Value::Number(p)) if p.fract() == 0.0 && (0.0..=MOST_PLACES).contains(p) => *p,
+        Some(_) => {
+            return Err(format!(
+                "`places` is a whole number of decimal places, from 0 to {MOST_PLACES}"
+            ));
+        }
+    };
+    let a = Args(params);
+    Ok(Box::new(Built {
+        declared: Declared::from_def(def),
+        form: AmountForm {
+            event: governed_event(def),
+            knots: KNOTS.map(|k| a.operand(k).expect("checked")),
+            places: places as usize,
+            currency: a.currency("currency").expect("checked"),
+            shift: a.operand("shift"),
+            delay: Delay::from(&a),
+        },
+    }))
+}
+
+impl React for AmountForm {
+    fn react(&self, view: &View, trigger: &Event, rng: &mut Rng) -> Vec<Event> {
+        let u = rng.unit();
+        let mut knots = [0.0; 7];
+        for (k, knot) in self.knots.iter().enumerate() {
+            match knot.get(view, trigger) {
+                Some(v) if k == 0 || v >= knots[k - 1] => knots[k] = v,
+                _ => return Vec::new(),
+            }
+        }
+        let (Some(code), Some(at)) = (
+            self.currency.get(view, trigger),
+            self.delay.at(view, trigger),
+        ) else {
+            return Vec::new();
+        };
+        // Rounded once, as written; a draw that rounds to zero is written with no sign.
+        let drawn = format!("{:.*}", self.places, delay_at(&knots, u));
+        let Some(mut amount) = Dec::parse(&drawn) else {
+            return Vec::new();
+        };
+        if let Some(shift) = self.shift.as_ref().and_then(|s| s.amount(view, trigger)) {
+            amount = amount.add(&shift);
+        }
+        let fields = BTreeMap::from([
+            ("amount".to_owned(), Value::Text(amount.to_string())),
+            ("currency".to_owned(), Value::Text(code)),
+        ]);
+        vec![emit(&self.event, at, view, fields)]
     }
 }

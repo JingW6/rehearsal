@@ -1,0 +1,17 @@
+# The cash flow, on the stock-and-flow form: the balance is the stock and the month's net
+# flow its inflow, negative when more goes out. If the floor comes before the month ends,
+# the balance goes under it then; a crossing later than the month is left to the next
+# month's flow. It marks the balance reaching the floor: an account already under its
+# floor would read as reaching it on the way back up, so the trigger that uses it fires
+# only while the account is above its floor.
+behaviour: money/cash_flow-v1
+kind: money/account
+about: within each month, its balance goes under your floor when the month's net flow carries it there
+governs: {event: money/below_floor}
+form: stock_flow
+form_version: "1"
+grounding: rule
+on: [money/flow]
+reads: [balance, floor]
+emits: [money/below_floor]
+params: {stock: balance, inflow: trigger.amount, threshold: floor, within: 1, unit: months}

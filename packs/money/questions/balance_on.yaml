@@ -1,0 +1,14 @@
+# Its balance 35 days on: the latest balance by then, from the next statement or the
+# bank's balance history. Opened when a statement's balance arrives, it settles on the
+# one after. An amount in US dollars, exact from the statement to the score: a balance
+# in another currency does not answer it.
+question: money/balance_on-v1
+about: money/account
+text: what is its balance 35 days on?
+answer: {number: {unit: "decimal:USD"}}
+horizon: 35d
+settle: {latest: {event: money/balance, field: amount}}
+controlled_by: both
+# Statements and downloads come monthly: a source may be read past the due date up to
+# 35 days after it before the question goes void.
+grace: 35d

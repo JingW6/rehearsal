@@ -1,0 +1,7 @@
+# Letting it renew on its terms. A renewal notice from the provider stands where this
+# choice would have put it, and opens "what does it charge after?".
+choice: money/let_renew
+for: money/contract
+about: let it renew on its terms
+change: {inject: [{event: money/renewal}]}
+opens: [money/charge_after-v1]

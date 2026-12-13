@@ -1,0 +1,12 @@
+# What it charges once it renews: the latest charge in the 45 days from its renewal, from
+# the provider's payment history. An amount in US dollars, exact.
+question: money/charge_after-v1
+about: money/contract
+text: what does it charge in the 45 days after it comes up for renewal?
+answer: {number: {unit: "decimal:USD"}}
+horizon: 45d
+settle: {latest: {event: money/charged, field: amount}}
+controlled_by: both
+# Statements and downloads come monthly: a source may be read past the due date up to
+# 35 days after it before the question goes void.
+grace: 35d

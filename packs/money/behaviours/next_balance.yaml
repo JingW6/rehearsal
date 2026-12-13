@@ -1,0 +1,13 @@
+# The next balance, by rule: the balance plus the month's net flow, a month on, added
+# exactly as decimal strings. A month is a twelfth of a 365-day year.
+behaviour: money/next_balance-v1
+kind: money/account
+about: a month after each flow, its balance is the balance it had plus that flow, to the cent
+governs: {variable: balance}
+form: arithmetic
+form_version: "1"
+grounding: rule
+on: [money/flow]
+reads: [balance, currency]
+emits: [money/balance]
+params: {op: add, amount: trigger.amount, currency: currency, emit: money/balance, field: amount, after: 1, unit: months}

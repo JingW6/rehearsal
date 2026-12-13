@@ -1,0 +1,10 @@
+# The same download for the alert you set at your floor: one row a time the balance went
+# under it. The alert must be set at the floor you stated, or "under your floor" settles
+# on another level.
+source: money/alerts_floor
+about: one row a floor alert, as a bank's alerts download writes it, set at the floor you stated; the Account column holds the account's id in the app
+event: money/below_floor
+at: {column: Sent, format: "%Y-%m-%d %H:%M", zone: UTC}
+entities:
+  - {column: Account}
+key: [Account, Sent]

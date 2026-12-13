@@ -1,0 +1,11 @@
+# A rule table: the most a covered rent may rise in a year, by state, as a share of the
+# rent. `base` is the share added to the year's change in the cost of living, and `most`
+# the ceiling, whichever is lower. It is where a lease's stated ceiling comes from: a
+# rent of 2000.00 in California may be at most 2200.00 after a year. Grounded as assumed
+# and pinned; a local rule may be lower, and exempt tenancies are not covered.
+name: money/rent_caps
+origin: "California Civil Code section 1947.12 (Tenant Protection Act of 2019, AB 1482); Washington RCW 59.18.700 (HB 1217, 2025)"
+date: "California in force 1 January 2020; Washington signed May 2025"
+population: residential tenancies the two statutes cover; exempt tenancies, such as newer buildings, some owner-occupied and subsidised homes, and homes under a lower local cap, are not covered
+licence: statute text is public law; two figures from each, quoted with the citation
+rates: {CA.base: 0.05, CA.most: 0.10, WA.base: 0.07, WA.most: 0.10}
