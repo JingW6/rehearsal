@@ -595,12 +595,22 @@ impl<'a> Advisor<'a> {
                 .collect();
         } else {
             // A choice of this kind that no trigger opens is offered when your words
-            // name it: "start Cedar now" offers `work/start`.
-            for c in self.world.schema.choices.values() {
-                if c.for_kind == *kind && !ids.contains(&c.choice) && names(words, &c.choice) {
-                    ids.push(c.choice.clone());
-                }
-            }
+            // name it: "start Cedar now" offers `work/start`. It must open a question
+            // every listed choice opens, or the set could no longer be compared.
+            let all = &self.world.schema.choices;
+            let shared = |c: &kernel::schema::ChoiceTemplate| {
+                c.opens.iter().any(|q| {
+                    ids.iter()
+                        .all(|id| all.get(id).is_some_and(|o| o.opens.contains(q)))
+                })
+            };
+            let named: Vec<ChoiceTemplateId> = all
+                .values()
+                .filter(|c| c.for_kind == *kind && !ids.contains(&c.choice))
+                .filter(|c| names(words, &c.choice) && shared(c))
+                .map(|c| c.choice.clone())
+                .collect();
+            ids.extend(named);
         }
         let decide_within = templates.iter().find_map(|t| t.decide_within);
         // Check the choices before your action is stored.
