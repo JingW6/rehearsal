@@ -3,6 +3,7 @@ name = "schedule"
 description = "One job table and the scheduler: run sets with a state and tries per seed, scheduled jobs on their cadences, catch-up after downtime, and the registry of scheduled jobs."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

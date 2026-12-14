@@ -1,0 +1,9 @@
+frame:
+  as_of: 2026-10-03T08:00:00Z
+  recorded_at: 2026-10-03T08:00:00Z
+  horizon: 2026-10-03T14:00:00Z
+  seed: 17
+question: fieldsite/arrived-v1
+choice: {template: fieldsite/upload_now, subject: cedar-ridge}
+runs: 4
+expected: run.json

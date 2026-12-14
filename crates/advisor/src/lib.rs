@@ -2,7 +2,7 @@
 //! "Simulation job" and the "Runs and recommendations" defaults).
 //!
 //! - [`runs`]: run sets (package 4.1). A choice played forward 40 times, more until the
-//!   leading share is known to within 5 points, never more than 200; an 80% interval;
+//!   top pair separates at 99% or every score matches, up to 200; 80% share intervals;
 //!   every choice shrunk toward one anchor by the same weight; paths clustered after the
 //!   fact; sensitivity runs; a failed run retried once on its seed and then shown in a
 //!   "failed" share; a job out of budget paused as "needs budget".

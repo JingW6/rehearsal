@@ -89,11 +89,20 @@ test("a money situation opens Compare in the money view, and its balance questio
   const view = await (await page.request.get(new URL("/view/compare/" + encodeURIComponent(served.situation) + "/money", page.url()).href)).json();
   const median = Math.round(Number(view.choices[0].median[12])).toLocaleString("en-US");
   await expect(table.getByRole("row", { name: /Median balance/ })).toContainText("$" + median);
+  // Keep the choice selector in the offline cash story tied to this same seeded replay.
+  expect(view.choices.map((c: { median: string[]; under_floor: number }) =>
+    [Math.round(Number(c.median[12])), Math.round(c.under_floor * 1000) / 10],
+  )).toEqual([[7041, 55.2], [4014, 88.6], [4204, 90]]);
+  const explanation = page.getByRole("region",{name:"Behind this comparison"});
+  await expect(explanation).toContainText("500");
+  await expect(explanation).toContainText("sample data");
+  await expect(explanation).toContainText("$6,845");
   await capture(page, "compare");
 
   await served.step("statement");
   await page.goto(new URL("/ledger", page.url()).href);
   await expect(main).toContainText("6535.15");
+  await expect(page.locator('[data-panel="ledger.judge"]')).toContainText("No judged result is waiting for a check.");
   await capture(page, "ledger");
 });
 

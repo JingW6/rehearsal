@@ -1,0 +1,16 @@
+{
+  "type": "review",
+  "commit": null,
+  "job": "sit-4fa69d2d79962b8e-runs",
+  "sha256": {
+    "app-output.json": "21183d8c29fd4dbd1dbd7f8acb85855e3ca3ccaf619089579f02441d52e990c2",
+    "base-answers.json": "dc89092c156bf7663b46c092839292bd75b98a8993747474c58713876d302ecc",
+    "card.json": "5e948f4cd6394c30059b0b61a184e0a9fec5b84421bbab43c7e4b34539ab3b58",
+    "quoted.csv": "523b6b2468503b92e63ab3856860ba8de828769f5cdc059917dc10c22dd801e0",
+    "compare.json": "4b0f4505cfa8d8e155535ceb29a3b220cc1b8c7a80205ccfeb7bbdf6ffd6e3b6",
+    "packs/delivery/behaviours/lead_time.yaml": "c887524bbf885123e1f41fafd5b2a2f99efa1fb808433e2d55de9327c31c4666",
+    "packs/delivery/questions/received_by.yaml": "3376990b71c8bd3d4f67061756cc52ead0d71afe03454f47d29c0fdb9cacc6ef",
+    "packs/delivery/choices/place_now.yaml": "3fb4a574c986c76649064f88f45779941a183fb38214caaace465141d5c15120",
+    "packs/delivery/choices/place_next_week.yaml": "df5cd47ccb052ae089f0e92ced38085c48c7e627918866172da35cffb0c69dea"
+  }
+}

@@ -837,7 +837,7 @@ It cannot say how a named colleague will react. It can say which of your options
 <div class="steps s4">
   <div><span class="n">1 · WATCH</span><h5>Triggers run on new records</h5><p>A trigger is a pack's statement of what counts as an open decision: an ask with no answer, a date at risk, a renewal notice. It is data, and a new field brings its own (section 03).</p><div class="v">→ a situation, with the records that raised it</div></div>
   <div><span class="n">2 · WORK IT THROUGH</span><h5>Simulated before you look</h5><p>The advisor drafts two to four choices from the pack's templates, your playbook and any method you attached, then runs them in the background.</p><div class="v">→ a distribution for each choice</div></div>
-  <div><span class="n">3 · RECOMMEND OR HOLD BACK</span><h5>A pick only when it is earned</h5><p>A choice is marked recommended only when this type of question has 30 scored forecasts here that beat their baselines, and the lead is clear of zero and survives a change of weights. Otherwise you see the choices with no pick, and the reason.</p><div class="v">→ recommended · no pick · held back</div></div>
+  <div><span class="n">3 · RECOMMEND OR HOLD BACK</span><h5>A pick only when it is earned</h5><p>A choice is marked recommended only when this type of question has 30 scored forecasts here that beat their baselines, and the lead survives both a paired comparison against the runner-up and a change of weights. Otherwise you see the choices with no pick, and the reason.</p><div class="v">→ recommended · no pick · held back</div></div>
   <div><span class="n">4 · SCORE THE NUDGE</span><h5>Surfacing is a forecast too</h5><p>“This needs a decision by Thursday” goes in the ledger and is settled from later records: you acted, you dismissed it, or it closed by itself. A trigger that keeps being wrong is ranked down, then switched off with a note.</p><div class="v">→ fewer, better nudges, with no input from you</div></div>
 </div>
 <details class="more"><summary>Read the detail <small>209 words · 3 sources</small></summary>
@@ -2142,16 +2142,16 @@ Self-editing memory fails in documented ways. One unconstrained rewrite shrank a
 <tr><td class="k">An assumed value</td><td>Changes only when you change it or accept a proposal. The app proposes after 3 misses in a row.</td></tr>
 <tr><td class="k">Candidates per variable</td><td>Several behaviours may be scored for one variable. One is active. The kernel keeps that rule; the order of the ladder is a pack policy.</td></tr>
 <tr><td colspan="2" class="grp"><b>Recommendations and delivery</b></td></tr>
-<tr><td class="k">Recommended</td><td>The template has 30 or more scored forecasts under this set-up and beats its baselines; the leading choice’s gap is clear of zero at 80%; the lead survives doubling any one weight.</td></tr>
-<tr><td class="k">No pick</td><td>A scored record exists but the choices’ intervals overlap.</td></tr>
+<tr><td class="k">Recommended</td><td>At least 30 scored forecasts under this set-up beat their baselines. The leading choice’s 99% paired score interval against the runner-up stays above zero at the current check. Doubling any single weight preserves the lead.</td></tr>
+<tr><td class="k">No pick</td><td>A scored record exists but a check fails. In particular, missing pairs, identical scores or a paired interval that includes zero leave the order unresolved.</td></tr>
 <tr><td class="k">Held back</td><td>No scored record under this set-up, or the weakest input is assumed and flipping it changes the lead. Kept 14 days, then dropped with a note; released if the record is earned first.</td></tr>
 <tr><td class="k">Ranking</td><td>Each situation template names its outcomes and default weights. You can change them. The sensitivity line shows what change would flip the lead.</td></tr>
 <tr><td class="k">Daily limit</td><td>3 new situations a day. Check-ins and action items due within a day do not count. The rest wait in “later”, ordered by due time, until their date.</td></tr>
 <tr><td class="k">Batches</td><td>08:30, 13:00 and 17:30, the machine’s time zone.</td></tr>
 <tr><td class="k">Shrinking</td><td>Every choice shrinks toward one anchor, your record for this template, by the same weight: 20 ÷ (20 + scored forecasts). So gaps between choices always narrow.</td></tr>
 <tr><td class="k">Calibration</td><td>Per question template, fitted once 50 forecasts are scored; before that, none. The probability committed to the ledger is the one displayed.</td></tr>
-<tr><td class="k">Interval</td><td>80%, from resampling the runs plus the calibration error on past forecasts.</td></tr>
-<tr><td class="k">Runs</td><td>40 per choice. Stops early once the leading share is known to within 5 points; never more than 200. A rehearsal samples 20 replies.</td></tr>
+<tr><td class="k">Interval</td><td>Each displayed share has an 80% interval from resampling plus past calibration error. Unanimous shares use a continuity-corrected Wilson interval. These bars describe the individual options.</td></tr>
+<tr><td class="k">Runs</td><td>Check after 40, 80, 120, 160 and 200 base runs per choice. Compare the top two weighted scores on matching run numbers. Resample those pairs 4,000 times for a 99% interval on the mean difference at each check. Stop for a positive lower endpoint or an exact match on every pair. A match earns no pick. An estimate for one choice keeps the five-point precision rule. A rehearsal samples 20 replies.</td></tr>
 <tr><td class="k">Wider sampling</td><td>More wordings and a second model. Temperature stays unused.</td></tr>
 <tr><td colspan="2" class="grp"><b>From a situation to a scored choice</b></td></tr>
 <tr><td class="k">Questions a choice opens</td><td>Each choice template lists the question templates it opens. The advisor fills each with the entity, the stimulus and the due time. A filled question must pass the template’s schema, or no forecast is made for it.</td></tr>
@@ -2444,8 +2444,8 @@ ls spec/out/                     # TLC's full output, one file per case</pre>
             </table>
             <div class="panel-b" style="border-top:1px solid var(--rule)">
               <div class="jobs">
-                <div><span class="pill good"><i></i>Done</span><span class="src">600 of 600 runs · no early stop: A and B never came apart by 5 points · 9 runs failed after one retry on the same seed</span></div>
-                <div><span class="pill"><i></i>Running</span><span class="src"><span class="tag">example</span> 84 of 120 runs <span class="prog" style="--v:70"><i></i></span> · stops once the lead is known to within 5 points</span></div>
+                <div><span class="pill good"><i></i>Done</span><span class="src">600 of 600 runs · incomplete pairs prevent a ranking · 9 runs failed after one retry on the same seed</span></div>
+                <div><span class="pill"><i></i>Running</span><span class="src"><span class="tag">example</span> 84 of 120 runs <span class="prog" style="--v:70"><i></i></span> · next paired check at 40 runs per choice</span></div>
                 <div><span class="pill warn"><i></i>Paused: needs budget</span><span class="src"><span class="tag">example</span> 312 of 600 runs · every share is marked partial · resumes when the budget in settings.toml is raised</span></div>
               </div>
               <p class="src" style="margin:10px 0 0">The first line is this job. The two marked “example” show how the same line reads while a job runs and when it runs out of budget.</p>
@@ -2474,7 +2474,7 @@ ls spec/out/                     # TLC's full output, one file per case</pre>
                 <div><span class="av">PN</span><div>Priya<div class="meter" style="--v:61;--b:51"><i></i><u></u></div></div><b>61%</b></div>
                 <div><span class="av">DR</span><div>Daniel<div class="meter" style="--v:55;--b:49"><i></i><u></u></div></div><b>55%</b></div>
               </div>
-              <p style="margin:10px 0 0;font-size:12.5px;color:var(--ink-2)">Read the order of the choices, not the size of the gaps. Gaps are shrunk toward your own record before display, because language models overstate how strongly people react. A and B are inside each other's intervals, so neither is marked recommended; C is clearly behind. Daniel runs on his base rates and Tomás on a role prior, so the last two rows are the weakest.</p>
+              <p style="margin:10px 0 0;font-size:12.5px;color:var(--ink-2)">The paired check compares the two highest scores. Gaps are shrunk toward your own record before display, because language models overstate how strongly people react. A and B are inside each other's intervals, so neither is marked recommended; C is clearly behind. Daniel runs on his base rates and Tomás on a role prior, so the last two rows are the weakest.</p>
             </div>
           </div>
           <div class="panel">
@@ -3244,7 +3244,7 @@ The GDPR does not apply to purely personal or household activity, and correspond
   <span class="a">B</span> Ask Daniel first                     58%          41 to 72%
   <span class="a">C</span> Wait for Thursday                    31%          20 to 45%
 
-  Read the order, not the gaps. A and B overlap. C is clearly behind.
+  No clear order after 200 pairs. The 99% interval for A minus B includes zero.
   Weakest input: Tomás (role prior only). Your own record: early warnings 7 of 9 accepted.
 
   Compare: http://127.0.0.1:4780/s/atlas-slip     Rehearse A with Maya: <span class="a">/rehearse maya</span>

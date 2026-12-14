@@ -89,3 +89,36 @@ fn the_choices_of_a_date_at_risk_are_compared_on_whether_it_lands_by_its_date() 
         assert!((lands - 0.4).abs() < 0.1, "{name}: {lands}");
     }
 }
+
+/// #118. Words about starting a project offer "start it now" beside what a date at risk
+/// opens; other words do not.
+#[test]
+fn a_described_situation_about_starting_offers_the_start() {
+    let packs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs");
+    let people = load_pack(&packs.join("people"), &[]).expect("the people pack loads");
+    let work = load_pack(&packs.join("work"), &[&people]).expect("the work pack loads");
+    let fixtures = load_fixtures(&work).expect("its fixtures load");
+    let (found, _) = triggers::load(std::slice::from_ref(&work));
+    let db = Db::create(&scratch("work-start")).expect("a new data folder");
+    observe(&db, &fixtures.events);
+    let advisor = advisor::situations::Advisor::new(&db, &fixtures.world, found).unwrap();
+    let atlas = EntityId::new("atlas");
+    let offered = |words: &str, at: Time| -> Vec<String> {
+        let s = advisor.describe(words, Some(&atlas), at).unwrap();
+        s.choices.iter().map(|c| c.choice.to_string()).collect()
+    };
+    let start = "work/start".to_owned();
+    for words in [
+        "Start Atlas now or wait a week?",
+        "Should we be starting the migration?",
+    ] {
+        let got = offered(words, later());
+        assert!(got.contains(&start), "{words}: {got:?}");
+        assert!(got.contains(&"work/wait".to_owned()), "{words}: {got:?}");
+    }
+    let got = offered("Atlas's date looks tight", t("2026-03-04T09:00:00Z"));
+    assert!(!got.contains(&start), "{got:?}");
+    // "restart" is not "start".
+    let got = offered("Do we restart the review?", t("2026-03-05T09:00:00Z"));
+    assert!(!got.contains(&start), "{got:?}");
+}

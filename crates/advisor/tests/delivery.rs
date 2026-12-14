@@ -789,22 +789,19 @@ fn a_late_item_raises_one_situation_not_one_per_sync() {
     assert_eq!(all[0].state, State::Acted);
 }
 
-/// #123. A folder opened on a Sunday showed the Monday before as a review due now,
-/// with nothing in it. The first review is the first one with something to say.
 #[test]
-fn a_new_folder_has_no_review_of_the_week_before_it_existed() {
-    let db = Db::create(&support::scratch("review-new")).unwrap();
+fn first_launch_does_not_deliver_a_week_before_the_folder_existed() {
+    let db = fresh("no-backdated-review");
     let world = world();
     let d = Delivery::new(
         &db,
         &world,
         Config {
-            review: Some((0, 9 * 60)),
+            review: Some((0, 540)),
             ..utc()
         },
     )
     .unwrap();
-    d.tick(&[], &Silent, t("2026-12-13T14:23:00Z")).unwrap();
-    let reviews = of_kind(&d, CheckInKind::Review);
-    assert!(reviews.is_empty(), "{reviews:#?}");
+    d.tick(&[], &Silent, t("2026-03-15T13:00:00Z")).unwrap();
+    assert!(of_kind(&d, CheckInKind::Review).is_empty());
 }

@@ -1,7 +1,9 @@
 //! #28. The observed document has no world subject or message fields. Interpretation,
 //! review and usage are a separate stream, never input to memory or a source observer.
+mod extract;
 use advisor::triggers::{self, Template};
 use anyhow::{Context, Result, ensure};
+pub use extract::Point;
 use kernel::api::{Cut, LogId, Row, Store};
 use kernel::ledger::digest;
 use kernel::nouns::{Belief, BeliefId, BeliefState, EntityId, Event, ForecastId, Time, Value};
@@ -179,7 +181,8 @@ impl Catalog {
     fn compile(&self, s: &Statement, target: Option<&str>, now: Time) -> Result<Option<Compiled>> {
         // Only a pack can supply executable rules. No template is inferred from
         // the reputation of a source, nor parsed from document contents.
-        let id = target.unwrap_or(&s.text);
+        // Only a deliberate selection may link guidance to a template.
+        let id = target.unwrap_or_default();
         let found = match s.kind {
             Kind::Claim => Some(Compiled::Claim(Belief {
                 id: BeliefId::new(format!("methods/{}", s.id)),
@@ -230,11 +233,11 @@ fn classify(line: &str) -> (Kind, &str) {
         .unwrap_or("")
         .to_ascii_lowercase();
     let kind = match word.as_str() {
-        "when" | "if" | "whenever" => Kind::Cue,
-        "track" | "count" | "measure" => Kind::Measure,
-        "ask" | "offer" | "give" | "try" | "start" | "avoid" | "tell" | "send" | "share" => {
-            Kind::Move
-        }
+        "when" | "if" | "whenever" | "quando" | "se" => Kind::Cue,
+        "track" | "count" | "measure" | "observe" | "record" | "anote" | "registre" | "meça"
+        | "conte" => Kind::Measure,
+        "ask" | "offer" | "give" | "try" | "start" | "avoid" | "tell" | "send" | "share"
+        | "peça" | "escolha" | "faça" | "preencha" | "passe" | "fique" | "pergunte" => Kind::Move,
         _ if line.ends_with('?') => Kind::Measure,
         _ => Kind::Claim,
     };
@@ -275,6 +278,16 @@ impl<'a> Library<'a> {
     }
 
     pub fn draft(&self, source: Source) -> Result<Vec<Statement>> {
+        self.draft_points(source, None)
+    }
+
+    /// An agent may interpret an approved document. Verify every passage before
+    /// writing anything. Neither a template ID nor acceptance is an input here.
+    pub fn draft_points(
+        &self,
+        source: Source,
+        points: Option<Vec<Point>>,
+    ) -> Result<Vec<Statement>> {
         let name = source.name.trim();
         ensure!(
             !name.is_empty() && name.len() <= 256,
@@ -283,14 +296,41 @@ impl<'a> Library<'a> {
         let given = source.origin == Origin::Given;
         let key = digest(&(name, source.origin, &source.text));
         let mut rows = vec![];
-        for line in passages(&source.text) {
-            let (kind, text) = classify(line);
+        let points = match points {
+            Some(points) => {
+                ensure!(
+                    given && (1..=extract::LIMIT).contains(&points.len()),
+                    "Supply one to seven points from a given document"
+                );
+                for p in &points {
+                    ensure!(
+                        !p.passage.trim().is_empty()
+                            && p.passage.chars().count() <= 700
+                            && source.text.contains(&p.passage),
+                        "Each passage must be an exact excerpt of up to 700 characters"
+                    );
+                    ensure!(
+                        p.text.chars().count() <= 700,
+                        "Keep each interpretation within 700 characters"
+                    );
+                }
+                points
+            }
+            None => extract::extract(&source.text),
+        };
+        for Point {
+            passage,
+            kind,
+            text,
+        } in points
+        {
+            let text = text.trim();
             ensure!(!text.is_empty(), "Empty statement");
             rows.push(Statement {
                 id: digest(&(&key, rows.len())),
                 name: name.to_owned(),
                 origin: source.origin,
-                passage: given.then(|| line.to_owned()),
+                passage: given.then_some(passage),
                 kind,
                 text: text.into(),
                 state: State::Draft,
@@ -414,7 +454,32 @@ impl<'a> Library<'a> {
             .context("This statement is no longer available for that action")
     }
     pub fn accept(&self, id: &str, catalog: &Catalog, target: Option<&str>) -> Result<Statement> {
+        self.accept_review(id, catalog, target, None, None)
+    }
+    pub fn accept_review(
+        &self,
+        id: &str,
+        catalog: &Catalog,
+        target: Option<&str>,
+        kind: Option<Kind>,
+        text: Option<&str>,
+    ) -> Result<Statement> {
         let mut s = self.find(id, State::Draft)?;
+        if let Some(kind) = kind {
+            s.kind = kind;
+        }
+        if let Some(text) = text {
+            let text = text.trim();
+            ensure!(
+                !text.is_empty() && text.chars().count() <= 700,
+                "Use 1 to 700 characters"
+            );
+            s.text = text.to_owned();
+        }
+        ensure!(
+            s.kind != Kind::Claim || target.is_none(),
+            "Claims have no pack template"
+        );
         s.compiled = catalog.compile(&s, target, self.now)?;
         s.state = if s.compiled.is_some() {
             State::InUse

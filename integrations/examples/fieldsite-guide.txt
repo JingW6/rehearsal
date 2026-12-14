@@ -1,0 +1,3 @@
+Claim: Checking the signal may speed up a transfer.
+Move: Ask for a signal check and start the upload in one hour.
+Measure: Does the survey arrive before the six-hour relay window closes?

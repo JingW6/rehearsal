@@ -167,6 +167,14 @@ fn from_download_to_today_with_nothing_else_installed() {
         .find(|p| p.ends_with("rehearsal"));
     let _down = fetched.map(|bin| Down(bin, home.join("Rehearsal")));
     assert!(up.status.success(), "{}", text(&up));
+    let license = walk(&home.join("plugin-data"))
+        .into_iter()
+        .find(|p| p.ends_with("LICENSE"))
+        .expect("the plugin installation must include the Apache license");
+    assert_eq!(
+        fs::read(license).unwrap(),
+        fs::read(repo().join("LICENSE")).unwrap()
+    );
     let said = text(&up);
     assert!(said.contains("fetching rehearsal-"), "{said}");
     let link = said

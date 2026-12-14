@@ -3,6 +3,7 @@ name = "store"
 description = "Where everything is kept: one SQLite file with three logs kept apart, the ledger, projections, snapshots and the erasure operation."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

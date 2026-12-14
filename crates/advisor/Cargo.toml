@@ -3,6 +3,7 @@ name = "advisor"
 description = "What the app advises from runs: run sets of a choice played forward many times, with early stopping, an interval, shrinking, path clustering and sensitivity runs (package 4.1); situations and choices, and a pick only when earned (package 4.2); rehearsal, practising the conversation (package 4.3); check-ins and delivery (package 4.6)."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

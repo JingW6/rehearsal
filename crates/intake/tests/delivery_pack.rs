@@ -445,7 +445,7 @@ fn pack_add_installs_it_from_outside_at_tier_2() {
         .expect("listed");
     assert_eq!(
         (row.version.as_str(), row.tier),
-        ("0.1.0", 2),
+        ("0.1.1", 2),
         "{}",
         row.detail
     );

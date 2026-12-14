@@ -55,7 +55,7 @@ export function useIntake() {
 }
 
 type Act = ReturnType<typeof useIntake>["act"];
-export type Start = { draft?: PendingDraft; name?: string; id?: string; mode?: InterviewMode };
+export type Start = { draft?: PendingDraft; name?: string; id?: string; kind?: string; mode?: InterviewMode };
 
 export function Interview({
   intake,
@@ -127,7 +127,7 @@ export function Interview({
           {(mode === "thing" || mode === "number") && (
             <label>
               What kind is it?
-              <input required name="kind" defaultValue={input?.kind} list="known-kinds" aria-describedby="kind-hint" />
+              <input required name="kind" defaultValue={input?.kind ?? start.kind} list="known-kinds" aria-describedby="kind-hint" />
               <datalist id="known-kinds">
                 {kinds.map((kind) => <option key={kind} value={kind} />)}
               </datalist>
@@ -192,15 +192,7 @@ export function Interview({
     <div className="stack">
       {!intake.pending?.length && (
         <>
-          <b>Describe something you want to model.</b>
-          <span className="src">
-            Start with a person, a project or any other kind of thing. You can review the answers before confirming.
-          </span>
-          <div className="actions">
-            <button type="button" className="btn" onClick={() => open({})}>
-              Start interview
-            </button>
-          </div>
+          <span>Start with a conversation in <a href="/sources">Sources</a>. For a missing person, project or link, choose <b>Add something</b>.</span>
         </>
       )}
       {intake.pending?.map(({ input: d, id }, n) => (

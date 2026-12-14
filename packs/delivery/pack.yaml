@@ -1,7 +1,7 @@
 # Deliveries from suppliers: the fourth pack (package 5.3), written from the published
 # contract alone. It stands on the kernel by itself and uses no other pack.
 pack: delivery
-version: 0.1.0
+version: 0.1.1
 kernel: ">=1.0 <2.0"
 purpose: rank placing a quoted order now, next week or not at all by when the goods arrive
 not_modelled:
@@ -15,7 +15,7 @@ adds:
   kinds: [delivery/supplier, delivery/order]
   behaviours: [delivery/lead_time-v1]
   questions: [delivery/received_by-v1, delivery/lead_days-v1, delivery/fate-v1]
-  choices: [delivery/place_now, delivery/place_next_week, delivery/hold]
+  choices: [delivery/place_now, delivery/place_next_week, delivery/ask_supplier, delivery/hold]
   sources: [delivery/quotes_csv, delivery/orders_csv, delivery/receipts_csv]
   triggers: [delivery/quote_unplaced]
   reference: [delivery/lead_time_slip_2026]

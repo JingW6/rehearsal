@@ -109,7 +109,17 @@ impl HttpEndpoint {
                     .map_err(|_| format!("the environment variable {var} holds no key"))?,
             ),
         };
-        let client = Client::builder()
+        let builder = Client::builder();
+        // Local model calls stay on the configured server. In particular,
+        // proxies and redirects must not relay record text elsewhere.
+        let builder = if settings.dialect == Dialect::Local {
+            builder
+                .no_proxy()
+                .redirect(reqwest::redirect::Policy::none())
+        } else {
+            builder
+        };
+        let client = builder
             .timeout(Duration::from_secs(settings.timeout_secs))
             .build()
             .map_err(|e| e.to_string())?;

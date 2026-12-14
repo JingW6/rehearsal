@@ -269,6 +269,14 @@ fn a_pick_needs_thirty_scored_forecasts_that_beat_baselines_a_clear_gap_and_a_le
     clear.sensitivity.low = None;
     clear.sensitivity.high = None;
     clear.sensitivity.survives_weights = true;
+    clear.runs.per_choice = 40;
+    let with_gap = |s: &advisor::runs::Shown, low: f64| -> advisor::runs::Shown {
+        let mut value = serde_json::to_value(s).unwrap();
+        value["order"] = serde_json::json!({"leader":s.choices[0].choice,"runner_up":s.choices[1].choice,"pairs":40,"estimate":0.15,"low":low,"high":0.3,"identical":false});
+        serde_json::from_value(value).unwrap()
+    };
+    let legacy = clear.clone();
+    let clear = with_gap(&clear, 0.01);
     let earned = Record {
         setup: "set-up".into(),
         scored: 30,
@@ -285,7 +293,15 @@ fn a_pick_needs_thirty_scored_forecasts_that_beat_baselines_a_clear_gap_and_a_le
     };
     let mut overlap = clear.clone();
     overlap.choices[1].lead.high = 0.75;
-    assert!(no_pick(&overlap, &earned, None).contains("overlap"));
+    assert_eq!(gate::verdict(&overlap, &earned, None).pick(), Some(&lead));
+    assert!(no_pick(&with_gap(&clear, 0.0), &earned, None).contains("99%"));
+    no_pick(&legacy, &earned, None);
+    let mut partial = clear.clone();
+    partial.partial = true;
+    no_pick(&partial, &earned, None);
+    let mut off_grid = clear.clone();
+    off_grid.runs.per_choice = 39;
+    no_pick(&off_grid, &earned, None);
     let short = Record {
         scored: 29,
         compared: 29,

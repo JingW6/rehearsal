@@ -168,3 +168,46 @@ fn recalling_a_title_or_topic_cannot_invent_a_passage() {
         .is_err()
     );
 }
+
+#[test]
+fn a_long_guide_yields_a_short_review_with_whole_exercises_and_verbatim_sources() {
+    use intake::methods::Kind;
+    let db = folder("outline");
+    let lib = Library::new(&db, t("2026-12-02T08:00:00Z"));
+    let text = format!(
+        "{}\nDia 1, o horário. Observe o prazo. Anote a hora.\nDia 2, a pergunta. Qual foi o atraso?\nDia 3, o pedido. Peça um exemplo.\nFim.",
+        "Uma história. ".repeat(90)
+    );
+    let rows = lib
+        .draft(Source {
+            name: "Prática".into(),
+            origin: Origin::Given,
+            text: text.clone(),
+        })
+        .unwrap();
+    assert_eq!(rows.len(), 3);
+    assert_eq!(
+        rows[0].passage.as_deref(),
+        Some("Dia 1, o horário. Observe o prazo. Anote a hora.")
+    );
+    assert_eq!(rows[0].kind, Kind::Measure);
+    assert_eq!(rows[2].kind, Kind::Move);
+    assert!(
+        rows.iter()
+            .all(|r| r.state == State::Draft && text.contains(r.passage.as_ref().unwrap()))
+    );
+    let prose = format!(
+        "{}\nWhen a sample arrives, check the log.\nTrack the elapsed time.",
+        "A long history. ".repeat(100)
+    );
+    let points = lib
+        .draft(Source {
+            name: "Guide".into(),
+            origin: Origin::Given,
+            text: prose,
+        })
+        .unwrap();
+    assert!(points.len() <= 7);
+    assert!(points.iter().any(|r| r.kind == Kind::Cue));
+    assert!(points.iter().any(|r| r.kind == Kind::Measure));
+}

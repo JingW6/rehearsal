@@ -1,0 +1,7 @@
+question: fieldsite/arrived-v1
+about: fieldsite/station
+text: Does the survey arrive before the six-hour relay window closes?
+answer: {outcomes: ["yes", "no"]}
+horizon: 6h
+settle: {event_by: {event: fieldsite/received}}
+controlled_by: both

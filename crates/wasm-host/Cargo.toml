@@ -3,6 +3,7 @@ name = "wasm-host"
 description = "The WebAssembly host: a code pack's form, observer, source or selection policy runs as a component with no files, no network and no clock except what the kernel hands it, under fuel and memory limits, and only at the content hash you allowed."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

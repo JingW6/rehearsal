@@ -911,3 +911,20 @@ fn the_remember_and_settle_beliefs_jobs_run_on_the_scheduler_after_scoring_settl
     assert_eq!(count(&db, "SELECT count(*) FROM memory_episodes"), 1);
     assert_eq!(count(&db, "SELECT count(*) FROM memory_claims"), 0);
 }
+
+#[test]
+fn an_unknown_local_setting_keeps_unmodeled_episodes() {
+    let db = world("jobs-bad-config");
+    let now = t("2026-12-07T10:30:00Z");
+    add(&db, "first.mbox", &NoHooks, now);
+    fs::write(
+        db.root().join("local-model.json"),
+        r#"{"port":1,"model":"replay","typo":true}"#,
+    )
+    .unwrap();
+    let jobs = remember::jobs::<server::local_model::Records>();
+    let scheduler = Scheduler::new(Jobs::new(vec![jobs]).unwrap());
+    scheduler.start(&db, now).unwrap();
+    scheduler.run_due(&db, now).unwrap();
+    assert_eq!(count(&db, "SELECT count(*) FROM memory_episodes"), 1);
+}

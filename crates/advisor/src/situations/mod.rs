@@ -58,6 +58,39 @@ pub use decide::{Cue, PlanRecord};
 pub use detect::{Classified, Classify, Label, NoModel};
 pub use gate::{Gap, Record, Verdict};
 
+/// A card's reviewed name takes precedence over a pack name or local ID.
+/// Look up just this subject on comparison refreshes and practice turns.
+pub fn display_name(db: &Db, world: &World, id: &EntityId) -> Result<String> {
+    use store::rusqlite::OptionalExtension;
+    let Some(entity) = world.entities.get(id) else {
+        return Ok("Unavailable".to_owned());
+    };
+    let name: Option<String> = db.read_sql(|c| {
+        if !c.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='intake_versions')",
+            [],
+            |row| row.get::<_, bool>(0),
+        )? {
+            return Ok(None);
+        }
+        c.query_row(
+            "SELECT json_extract(body,'$.name') FROM intake_versions
+             WHERE object='entity:'||? ORDER BY seq DESC LIMIT 1",
+            [id.as_str()],
+            |row| row.get(0),
+        )
+        .optional()
+        .map(Option::flatten)
+    })?;
+    Ok(name
+        .as_deref()
+        .or_else(|| entity.stated.get("name").and_then(Value::as_text))
+        .or_else(|| entity.keys.get("name").map(String::as_str))
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or(id.as_str())
+        .to_owned())
+}
+
 /// Your actions are stored from this source.
 pub const APP_SOURCE: &str = "you, in the app";
 /// A choice read from a message you sent is stored from this source, citing it.
@@ -311,6 +344,25 @@ pub struct Advisor<'a> {
     scored_on_every_close: bool,
 }
 
+/// Do the words name this choice? Its name is the last part of its id, and a word that
+/// begins with it counts: "starting" names `work/start`, "restart" does not.
+fn names(words: &str, choice: &ChoiceTemplateId) -> bool {
+    let flat = |text: &str| -> String {
+        let mut out = String::from(" ");
+        for c in text.chars() {
+            if c.is_alphanumeric() {
+                out.extend(c.to_lowercase());
+            } else if !out.ends_with(' ') {
+                out.push(' ');
+            }
+        }
+        out
+    };
+    let name = choice.as_str().rsplit('/').next().unwrap_or_default();
+    let name = flat(name);
+    name.len() > 1 && flat(words).contains(name.trim_end())
+}
+
 impl<'a> Advisor<'a> {
     /// The advisor with these trigger templates. No model is set up: a message you sent
     /// is never assigned to a choice, so the app asks.
@@ -541,6 +593,14 @@ impl<'a> Advisor<'a> {
                 .filter(|c| c.for_kind == *kind)
                 .map(|c| c.choice.clone())
                 .collect();
+        } else {
+            // A choice of this kind that no trigger opens is offered when your words
+            // name it: "start Cedar now" offers `work/start`.
+            for c in self.world.schema.choices.values() {
+                if c.for_kind == *kind && !ids.contains(&c.choice) && names(words, &c.choice) {
+                    ids.push(c.choice.clone());
+                }
+            }
         }
         let decide_within = templates.iter().find_map(|t| t.decide_within);
         // Check the choices before your action is stored.
@@ -643,12 +703,27 @@ impl<'a> Advisor<'a> {
         } else {
             format!("{}-runs-{}", s.id, n + 1)
         };
+        let weights = ranked(self.world, s);
+        // When a single common outcome defines success, its share and interval
+        // must describe the same outcome that the advisor is ranking.
+        let lead = weights.iter().next().and_then(|(key, weight)| {
+            let (question, outcome) = key.rsplit_once('/')?;
+            (weights.len() == 1
+                && *weight > 0.0
+                && s.choices
+                    .iter()
+                    .all(|c| c.forecast().any(|q| q.as_str() == question)))
+            .then(|| runs::Lead {
+                question: kernel::nouns::QuestionTemplateId::new(question),
+                outcome: outcome.to_owned(),
+            })
+        });
         let ask = Ask {
             subject: s.subject.clone(),
             choices: s.choices.iter().map(|c| c.choice.clone()).collect(),
             situation: s.text.clone(),
-            lead: None,
-            weights: ranked(self.world, s),
+            lead,
+            weights,
             as_of: now,
             horizon: None,
             wider: false,

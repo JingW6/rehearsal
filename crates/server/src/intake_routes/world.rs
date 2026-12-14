@@ -12,9 +12,12 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(super) fn proposals<D: Door>(s: &Shared, i: &Intake) -> Result<Vec<intake::Draft>> {
     match D::gateway(s.db()).map_err(anyhow::Error::msg)? {
         None => i.discover(),
-        Some(gateway) => {
-            i.discover_with(|request| Ok(gateway.call::<intake::Naming>(&request)?.outcome))
-        }
+        Some(gateway) => i.discover_with(|request| {
+            Ok(match gateway.lookup::<intake::Naming>(&request) {
+                Ok(Some(name)) => gateway::Outcome::Value(name),
+                _ => gateway::Outcome::Failed(vec![]),
+            })
+        }),
     }
 }
 
@@ -116,7 +119,7 @@ pub(super) fn view<D: Door>(s: &Shared, i: &mut Intake<'_>) -> Result<Value> {
     let mut items = vec![];
     let mut unclassified = vec![];
     for d in proposals::<D>(s, i)? {
-        let mut item = json!({"id":d.id,"name":d.input.name,"detail":d.input.sentence});
+        let mut item = json!({"id":d.id,"name":d.input.name,"detail":d.input.sentence,"sources":d.sources,"identifier":d.input.from});
         if d.unclassified {
             item["actions"] = json!(["Define a kind", "Ignore"]);
             unclassified.push(item);
@@ -164,7 +167,7 @@ pub(super) fn view<D: Door>(s: &Shared, i: &mut Intake<'_>) -> Result<Value> {
     .join(" · ");
     Ok(
         json!({"screen":"world","summary":summary,"settings":[],"panels":{
-            "graph":Panel::ready(json!({"nodes":nodes,"edges":edges,"description":if description.is_empty(){"No entities".into()}else{description.join(". ")}})),
+            "graph":Panel::ready(json!({"nodes":nodes,"edges":edges,"activity":super::connections::overview(i,&i.records()?,None),"description":if description.is_empty(){"No entities".into()}else{description.join(". ")}})),
             "kinds":Panel::ready(json!({"items":kinds})),
             "found":Panel::ready(json!({"items":items,"merges":merges,"unclassified":unclassified})),
             "intake":Panel::ready(json!({"messages":[],"draft":[],"footnote":"A draft stays out of forecasts until you confirm it.","pending":drafts,"prompts":prompts,"folder":s.root().join("kinds")})),

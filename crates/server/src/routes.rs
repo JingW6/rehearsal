@@ -191,9 +191,36 @@ async fn shutdown(State(shared): State<Shared>) -> (StatusCode, Json<serde_json:
     )
 }
 
-pub(crate) async fn not_found() -> (StatusCode, Json<serde_json::Value>) {
+pub(crate) async fn not_found(
+    State(shared): State<Shared>,
+    request: axum::extract::Request,
+) -> Response {
+    let uri = request.uri();
+    let html = request
+        .headers()
+        .get("accept")
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|s| {
+            s.split(',')
+                .any(|item| item.split(';').next().unwrap_or("").trim() == "text/html")
+        });
+    let path = uri.path();
+    if request.method() == Method::GET
+        && html
+        && shared.gets().contains(&"/")
+        && !["//", "/view/", "/api/", "/export/", "/assets/", "/pixel/"]
+            .iter()
+            .any(|prefix| path.starts_with(prefix))
+    {
+        let mut response = crate::screens::page(State(shared), uri.clone()).await;
+        if response.status() == StatusCode::OK {
+            *response.status_mut() = StatusCode::NOT_FOUND;
+        }
+        return response;
+    }
     (
         StatusCode::NOT_FOUND,
         Json(serde_json::json!({ "error": "no such route" })),
     )
+        .into_response()
 }

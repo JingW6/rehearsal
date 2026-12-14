@@ -9,6 +9,9 @@ attributes:
     about: the lead time the supplier quoted for this order
     observer: {latest: {event: delivery/quoted, field: days}}
 events:
+  delivery/question:
+    version: 1
+    about: the buyer asked the supplier to confirm the lead time before placing the order
   delivery/quoted:
     version: 1
     about: the supplier quoted a lead time for the order

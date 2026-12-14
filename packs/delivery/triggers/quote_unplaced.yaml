@@ -7,6 +7,6 @@ fires_unless: {event_by: {event: delivery/ordered}}
 raises: situation
 opens:
   questions: [delivery/received_by-v1, delivery/lead_days-v1]
-  choices: [delivery/place_now, delivery/place_next_week, delivery/hold]
+  choices: [delivery/place_now, delivery/place_next_week, delivery/ask_supplier, delivery/hold]
 weights:
   delivery/received_by-v1/yes: 1.0

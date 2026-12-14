@@ -3,6 +3,7 @@ name = "ingest"
 description = "Everything that arrives becomes one record, however many routes it arrived by: the envelope, seen_via, versions and tombstones, record and cursor in one transaction, the order inside one sync, identity links, episodes, scope, attachments by type, the sync job and hand-off."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
@@ -27,6 +28,8 @@ base64 = "0.23.1"
 gateway = { path = "../gateway" }
 schemars = "1.2.3"
 tempfile = "3"
+# #129: credentials in record text are found and masked at ingest.
+regex = "1.13.2"
 
 [dev-dependencies]
 # The tests turn the first-wording switches on; the app never does.
@@ -34,3 +37,5 @@ ingest = { path = ".", features = ["first-wording"] }
 spec = { path = "../../spec" }
 # The inbox test reads a transcript's promises through package 4.4 (package 6.2).
 commitments = { path = "../commitments" }
+# #129: masking a text twice gives the same text as masking it once.
+proptest = "1.12.0"

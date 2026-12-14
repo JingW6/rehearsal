@@ -1,0 +1,5 @@
+choice: fieldsite/upload_now
+for: fieldsite/station
+about: Start the survey upload now
+change: {inject: [{event: fieldsite/started, after: 0s}]}
+opens: [fieldsite/arrived-v1]

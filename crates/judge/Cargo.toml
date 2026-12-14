@@ -3,6 +3,7 @@ name = "judge"
 description = "The judge: a model with no tools that reads a reply against a pack's fixed rubric and settles the question that names it, with one judged settlement in twenty put to you, and a rubric that agrees with you under 85% stopped until it is revised."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

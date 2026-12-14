@@ -3,6 +3,7 @@ name = "evals"
 description = "The date-split harness and the per-person fidelity test: tune on the oldest 60% of settled forecasts, accept on the next 20%, check the newest 20% monthly at most; predict each person's last 20% and judge the pass rule. Code only, never data."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

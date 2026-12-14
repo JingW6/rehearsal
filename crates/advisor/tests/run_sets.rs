@@ -246,14 +246,14 @@ fn runs_stop_once_the_leading_share_is_known_to_within_5_points() {
     let db = folder("early");
     let runner = Runner::new(&db, &world).unwrap();
 
-    // Doing nothing, no one replies in any run: the share is known after the first 40.
+    // An empty tail needs a second batch to get under five points.
     runner
         .create("still", &ask(&["person_do_nothing"]), now())
         .unwrap();
     let still = finish(&runner, "still");
-    assert_eq!(still.runs.per_choice, 40);
+    assert_eq!(still.runs.per_choice, 80);
     assert!(still.runs.stopped_early);
-    assert!(still.words[0].contains("stopped at 40 runs per choice"));
+    assert!(still.words[0].contains("stopped at 80 runs per choice"));
 
     // Sent now, they reply about half the time: 40 runs do not pin that, so more come,
     // 40 at a time.
@@ -895,4 +895,158 @@ fn an_ask_that_does_not_fit_the_world_is_refused() {
         runner.create("c", &a, now()).is_err(),
         "never more than 200"
     );
+}
+
+#[test]
+fn unanimous_replies_do_not_claim_certainty_or_stop_after_forty() {
+    for chance in [1.0, 0.0] {
+        let (mut world, _) = people();
+        let def = world
+            .schema
+            .behaviours
+            .values_mut()
+            .find(|b| b.behaviour.as_str() == "people/reply_assumed-v1")
+            .unwrap();
+        def.params.insert("chance".into(), Value::Number(chance));
+        let range = def.assumed.as_mut().unwrap();
+        range.low = 0.99;
+        range.high = 1.01; // Every generated reply fits inside two days.
+        let db = folder("boundary");
+        let runner = Runner::new(&db, &world).unwrap();
+        let mut a = ask(&["person_send_now"]);
+        a.runs = runs(40, 40);
+        runner.create("forty", &a, now()).unwrap();
+        let shown = finish(&runner, "forty");
+        let lead = &shown.choices[0].lead;
+        assert_eq!(lead.raw, chance);
+        assert!(lead.high - lead.low > 0.05, "{lead:?}");
+        a.runs = Runs::default();
+        runner.create("adaptive", &a, now()).unwrap();
+        let later = finish(&runner, "adaptive");
+        assert!(later.runs.per_choice > 40);
+        assert!(later.runs.stopped_early);
+        let later = &later.choices[0].lead;
+        assert!(later.low < later.high && later.high - later.low <= 0.05);
+    }
+}
+
+#[test]
+fn sensitivity_changes_only_the_saved_subject_operand() {
+    use advisor::runs::{Plan, Variant};
+    let (mut world, _) = people();
+    let a = ask(&["person_send_now"]);
+    let def = world
+        .schema
+        .behaviours
+        .values_mut()
+        .find(|b| b.behaviour.as_str() == "people/reply_assumed-v1")
+        .unwrap();
+    def.params
+        .insert("delay".into(), Value::Text("estimate".into()));
+    def.reads.push("estimate".into());
+    let id = def.behaviour.clone();
+    world
+        .entities
+        .get_mut(&a.subject)
+        .unwrap()
+        .stated
+        .insert("estimate".into(), Value::Number(7.0));
+    let plan = Plan::new(&world, &a, None, now()).unwrap();
+    world
+        .entities
+        .get_mut(&a.subject)
+        .unwrap()
+        .stated
+        .insert("estimate".into(), Value::Number(10.0));
+    assert_eq!(plan.weakest.as_ref().unwrap().best, 7.0);
+    for (variant, expected) in [
+        (Variant::Base, 7.0),
+        (Variant::WeakestLow, 0.25),
+        (Variant::WeakestHigh, 24.0),
+    ] {
+        let w = plan.world(&world, variant);
+        assert_eq!(
+            w.entities[&a.subject].stated["estimate"],
+            Value::Number(expected)
+        );
+        assert_eq!(
+            w.schema.behaviours[&id].params["delay"],
+            Value::Text("estimate".into())
+        );
+    }
+}
+
+#[test]
+fn paired_people_tie_and_weighted_gap_use_the_same_streams() {
+    let (world, _) = people();
+    let db = folder("paired-people");
+    record(&db, 30, 24, 0.7);
+    let runner = Runner::new(&db, &world).unwrap();
+    for (job, choices) in [
+        (
+            "tie",
+            vec!["person_do_nothing", "person_send_now", "person_ask_them"],
+        ),
+        ("clear", vec!["person_do_nothing", "person_send_now"]),
+    ] {
+        let mut a = ask(&choices);
+        a.weights = BTreeMap::from([
+            ("people/replies_within-v1/yes".into(), 1.0),
+            ("people/replies_within-v1/no".into(), 0.9),
+        ]);
+        runner.create(job, &a, now()).unwrap();
+        let shown = finish(&runner, job);
+        let value = serde_json::to_value(&shown).unwrap();
+        let gap = &value["order"];
+        assert_eq!(shown.runs.per_choice, 40, "{job} {gap}");
+        assert_eq!(gap["pairs"], 40);
+        assert_eq!(gap["leader"], "people/person_send_now");
+        if job == "tie" {
+            assert_eq!(gap["runner_up"], "people/person_ask_them");
+            assert_eq!(gap["identical"], true);
+            assert_eq!(gap["low"], 0.0);
+            let explanation = advisor::situations::gate::sensitivity(&shown);
+            assert!(explanation.contains("no clear lead"), "{explanation}");
+            assert!(!shown.words.iter().any(|w| w.contains("lead holds")));
+        } else {
+            assert!(gap["low"].as_f64().unwrap() > 0.0);
+            let expected = shown.choices[1].score - shown.choices[0].score;
+            assert!((gap["estimate"].as_f64().unwrap() - expected).abs() < 1e-12);
+        }
+        assert!(shown.runs.stopped_early);
+        assert_eq!(shown, runner.shown(job, now()).unwrap());
+    }
+}
+
+#[test]
+fn paired_delivery_compares_the_best_two_even_when_asked_last() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/delivery");
+    let pack = kernel::schema::load_pack(&path, &[]).unwrap();
+    let data = kernel::schema::fixtures::load_fixtures(&pack).unwrap();
+    let db = Db::create(&scratch("paired-delivery")).unwrap();
+    observe(&db, &data.events);
+    let runner = Runner::new(&db, &data.world).unwrap();
+    let mut a = ask(&[]);
+    a.subject = EntityId::new("po-201");
+    a.as_of = t("2026-12-03T09:00:00Z");
+    a.choices = ["hold", "ask_supplier", "place_next_week", "place_now"]
+        .map(|c| kernel::nouns::ChoiceTemplateId::new(format!("delivery/{c}")))
+        .to_vec();
+    a.seed = 5003;
+    runner.create("delivery", &a, a.as_of).unwrap();
+    assert_eq!(runner.work("delivery", || a.as_of).unwrap(), Step::Settled);
+    let shown = runner.shown("delivery", a.as_of).unwrap();
+    let value = serde_json::to_value(&shown).unwrap();
+    let gap = &value["order"];
+    assert_eq!(gap["estimate"], 0.225);
+    assert_eq!(
+        (gap["low"].as_f64(), gap["high"].as_f64()),
+        (Some(0.075), Some(0.4))
+    );
+    assert_eq!(gap["leader"], "delivery/place_now");
+    assert_eq!(gap["runner_up"], "delivery/place_next_week");
+    assert_eq!(gap["pairs"], shown.runs.per_choice);
+    assert!(gap["low"].as_f64().unwrap() > 0.);
+    assert!(shown.runs.stopped_early);
+    assert!(shown.words.iter().any(|line| line.contains("99%")));
 }

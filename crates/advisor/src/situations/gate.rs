@@ -6,13 +6,12 @@
 //!
 //! - **Held back**: no scored record under this set-up, or the weakest input is assumed
 //!   and flipping it changes the lead.
-//! - **No pick**: a scored record exists, and the choices' 80% intervals overlap, or the
+//! - **No pick**: a scored record exists, and the top paired gap is unresolved, or the
 //!   record is under 30 scored forecasts or does not beat its baselines, or doubling one
 //!   weight changes the lead, or behavioural predictions about a person in it may not be
 //!   shown (package 3.5).
 //! - **Recommended**: 30 or more scored forecasts under this set-up that beat their
-//!   baselines; the leading choice's interval clear of every other's, so its gap is clear
-//!   of zero at 80%; and the lead survives doubling any one weight.
+//!   baselines; a positive 99% paired gap at a scheduled look; and the lead survives doubling any one weight.
 //!
 //! A gap between two choices is labelled untested until choices of both types have a
 //! settled record of their own: the gap is read off history that was not an experiment.
@@ -134,19 +133,30 @@ pub fn verdict(shown: &Shown, record: &Record, withheld: Option<&str>) -> Verdic
             why: "no run has ended yet".into(),
         };
     };
-    let Some(lead) = shown.choices.iter().find(|c| c.choice == *leader) else {
+    let Some(pair) = shown.order.as_ref().filter(|o| {
+        !shown.partial
+            && shown.state == "done"
+            && crate::runs::scheduled(o.pairs)
+            && o.pairs == shown.runs.per_choice
+            && &o.leader == leader
+            && o.runner_up != o.leader
+            && shown.choices.iter().any(|c| c.choice == o.leader)
+            && shown.choices.iter().any(|c| c.choice == o.runner_up)
+    }) else {
         return Verdict::NoPick {
-            why: "the leading choice was not played".into(),
+            why: "A complete paired comparison at a scheduled run count is needed.".into(),
         };
     };
-    let overlap = shown
-        .choices
-        .iter()
-        .filter(|c| c.choice != *leader)
-        .any(|c| c.lead.high >= lead.lead.low);
-    if overlap {
+    if !pair.clear() {
         return Verdict::NoPick {
-            why: "the choices' 80% intervals overlap".into(),
+            why: if pair.identical {
+                format!(
+                    "The top two choices scored the same in all {} paired runs.",
+                    pair.pairs
+                )
+            } else {
+                "The 99% interval for the paired score difference includes zero.".into()
+            },
         };
     }
     if record.compared < RECORD || !record.beats_baselines {
@@ -178,8 +188,7 @@ pub fn verdict(shown: &Shown, record: &Record, withheld: Option<&str>) -> Verdic
     Verdict::Recommended {
         choice: leader.clone(),
         why: format!(
-            "{} scored forecasts under this set-up beat their baselines, its interval is \
-             clear of the others', and the lead survives doubling any one weight",
+            "{} scored forecasts under this set-up beat their baselines. The 99% paired interval favors this choice over the runner-up. Doubling any one weight preserves the lead.",
             record.compared
         ),
     }
@@ -207,6 +216,22 @@ pub fn sensitivity(shown: &Shown) -> String {
                 f.leader.as_ref().map_or("no choice", |c| c.as_str())
             ));
         }
+    }
+    if let Some(pair) = &shown.order
+        && !pair.clear()
+    {
+        let detail = if lines.is_empty() {
+            "Check whether the choices would actually change the outcome you care about.".to_owned()
+        } else {
+            format!(
+                "In a separate sensitivity check, {}.",
+                lines.join(". In another, ")
+            )
+        };
+        return format!(
+            "There is no clear lead after {} paired runs. {detail}",
+            pair.pairs
+        );
     }
     if lines.is_empty() {
         return match &s.weakest {
@@ -258,8 +283,7 @@ pub fn gaps(shown: &Shown, settled: &BTreeSet<ChoiceTemplateId>) -> Vec<Gap> {
                 untested: !missing.is_empty(),
                 why: (!missing.is_empty()).then(|| {
                     format!(
-                        "untested: no settled record yet for choices of type {}; read the \
-                         order, not the size",
+                        "untested: no settled record yet for choices of type {}",
                         missing
                             .iter()
                             .map(|t| t.as_str())

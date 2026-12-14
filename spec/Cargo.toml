@@ -3,6 +3,7 @@ name = "spec"
 description = "The fourteen TLA+ specifications as state-machine property tests, and the traits a real crate implements to be driven by them."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

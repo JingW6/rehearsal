@@ -1,0 +1,8 @@
+# Invented observations from two completed windows.
+entities:
+  - {id: cedar-ridge, kind: fieldsite/station, stated: {estimate: 4}}
+events:
+  - {id: sent-first, type: fieldsite/started, at: 2026-10-01T08:00:00Z, recorded_at: 2026-10-01T08:00:00Z, entities: [cedar-ridge]}
+  - {id: arrived-first, type: fieldsite/received, at: 2026-10-01T11:00:00Z, recorded_at: 2026-10-01T11:00:00Z, entities: [cedar-ridge]}
+  - {id: sent-late, type: fieldsite/started, at: 2026-10-02T11:00:00Z, recorded_at: 2026-10-02T11:00:00Z, entities: [cedar-ridge]}
+  - {id: arrived-late, type: fieldsite/received, at: 2026-10-02T15:00:00Z, recorded_at: 2026-10-02T15:00:00Z, entities: [cedar-ridge]}

@@ -3,9 +3,9 @@ import type { Grounding, StateBadge as StateBadgeData, Tier } from "../view";
 const GROUNDING_MEANS: Record<Grounding, string> = {
   observed: "a record states it",
   rule: "written as a rule",
-  fitted: "fitted to your records",
-  voice: "a language model speaks for it",
-  assumed: "assumed, not scored yet",
+  fitted: "estimated from past data",
+  voice: "a model generates a possible response for practice",
+  assumed: "a starting estimate to check against outcomes",
 };
 
 /** A state: a dot for its tone and always its words. */

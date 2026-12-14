@@ -610,7 +610,23 @@ pub fn settle(db: &Db, now: Time) -> Result<memory::Settled, String> {
 
 fn remember_job<D: Door>(cx: &JobContext<'_>) -> Result<(), String> {
     let gateway = D::gateway(cx.db)?;
-    remember(cx.db, gateway.as_ref(), cx.now).map(|_| ())
+    remember(cx.db, gateway.as_ref(), cx.now)?;
+    // Name at most four new contacts per scheduled pass. A failed endpoint
+    // waits until the next pass. No intake lock is held during model I/O.
+    if let Some(gateway) = gateway {
+        let schema = wire::schema(&wire::packs(cx.db.root())?)?;
+        let intake = intake::Intake::open(cx.db, schema, cx.now).map_err(|e| e.to_string())?;
+        let requests = intake
+            .missing_names(&gateway, 4)
+            .map_err(|e| e.to_string())?;
+        for request in requests {
+            if !matches!(gateway.call::<intake::Naming>(&request), Ok(answer) if matches!(answer.outcome, gateway::Outcome::Value(_)))
+            {
+                break;
+            }
+        }
+    }
+    Ok(())
 }
 
 fn settle_job(cx: &JobContext<'_>) -> Result<(), String> {

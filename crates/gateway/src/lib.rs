@@ -455,6 +455,19 @@ impl Gateway {
         Ok(answer(&plan, done))
     }
 
+    /// Read an already authorized response without sending a request or
+    /// appending a replay entry on every screen refresh.
+    pub fn lookup<T: JsonSchema + DeserializeOwned>(
+        &self,
+        request: &Request,
+    ) -> Result<Option<T>, Refusal> {
+        let plan = self.plan::<T>(request, &schema_of::<T>(), None)?;
+        Ok(self
+            .cached(&plan.key)
+            .map_err(Refusal::Store)?
+            .and_then(|text| serde_json::from_str(&text).ok()))
+    }
+
     /// The response stored under a key, if any.
     pub fn cached(&self, key: &str) -> Result<Option<String>, StoreError> {
         tables::cached(&self.db, key)

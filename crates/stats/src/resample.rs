@@ -4,6 +4,7 @@
 
 use kernel::engine::Rng;
 use kernel::questions::quantile;
+use statrs::distribution::{ContinuousCDF, Normal};
 
 /// The share an interval on a choice's outcome is meant to hold.
 pub const INTERVAL_LEVEL: f64 = 0.8;
@@ -84,7 +85,22 @@ pub fn share_interval(
     seed: u64,
 ) -> Result<Interval, String> {
     let values: Vec<f64> = hits.iter().map(|h| f64::from(u8::from(*h))).collect();
-    let i = mean_interval(&values, level, resamples, seed)?;
+    let mut i = mean_interval(&values, level, resamples, seed)?;
+    // Resampling a unanimous batch can only repeat the same observation.
+    // At either boundary use the continuity-corrected Wilson limit for
+    // zero observations of the other outcome. Solve
+    // (n*p - 1/2)^2 = z^2 * n*p*(1-p) for the upper root.
+    if i.estimate == 0.0 || i.estimate == 1.0 {
+        let n = hits.len() as f64;
+        let z = -Normal::standard().inverse_cdf((1.0 - level) / 2.0);
+        let z2 = z * z;
+        let width = ((1.0 + z2 + z * (z2 + 2.0 - 1.0 / n).sqrt()) / (2.0 * (n + z2))).min(1.0);
+        if i.estimate == 0.0 {
+            i.high = width;
+        } else {
+            i.low = 1.0 - width;
+        }
+    }
     Ok(Interval {
         low: (i.low - calibration_error).max(0.0),
         estimate: i.estimate,

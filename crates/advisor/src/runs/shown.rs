@@ -59,7 +59,7 @@ pub struct RunCount {
     pub per_choice: u32,
     pub first: u32,
     pub max: u32,
-    /// Stopped before `max` because the leading share was known to within 5 points.
+    /// Stopped before `max` at a scheduled comparison or a single-share precision check.
     pub stopped_early: bool,
     /// Every run asked for, the sensitivity runs included, and how many ended each way.
     pub asked: u32,
@@ -171,6 +171,29 @@ pub struct Sensitivity {
     pub survives_weights: bool,
 }
 
+/// Weighted base-world scores on matching random streams. The interval
+/// describes Monte Carlo error for this pair at this look only.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PairedOrder {
+    pub leader: ChoiceTemplateId,
+    pub runner_up: ChoiceTemplateId,
+    pub pairs: u32,
+    pub estimate: f64,
+    pub low: f64,
+    pub high: f64,
+    pub identical: bool,
+}
+
+impl PairedOrder {
+    pub fn clear(&self) -> bool {
+        !self.identical && self.low > 0.0 && self.estimate > 0.0
+    }
+}
+
+pub(crate) fn scheduled(n: u32) -> bool {
+    n > 0 && n <= super::MAX_RUNS && n.is_multiple_of(super::FIRST_RUNS)
+}
+
 /// What a run set shows.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Shown {
@@ -183,6 +206,9 @@ pub struct Shown {
     pub runs: RunCount,
     pub lead: Lead,
     pub leader: Option<ChoiceTemplateId>,
+    /// Absent on older results, incomplete pairs and unscheduled sample sizes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub order: Option<PairedOrder>,
     pub anchor: Option<Anchor>,
     pub choices: Vec<ChoiceShown>,
     /// Questions the choices open that no run can answer here.
@@ -422,19 +448,74 @@ fn lead(input: &Inputs, tally: &Tally, seed: u64) -> LeadShown {
     }
 }
 
-/// How far the leading choice's lead share may be from its value, at 80%, over the runs
-/// so far: the early-stopping test. `None` before any run has ended.
+/// Rank by the same weighted score as the result. Index by run number,
+/// since job seed ids differ across choices and batches. A missing score
+/// anywhere can change who ranks first or second, so never drop that pair.
+pub(crate) fn paired_order(input: &Inputs) -> Option<PairedOrder> {
+    let plan = input.plan;
+    if plan.choices.len() < 2 {
+        return None;
+    }
+    let mut ranked = Vec::new();
+    let weights = plan.weights();
+    let mut count = None;
+    for (i, choice) in plan.choices.iter().enumerate() {
+        let mut tally = Tally::of(input, Variant::Base, i);
+        let n = tally.n() as u32;
+        if !scheduled(n) || count.replace(n).is_some_and(|prev| prev != n) {
+            return None;
+        }
+        tally.seeds.sort_by_key(|s| s.of.run);
+        for (j, s) in tally.seeds.iter().enumerate() {
+            if s.of.run != j as u64 || s.state != SeedState::Done {
+                return None;
+            }
+            let answers = &s.kept?.answers;
+            if weights
+                .iter()
+                .any(|(q, _, w)| *w > 0.0 && !answers.contains_key(q.as_str()))
+            {
+                return None;
+            }
+        }
+        let value = score(input, &tally);
+        if !value.is_finite() {
+            return None;
+        }
+        ranked.push((value, &choice.template, tally));
+    }
+    ranked.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let scores = |tally: &Tally| {
+        // Shrinkage towards a shared anchor is affine, so the mean of
+        // these scores equals the adjusted score used above.
+        let mut scores = vec![0.0; tally.n()];
+        for (question, outcome, weight) in &weights {
+            for (total, hit) in scores.iter_mut().zip(tally.hits(question, outcome)) {
+                *total +=
+                    weight * shrunk(input.records, question, outcome, f64::from(u8::from(hit)));
+            }
+        }
+        scores
+    };
+    let a = scores(&ranked[0].2);
+    let b = scores(&ranked[1].2);
+    let identical = a == b;
+    let gap = stats::resample::paired_gap(&a, &b, 0.99, RESAMPLES, plan.frame.seed).ok()?;
+    Some(PairedOrder {
+        leader: ranked[0].1.clone(),
+        runner_up: ranked[1].1.clone(),
+        pairs: count?,
+        estimate: gap.estimate,
+        low: gap.low,
+        high: gap.high,
+        identical,
+    })
+}
+
+/// A standalone estimate has no runner-up. Keep its precision rule.
 pub(crate) fn lead_known_within(input: &Inputs) -> Option<f64> {
     let plan = input.plan;
-    let scores: Vec<Option<f64>> = (0..plan.choices.len())
-        .map(|c| {
-            let t = Tally::of(input, Variant::Base, c);
-            (t.n() > 0).then(|| score(input, &t))
-        })
-        .collect();
-    let leader = leader(plan, &scores)?;
-    let c = plan.choices.iter().position(|ch| ch.template == leader)?;
-    let tally = Tally::of(input, Variant::Base, c);
+    let tally = Tally::of(input, Variant::Base, 0);
     let hits = tally.hits(&plan.lead.question, &plan.lead.outcome);
     let i = share_interval(&hits, 0.0, INTERVAL_LEVEL, RESAMPLES, plan.frame.seed).ok()?;
     Some((i.estimate - i.low).max(i.high - i.estimate))
@@ -658,6 +739,7 @@ pub(crate) fn shown(input: &Inputs) -> Shown {
         runs,
         lead: plan.lead.clone(),
         leader,
+        order: if done { paired_order(input) } else { None },
         anchor: input.records.get(&plan.lead.question).cloned(),
         choices,
         unread: plan.unread.clone(),
@@ -687,7 +769,26 @@ fn words(plan: &Plan, s: &Shown) -> Vec<String> {
             r.asked
         ));
     } else {
-        let stop = if r.stopped_early {
+        let stop = if let Some(pair) = &s.order {
+            if pair.identical {
+                format!(
+                    "{} and {} scored the same in all {} paired runs. No clear order",
+                    pair.leader, pair.runner_up, pair.pairs
+                )
+            } else {
+                let result = if pair.clear() {
+                    "Clear lead"
+                } else {
+                    "No clear order"
+                };
+                format!(
+                    "{result} after {} paired runs. {} minus {} scored {:+.4} on average (99% paired interval at this look {:+.4} to {:+.4})",
+                    pair.pairs, pair.leader, pair.runner_up, pair.estimate, pair.low, pair.high
+                )
+            }
+        } else if s.choices.len() > 1 {
+            "no complete paired comparison at a scheduled look".into()
+        } else if r.stopped_early {
             format!(
                 "stopped at {} runs per choice, once the leading share was known to within {:.0} points",
                 r.per_choice,
@@ -739,20 +840,26 @@ fn words(plan: &Plan, s: &Shown) -> Vec<String> {
             plan.lead.question
         )),
     }
-    if s.choices.len() > 1 {
-        out.push("Read the order of the choices, not the size of the gaps.".into());
+    if s.order.as_ref().is_some_and(PairedOrder::clear) {
+        out.push(
+            "A lead in these simulations still needs supporting evidence before a recommendation."
+                .into(),
+        );
     }
     if let (Some(w), Some(low), Some(high)) = (
         &s.sensitivity.weakest,
         &s.sensitivity.low,
         &s.sensitivity.high,
     ) {
-        let flips = low.flips || high.flips;
+        let result = if low.flips || high.flips {
+            "A different choice has the highest score at one or both ends of its range."
+        } else {
+            "Changing this input alone leaves the highest-scoring choice unchanged."
+        };
         out.push(format!(
-            "Weakest input: {} (assumed, you are {} sure). At either end of its range the lead {}.",
+            "Weakest input: {} (assumed, you are {} sure). {result}",
             w.behaviour,
-            pct(w.sure),
-            if flips { "changes" } else { "holds" }
+            pct(w.sure)
         ));
     }
     if !s.sensitivity.survives_weights {
@@ -777,7 +884,102 @@ fn words(plan: &Plan, s: &Shown) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::whole_percents;
+    use super::*;
+    use crate::runs::{Ask, Runs};
+    use kernel::{
+        nouns::Time,
+        schema::{fixtures::load_fixtures, load_pack},
+    };
+
+    #[test]
+    fn no_order_from_a_missing_answer_or_a_gap_that_only_clears_at_eighty_percent() {
+        let pack = load_pack(
+            &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/people"),
+            &[],
+        )
+        .unwrap();
+        let world = load_fixtures(&pack).unwrap().world;
+        let now = Time::parse("2026-03-20T09:00:00Z").unwrap();
+        let plan = Plan::new(
+            &world,
+            &Ask {
+                subject: "maya".into(),
+                choices: vec![
+                    "people/person_send_now".into(),
+                    "people/person_do_nothing".into(),
+                ],
+                situation: String::new(),
+                lead: None,
+                weights: BTreeMap::new(),
+                as_of: now,
+                horizon: None,
+                wider: false,
+                seed: 7,
+                runs: Runs::default(),
+            },
+            None,
+            now,
+        )
+        .unwrap();
+        let answer = |outcome: &str| Kept {
+            answers: BTreeMap::from([(
+                plan.lead.question.to_string(),
+                Answer::Value(Value::Text(outcome.into())),
+            )]),
+            events: vec![],
+            said: vec![],
+        };
+        let yes = answer("yes");
+        let no = answer("no");
+        let missing = Kept {
+            answers: BTreeMap::new(),
+            events: vec![],
+            said: vec![],
+        };
+        let mut input = Inputs {
+            job: "test",
+            state: "done".into(),
+            needs_budget: None,
+            plan: &plan,
+            seeds: vec![],
+            failures: &BTreeMap::new(),
+            records: &Records::new(),
+            models: vec![],
+            drop_failed: false,
+        };
+        // Deliberately reverse the second stream. Pairing by array position
+        // would make some disagreeing scores cancel before resampling.
+        for choice in 0..2 {
+            for index in 0..40 {
+                let run = if choice == 0 { index } else { 39 - index };
+                input.seeds.push(SeedNow {
+                    of: SeedOf {
+                        seed: choice as u32 * 40 + index as u32,
+                        choice,
+                        variant: Variant::Base,
+                        run,
+                    },
+                    state: SeedState::Done,
+                    kept: Some(if (run < 26) == (choice == 0) {
+                        &yes
+                    } else {
+                        &no
+                    }),
+                });
+            }
+        }
+        let pair = paired_order(&input).unwrap();
+        assert!(!pair.identical && !pair.clear() && pair.low < 0.0);
+        let wins: Vec<_> = (0..40).map(|i| if i < 26 { 1.0 } else { -1.0 }).collect();
+        let interval = |level| stats::resample::mean_interval(&wins, level, RESAMPLES, 7).unwrap();
+        assert_eq!(pair.low, interval(0.99).low);
+        assert!(interval(0.8).low > 0.0);
+        input.seeds[0].state = SeedState::Failed;
+        assert!(paired_order(&input).is_none());
+        input.seeds[0].state = SeedState::Done;
+        input.seeds[0].kept = Some(&missing);
+        assert!(paired_order(&input).is_none());
+    }
 
     /// #120. 109 and 91 of 200 read "55%" and "46%".
     #[test]

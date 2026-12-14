@@ -20,6 +20,7 @@
 //! stream, and both screens fetch their view again when one arrives.
 
 pub(crate) mod upload;
+mod watch;
 
 use std::collections::BTreeSet;
 
@@ -75,6 +76,8 @@ pub fn routes<W: Wire + 'static>() -> RouteModule {
                 ledger_response(state, export, ledger::Selection::All)
             }),
             Route::get("/view/sources", sources_view),
+            Route::get("/agent-watch", |state| watch::view(state, false)),
+            Route::post("/agent-watch/stop", |state| watch::view(state, true)),
             Route::get("/export/ledger.csv", move |state| ledger_csv(state, csv)),
             Route::get("/settings.toml", settings_file),
             Route::post("/drop", drop::<W>),
@@ -146,7 +149,7 @@ fn views(shared: &Shared) -> String {
 }
 
 /// A screen: the built page, marked live. Opened with `?token=`, the cookie instead.
-async fn page(State(shared): State<Shared>, uri: Uri) -> Response {
+pub(crate) async fn page(State(shared): State<Shared>, uri: Uri) -> Response {
     if guard::query_token(&uri).is_some() {
         // The guard let this GET through only with the right token.
         let cookie = format!(

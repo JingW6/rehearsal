@@ -1,0 +1,318 @@
+import { Pixel } from "../parts/Pixel";
+import { useState } from "react";
+import type { Activity, Overview } from "../view";
+import { Link } from "../app/Link";
+import { navigate } from "../app/router";
+import { served } from "../data/source";
+import { post } from "./erase";
+import type { useIntake } from "./intake";
+
+// Keep the original address visible. A short label is only a display aid.
+export function shortLabel(name: string) {
+  if (!name.includes("@") || name.startsWith("@")) return name;
+  return name
+    .split("@")[0]
+    .replace(/[._-]+/g, " ")
+    .replace(/\b[a-z]/g, (x) => x.toUpperCase());
+}
+
+function date(at: string) {
+  return at
+    ? new Date(at.slice(0, 10) + "T00:00:00Z").toLocaleDateString("en", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        timeZone: "UTC",
+      })
+    : "";
+}
+
+function Exchange({ data: a, name }: { data: Activity; name: string }) {
+  const total = a.sent + a.received;
+  return (
+    <div className="exchange">
+      {a.turns && !total ? (
+        <div className="contact-dot">
+          <Pixel icon="mail" />
+          Transcript
+        </div>
+      ) : (
+        <div className="contact-dot">
+          <Pixel icon="you" />
+          You
+        </div>
+      )}
+      <div className="exchange-track">
+        {total > 0 && (
+          <>
+            <div className="exchange-labels">
+              <span>{a.sent} sent</span>
+              <span>{a.received} received</span>
+            </div>
+            <div className="exchange-bar" aria-hidden="true">
+              <i style={{ width: (100 * a.sent) / total + "%" }} />
+            </div>
+          </>
+        )}
+        {a.turns > 0 && <div className="turn-count">{a.turns} turns</div>}
+        {a.meetings > 0 && (
+          <small>
+            {a.meetings} calendar {a.meetings === 1 ? "event" : "events"}
+          </small>
+        )}
+      </div>
+      <div className="contact-dot">
+        <Pixel icon="person" />
+        {name}
+      </div>
+    </div>
+  );
+}
+
+export function NextDecision({ id, name, decision, comparison }: {
+  id: string; name: string; decision?: Overview["decision"];
+  comparison?: { question: string; moves: string[] };
+}) {
+  const [waiting, setWaiting] = useState(false);
+  const [error, setError] = useState("");
+  const question = decision?.text || (comparison ? `${name} · ${comparison.question}` : `Should I follow up with ${shortLabel(name)} now?`);
+  async function compare() {
+    setWaiting(true);
+    setError("");
+    try {
+      const { described } = await post<{ described: string }>("/recommend", { text: question, about: id, wait_ms: 0 });
+      navigate("/s/" + encodeURIComponent(described));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not start a comparison.");
+      setWaiting(false);
+    }
+  }
+  return (
+    <div className="review-next">
+      <Pixel icon="compare" />
+      <div>
+        <small>{decision ? "Open decision" : "Suggested question"}</small>
+        <b>{question}</b>
+        <p>{decision ? "Resume the comparison." : comparison
+          ? comparison.moves.join(" · ")
+          : "Compare sending now, asking first and waiting. Nothing is sent."}</p>
+        {!decision && !comparison && (
+          <details>
+            <summary>What will be simulated?</summary>
+            <p>
+              Will a reply arrive within two days? Rehearsal starts with default reply rates and delays. Records and notes provide
+              context. A single exchange cannot establish a pattern.
+            </p>
+          </details>
+        )}
+        {error && <p role="alert">{error}</p>}
+      </div>
+      {decision ? (
+        <Link href={"/s/" + encodeURIComponent(decision.id)} className="btn btn-p">
+          Compare choices
+        </Link>
+      ) : (
+        <button className="btn btn-p" disabled={waiting} onClick={compare}>
+          {waiting ? "Comparing…" : "Compare choices"}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function LinkEditor({ data: a, intake }: { data: Overview; intake: ReturnType<typeof useIntake> }) {
+  if (!a.outgoing?.length) return null;
+  return (
+    <details className="history">
+      <summary>Review connections</summary>
+      <p>These are assumptions. A link needs a rule in the model to affect a simulation.</p>
+      {a.outgoing.map(({ previous, name }, index) => (
+        <form
+          className="interview"
+          key={JSON.stringify([index, previous])}
+          onSubmit={(e) => {
+            e.preventDefault();
+            const form = new FormData(e.currentTarget);
+            void intake.act("connection", {
+              entity: a.id,
+              previous,
+              direction: form.get("direction"),
+              strength: form.get("strength"),
+            });
+          }}
+        >
+          <b>
+            {previous.label} → {name}
+          </b>
+          <div className="interview-fields">
+            <label>
+              Direction
+              <select name="direction" defaultValue={previous.direction}>
+                <option value="up">Increases</option>
+                <option value="down">Decreases</option>
+              </select>
+            </label>
+            <label>
+              Strength
+              <select name="strength" defaultValue={previous.strength}>
+                <option value="weak">Weak</option>
+                <option value="medium">Medium</option>
+                <option value="strong">Strong</option>
+              </select>
+            </label>
+          </div>
+          <div>
+            <button className="btn" disabled={intake.busy}>
+              Save connection
+            </button>
+          </div>
+        </form>
+      ))}
+    </details>
+  );
+}
+
+export function Relationship({
+  overview: a,
+  name,
+  person,
+  intake,
+}: {
+  overview: Overview;
+  name: string;
+  person: boolean;
+  intake: ReturnType<typeof useIntake>;
+}) {
+  const [editing, edit] = useState(false);
+
+  const short = shortLabel(name);
+  return (
+    <section aria-label="Relationship overview" className="relationship">
+      <div className="contact-grid">
+        {person && (
+          <div className="portrait">
+            <h2>Communication</h2>
+            {a.recent.length > 0 ? (
+              <>
+                <Exchange data={a} name={short} />
+                <p className="src">
+                  {a.turns ? "Imported" : "Last activity"} {date(a.last)} · {a.sources.join(" · ")}
+                </p>
+                {a.topics.length > 0 && (
+                  <div className="subject-tags">
+                    {a.topics.map((t) => (
+                      <span key={t.name}>
+                        {t.name} · {t.count}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </>
+            ) : (
+              <p>
+                No matching conversations yet. <Link href="/sources">Add a source</Link> to see activity here.
+              </p>
+            )}
+            {a.links.length > 0 && <h3>Connections</h3>}
+            {a.links.map((l, index) => (
+              <div key={index} className="connection-line">
+                <span>{short}</span>
+                <span aria-hidden="true">{l.observed ? "↔" : l.incoming ? "←" : "→"}</span>
+                <Link href={`/world/${l.kind}/${l.id}`}>{shortLabel(l.name)}</Link>
+                <small>
+                  {l.observed ? "Observed" : l.incoming ? "Incoming link" : "Outgoing link"} · {l.label}
+                </small>
+              </div>
+            ))}
+            <LinkEditor data={a} intake={intake} />
+          </div>
+        )}
+        {!person && a.links.length > 0 && (
+          <div className="portrait">
+            <h2>Connections</h2>
+            {a.links.map((l, index) => (
+              <p key={index}>
+                <Link href={`/world/${l.kind}/${l.id}`}>{l.name}</Link> {l.incoming ? "→" : "←"} {name} · {l.label}
+              </p>
+            ))}
+            <LinkEditor data={a} intake={intake} />
+          </div>
+        )}
+        <div className="portrait">
+          <h2>{person ? "Recent evidence" : "Your observations"}</h2>
+          {a.recent.slice(0, 2).map((event, n) => (
+            <div className="source-line" key={n}>
+              <small>
+                {event.direction === "Transcript" ? "Transcript · imported" : event.direction} {date(event.at)}{" "}
+                {event.direction !== "Transcript" && event.at.slice(11, 16) + " UTC"} · {event.source}
+              </small>
+              <p>{event.body || event.title}</p>
+            </div>
+          ))}
+          {a.recent.length > 2 && (
+            <details className="more-records">
+              <summary>Earlier evidence</summary>
+              {a.recent.slice(2).map((event, n) => (
+                <div className="source-line" key={n}>
+                  <small>
+                    {event.direction} · {date(event.at)} · {event.source}
+                  </small>
+                  <p>{event.body || event.title}</p>
+                </div>
+              ))}
+            </details>
+          )}
+          {!a.recent.length && (
+            <p>
+              {person ? "Start with an exchange or add an observation below." : "Describe what happened under specific conditions."}
+            </p>
+          )}
+          {!editing ? (
+            <button type="button" className="btn" onClick={() => edit(true)}>
+              Add an observation
+            </button>
+          ) : (
+            <form
+              className="interview"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const form = new FormData(e.currentTarget);
+                if (await intake.act("observe", { entity: a.id, when: form.get("when"), then: form.get("then") })) edit(false);
+              }}
+            >
+              {a.observation && <p>Based on these two messages. Check or adjust the timing before saving.</p>}
+              <label>
+                When
+                <input
+                  autoFocus
+                  name="when"
+                  defaultValue={a.observation?.when}
+                  required
+                  placeholder={person ? "I send a review request" : "A shipment arrives after noon"}
+                />
+              </label>
+              <label>
+                Then
+                <input
+                  name="then"
+                  defaultValue={a.observation?.then}
+                  required
+                  placeholder={person ? "Asks for one section at a time" : "Processing starts the next day"}
+                />
+              </label>
+              <div className="actions">
+                <button className="btn btn-p" disabled={intake.busy}>
+                  Save observation
+                </button>
+                <button type="button" className="btn" onClick={() => edit(false)}>
+                  Cancel
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      </div>
+      {person && served("today") && <NextDecision id={a.id} name={name} decision={a.decision} />}
+    </section>
+  );
+}

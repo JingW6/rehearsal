@@ -1,0 +1,6 @@
+- {question: fieldsite/arrived-v1, subject: cedar-ridge, opened: 2026-10-01T08:00:00Z,
+   now: 2026-10-01T14:00:00Z, read_to: 2026-10-01T14:00:00Z, expect: {value: "yes"}}
+- {question: fieldsite/arrived-v1, subject: cedar-ridge, opened: 2026-10-02T08:00:00Z,
+   now: 2026-10-02T13:00:00Z, read_to: 2026-10-02T13:00:00Z, expect: not_yet}
+- {question: fieldsite/arrived-v1, subject: cedar-ridge, opened: 2026-10-02T08:00:00Z,
+   now: 2026-10-02T16:00:00Z, read_to: 2026-10-02T16:00:00Z, expect: {value: "no"}}

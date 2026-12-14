@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { Pick, date, fidelityReason, verdictShown } from "../src/screens/decision/shared";
+import { Pick, date, fidelityReason } from "../src/screens/decision/shared";
 
 test("rehearsal explains the reliability check in everyday language", () => {
   expect(fidelityReason("no model and prompt set are wired yet")).toMatch(/no model is connected/i);
@@ -23,17 +23,4 @@ test("a date in another year says its year, and one in this year does not", () =
   next.setFullYear(now.getFullYear() + 1);
   expect(date(next.toISOString())).toContain(String(next.getFullYear()));
   expect(date(now.toISOString())).not.toContain(String(now.getFullYear()));
-});
-
-// #117. Runs that cannot start leave a note and no verdict until the next pass.
-test("a situation whose runs could not start is not shown as waiting", () => {
-  const note = "its choices could not be simulated: no question with outcomes is opened by every choice and read in a run: name the lead";
-  const verdict = verdictShown({ note });
-  expect(verdict).toEqual({ shown: "no_pick", why: note });
-  const line = renderToStaticMarkup(<Pick verdict={verdict} choices={[]} />);
-  expect(line).not.toContain("Waiting");
-  expect(line).toContain("no shared outcome");
-  expect(verdictShown({ note: "three more runs to go" })).toBeUndefined();
-  const held = { shown: "held_back", why: "no scored record under this set-up yet" };
-  expect(verdictShown({ verdict: held, note })).toBe(held);
 });

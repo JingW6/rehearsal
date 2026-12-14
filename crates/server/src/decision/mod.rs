@@ -1,7 +1,9 @@
 //! Package 4.5. Page reads use the same advisor, delivery board and fidelity
 //! decision as the commands. Only the fields used by these screens leave here.
+pub(crate) mod attention;
 pub(crate) mod feedback;
 mod methods;
+mod personal;
 pub(crate) mod runs;
 
 use crate::{Route, RouteModule, Shared, views::format, wire};
@@ -46,6 +48,8 @@ pub fn routes_with<V: Wire + 'static, D: crate::remember::Door>() -> RouteModule
             Route::post("/methods", methods::draft::<D>),
             Route::post("/methods/{id}", methods::review),
             Route::post("/decision/review/{id}", review),
+            Route::post("/decision/priority", personal::priority),
+            Route::post("/decision/seen", attention::mark),
             Route::post("/decision/{id}/take", methods::take),
         ],
     }
@@ -92,17 +96,40 @@ fn settings(s: &Shared) -> Vec<crate::views::SettingLine> {
         .unwrap_or_default()
 }
 
+fn reviewed_names(db: &store::Db) -> Result<std::collections::BTreeMap<String, String>> {
+    // Transcript identities are deliberately opaque and local to a document.
+    // Reuse the reviewed card name when available, including after a rename.
+    Ok(db.read_sql(|c| {
+        if !c.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='intake_versions')",
+            [],
+            |r| r.get::<_, bool>(0),
+        )? {
+            return Ok(Default::default());
+        }
+        c.prepare(
+            "SELECT e.id,json_extract(v.body,'$.name') FROM entities e JOIN intake_versions v
+            ON v.seq=(SELECT max(seq) FROM intake_versions WHERE object='entity:'||e.id)
+            WHERE e.erased=0 AND e.id IS NOT NULL AND json_extract(v.body,'$.name') IS NOT NULL",
+        )?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect()
+    })?)
+}
+
 // Offer the pack's own moves as editable examples. Send the wording once
 // per kind, even when many people or accounts share it. No simulation runs
 // until the user submits the form.
-fn starters(w: &World, a: &Advisor<'_>) -> Value {
+fn starters(db: &store::Db, w: &World, a: &Advisor<'_>, now: Time) -> Result<Value> {
+    let names = reviewed_names(db)?;
     let mut kinds = serde_json::Map::new();
+    let mut questions = serde_json::Map::new();
     let mut subjects = serde_json::Map::new();
     for (id, entity) in &w.entities {
         let kind = &entity.kind;
         subjects.insert(
             id.as_str().into(),
-            json!({"kind":kind, "name":entity.keys.get("name")}),
+            json!({"kind":kind, "name":names.get(id.as_str()).or_else(||entity.keys.get("name"))}),
         );
         kinds.entry(kind.as_str()).or_insert_with(|| {
             let listed: Vec<_> = a
@@ -111,12 +138,21 @@ fn starters(w: &World, a: &Advisor<'_>) -> Value {
                 .filter(|t| t.about == *kind && t.raises == triggers::Raises::Situation)
                 .flat_map(|t| &t.opens.choices)
                 .collect();
-            let moves: Vec<_> = w
-                .schema
-                .choices
-                .values()
-                .filter(|c| c.for_kind == *kind && c.change != Change::Nothing)
-                .filter(|c| listed.is_empty() || listed.contains(&&c.choice))
+            let choices: Vec<_> = w.schema.choices.values()
+                .filter(|c| c.for_kind == *kind && (listed.is_empty() || listed.contains(&&c.choice)))
+                .collect();
+            // Show a prompt only if the pack can measure the same outcome
+            // for all options. This reads template metadata once per kind.
+            if choices.len() >= 2 && let Some(q) = choices[0].opens.iter()
+                .filter(|qid| choices.iter().all(|c| c.opens.contains(qid)))
+                .filter_map(|qid| w.schema.questions.get(qid))
+                .find(|q| !q.text.trim().is_empty()
+                    && matches!(&q.answer, kernel::questions::AnswerShape::Outcomes(names) if !names.is_empty())
+                    && q.fill(id.clone(), now, vec![]).predicate_observer().is_some()) {
+                questions.insert(kind.as_str().into(), json!(q.text));
+            }
+            let moves: Vec<_> = choices.iter()
+                .filter(|c| c.change != Change::Nothing)
                 .map(|c| c.about.trim())
                 .filter(|text| !text.is_empty())
                 .take(3)
@@ -124,7 +160,7 @@ fn starters(w: &World, a: &Advisor<'_>) -> Value {
             json!(moves)
         });
     }
-    json!({"subjects":subjects, "examples":kinds})
+    Ok(json!({"subjects":subjects, "examples":kinds, "questions":questions}))
 }
 
 async fn today<V: Wire>(State(s): State<Shared>) -> Response {
@@ -194,7 +230,15 @@ async fn today<V: Wire>(State(s): State<Shared>) -> Response {
         let summary = ledger.summary(now, 30);
         let corrected = feedback::week(db, &ledger, now)?;
         let items = commitments::Commitments::open(db)?.lists(&wire::yours(&s.settings()), now)?;
-        Ok(json!({"settings":settings(s),"cards":cards,"board":board,"titles":titles,"starters":starters(&w,&a),
+        let has_records = w.entities.is_empty() && db.read_sql(|c| {
+            c.query_row(
+                "SELECT EXISTS(SELECT 1 FROM observed o WHERE o.erased=0 AND o.deleted=0
+                 AND o.recorded_at<=?1 AND o.type IN ('message','event','document')
+                 AND NOT EXISTS(SELECT 1 FROM observed v WHERE v.supersedes=o.id AND v.recorded_at<=?1))",
+                [now.0], |row| row.get::<_, bool>(0),
+            )
+        })?;
+        Ok(json!({"settings":settings(s),"personal":personal::profile(db,now,&all)?,"updates":attention::list(db,now,None,&all)?,"hasRecords":has_records,"cards":cards,"board":board,"titles":titles,"starters":starters(db,&w,&a,now)?,
             "people":w.entities.keys().collect::<Vec<_>>(),"triggers":a.triggers(now)?,
             "items":items,"corrected":corrected,"scored":summary.scored,"score":summary.score,
             "baseline":summary.best_baseline,"calibration":summary.calibration_error,"health":health,
@@ -212,6 +256,7 @@ async fn compare<V: Wire>(State(s): State<Shared>, Path(id): Path<String>) -> Re
         let sit = &card.situation;
         let mut data = json!({"id":id,"settings":settings(s),"text":sit.text,"subject":sit.subject,
             "canRehearse":is_person(&w,&sit.subject),
+            "taken":sit.taken.as_ref().map(|t| json!({"choice":t.choice,"by":t.by})),
             "choices":sit.choices,"open":sit.state.pending() && now<=sit.deadline,
             "record":card.record,"note":sit.note,"methods":methods::applicable(s,sit)?});
         if let Some(job) = &sit.job {
@@ -220,7 +265,11 @@ async fn compare<V: Wire>(State(s): State<Shared>, Path(id): Path<String>) -> Re
             let shown = runner.shown(job, now)?;
             data["job"] = json!(job);
             data["progress"] = json!({"state":shown.state,"partial":shown.partial,"runs":shown.runs,"budget":shown.needs_budget});
-            data["weakest"] = runs::weakest::<V>(s, &plan, job)?;
+            if is_person(&w, &sit.subject) {
+                data["weakest"] = runs::weakest::<V>(s, &plan, job, &w)?;
+            } else {
+                data["subjectName"] = json!(situations::display_name(s.db(), &w, &sit.subject)?);
+            }
             if let Some(why) = runs::withheld::<V>(s, &plan, job)?.or(card.withheld) {
                 data["withheld"] = json!(why);
             } else {
@@ -232,6 +281,30 @@ async fn compare<V: Wire>(State(s): State<Shared>, Path(id): Path<String>) -> Re
                     .filter(|q| !q.text.is_empty())
                     .map(|q| (q.question.as_str(), &q.text))
                     .collect::<std::collections::BTreeMap<_, _>>();
+                // Offer only named, readable outcomes that every choice opens.
+                // Keep multi-objective comparisons intact.
+                if plan.weights().len() == 1 && sit.weights.len() <= 1 {
+                    let mut goals = vec![];
+                    for q in plan.questions.first().into_iter().flatten() {
+                        let kernel::questions::AnswerShape::Outcomes(names) = &q.answer else { continue };
+                        if sit.choices.iter().all(|c| c.forecast().any(|id| id == &q.template))
+                            && plan.questions.iter().all(|qs| qs.iter().any(|other| other.template == q.template))
+                        {
+                            for name in names {
+                                goals.push(json!({"question":q.template,"outcome":name}));
+                            }
+                        }
+                    }
+                    data["goals"] = json!(goals);
+                }
+                // Use the saved setup even if a card or pack has since changed.
+                // Withheld runs must not reveal their inputs.
+                data["basis"] = json!({
+                    "classes": plan.frame.setup.behaviours.iter().map(|b| &b.class).collect::<Vec<_>>(),
+                    "timing": plan.timing,
+                    "sharedReply": plan.frame.setup.behaviours.iter()
+                        .any(|b| b.behaviour.as_str() == "people/reply_assumed-v1"),
+                });
                 data["questionText"] = json!(questions);
                 data["shown"] = json!(shown);
             }

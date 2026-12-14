@@ -1,0 +1,52 @@
+{
+  "entities": [
+    {
+      "mode": "thing",
+      "kind": "hypothesis",
+      "name": "One device",
+      "sentence": "Aster Audio might combine its player and recorder. The alternative is a new player with a separate recorder. Invented case, December 2026.",
+      "prediction": "Will Aster announce a combined device by June 2027?",
+      "dependencies": "Recording quality and battery life in the next prototype",
+      "event": "A product announcement names both functions in one device.",
+      "source": "Design talk and pilot report"
+    },
+    {
+      "mode": "thing",
+      "kind": "source",
+      "name": "Design talk",
+      "sentence": "12 May 2026 · The founder of Aster Audio showed a single prototype that played and recorded interviews.",
+      "prediction": "Does this prototype appear in a product announcement?",
+      "dependencies": "The prototype may never ship.",
+      "event": "A working prototype was demonstrated.",
+      "source": "Invented design talk, minute 14"
+    },
+    {
+      "mode": "thing",
+      "kind": "source",
+      "name": "Pilot report",
+      "sentence": "18 September 2026 · The pilot team used separate recorders on long interviews. The combined prototype ran out of power.",
+      "prediction": "Can the new prototype record a full interview?",
+      "dependencies": "A battery revision could make this pilot obsolete.",
+      "event": "The team reverted to separate devices.",
+      "source": "Invented pilot report, page 3"
+    }
+  ],
+  "links": [
+    {
+      "from": "one-device",
+      "to": "design-talk",
+      "label": "Supported by",
+      "direction": "up",
+      "strength": "medium",
+      "sentence": "The demonstration supports the combined device hypothesis."
+    },
+    {
+      "from": "one-device",
+      "to": "pilot-report",
+      "label": "Challenged by",
+      "direction": "down",
+      "strength": "strong",
+      "sentence": "Battery life could keep the recorder separate."
+    }
+  ]
+}

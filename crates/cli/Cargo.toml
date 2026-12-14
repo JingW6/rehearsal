@@ -3,6 +3,7 @@ name = "cli"
 description = "The rehearsal binary: the command registry's lists, and the commands of the server shell (up, down, status, set)."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

@@ -3,6 +3,7 @@ name = "gateway"
 description = "The one door to a language model: a local or hosted endpoint, a prompt registry with version pins, a cache where the first stored response wins, a budget reserved before each call, typed outputs, the work-data rule and a call log."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

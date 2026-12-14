@@ -49,8 +49,11 @@ fn main() -> ExitCode {
         version: env!("CARGO_PKG_VERSION"),
     };
 
-    match args.first().map(String::as_str) {
-        None | Some("help" | "--help" | "-h") => {
+    // A slash is optional only on the verb. File arguments and free text
+    // pass through unchanged. No command string is evaluated as a shell.
+    let verb = args.first().map(|arg| arg.strip_prefix('/').unwrap_or(arg));
+    match verb {
+        None | Some("" | "help" | "--help" | "-h") => {
             print!("{}", help(&commands));
             ExitCode::SUCCESS
         }
@@ -59,6 +62,26 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Some(name) => match commands.find(name) {
+            Some(command)
+                if args[1..]
+                    .iter()
+                    .any(|arg| matches!(arg.as_str(), "-h" | "--help")) =>
+            {
+                // Handle discovery before dispatch. A flag must never turn
+                // into a source name, a situation, or a file to import.
+                println!("rehearsal {name} · {}", command.about);
+                if name == "intake" {
+                    println!("One input per line. Start with description, mode, name. Then supply the mode's fields:
+  person  exchange, situation, response, handle, source
+  kind    possible event, dependencies, prediction, source
+  thing   kind ID, possible event, dependencies, prediction, source
+  number  kind ID, measure, low, high, best, confidence percent
+  link    from ID, to ID, up/down, weak/medium/strong
+Finish with keep for review. Use intake list --json, then intake confirm <draft-id> --json when approved.
+Use the returned entity ID with recommend --about.");
+                }
+                ExitCode::SUCCESS
+            }
             Some(command) => (command.run)(&context, &args[1..]),
             None => {
                 eprintln!("rehearsal: there is no command `{name}`. `rehearsal help` lists them.");
@@ -79,6 +102,7 @@ fn default_folder() -> Option<PathBuf> {
 fn help(commands: &Commands) -> String {
     let mut out = String::from(
         "usage: rehearsal [--data <folder>] <command> [arguments]\n\n\
+         Prefix a command with / if you like, e.g. rehearsal /context maya.\n\
          The data folder is --data, else $REHEARSAL_HOME, else ~/Rehearsal.\n\nCommands:\n",
     );
     let width = commands.listed().map(|c| c.name.len()).max().unwrap_or(0);

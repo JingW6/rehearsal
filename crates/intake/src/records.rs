@@ -46,6 +46,29 @@ struct Count {
     n: usize,
     sources: BTreeSet<String>,
     records: BTreeMap<String, String>,
+    messages: usize,
+    turns: usize,
+}
+
+/// One correspondent per message. A group send does not establish a
+/// one-to-one exchange with each copied address.
+pub fn correspondent(e: &Event) -> Option<String> {
+    if e.kind.as_str() != "message" || e.erased || e.deleted {
+        return None;
+    }
+    let sender = author(e)?;
+    // A local audio transcript numbers voices independently per meeting.
+    if sender.starts_with("speaker ")
+        && privacy::channel(e).is_some_and(|v| v.starts_with("meeting:"))
+    {
+        return None;
+    }
+    if e.fields.get("is_from_self") != Some(&Value::Bool(true)) {
+        return Some(sender);
+    }
+    let mut recipients: BTreeSet<_> = others(e).into_iter().collect();
+    recipients.remove(&sender);
+    (recipients.len() == 1).then(|| recipients.pop_first().unwrap())
 }
 
 impl Intake<'_> {
@@ -74,6 +97,22 @@ impl Intake<'_> {
         self.count(name, true)
     }
 
+    /// Prepare a bounded batch without persisting drafts. World applies
+    /// cached names only after checking the current scope and identifiers.
+    pub fn missing_names(&self, gateway: &gateway::Gateway, limit: usize) -> Result<Vec<Request>> {
+        let mut pending = Vec::new();
+        self.count(
+            |request| {
+                if pending.len() < limit && matches!(gateway.lookup::<Naming>(&request), Ok(None)) {
+                    pending.push(request);
+                }
+                Ok(Outcome::Failed(vec![]))
+            },
+            false,
+        )?;
+        Ok(pending)
+    }
+
     pub(crate) fn current_counts(&self) -> Result<Vec<Draft>> {
         self.count(|_| Ok(Outcome::Failed(vec![])), false)
     }
@@ -93,19 +132,41 @@ impl Intake<'_> {
         for e in self.records()? {
             let mut seen = BTreeSet::new();
             let sources = sources(&e);
+            for speaker in crate::transcript::speakers(&e) {
+                if !known.contains(&speaker.key) {
+                    counts.insert(
+                        ("person", speaker.key),
+                        Count {
+                            name: speaker.name.into(),
+                            n: 1,
+                            turns: speaker.turns.len(),
+                            sources: sources.clone(),
+                            ..Count::default()
+                        },
+                    );
+                }
+            }
+            let contact = correspondent(&e);
             for (key, kind) in [
+                ("contact", "person"),
                 ("name", "name"),
                 ("sender_name", "name"),
                 ("sender_id", "person"),
                 ("merchant", "merchant"),
                 ("counterparty", "merchant"),
             ] {
-                if key.starts_with("sender")
-                    && e.fields.get("is_from_self") == Some(&Value::Bool(true))
+                if key == "sender_id" && e.kind.as_str() == "message"
+                    || key == "sender_name" && author(&e).is_some()
+                    || key.starts_with("sender")
+                        && e.fields.get("is_from_self") == Some(&Value::Bool(true))
                 {
                     continue;
                 }
-                let Some(name) = e.fields.get(key).and_then(Value::as_text) else {
+                let Some(name) = (if key == "contact" {
+                    contact.as_deref()
+                } else {
+                    e.fields.get(key).and_then(Value::as_text)
+                }) else {
                     continue;
                 };
                 let normalized = handle(name);
@@ -120,6 +181,7 @@ impl Intake<'_> {
                     .or_insert_with(Count::default);
                 c.name = name.trim().into();
                 c.n += 1;
+                c.messages += usize::from(key == "contact");
                 for source in &sources {
                     c.records
                         .entry(source.clone())
@@ -131,8 +193,8 @@ impl Intake<'_> {
         let log = self.log()?;
         let mut out = vec![];
         for ((category, key), c) in counts {
-            let id = digest(&("recurring", category, key));
-            if c.n < 2 || matches!(log.get(&id), Some(None)) {
+            let id = digest(&("recurring", category, &key));
+            if (c.n < 2 && c.turns < 2) || matches!(log.get(&id), Some(None)) {
                 continue;
             }
             let kind = self.schema.kinds.values().find(|d| {
@@ -144,7 +206,13 @@ impl Intake<'_> {
                 }
             });
             let mut display = c.name.clone();
-            let mut sentence = format!("Recurring {category} in {} records", c.n);
+            let mut sentence = if c.turns > 0 {
+                format!("{} turns · speaker in this transcript only", c.turns)
+            } else if c.messages == c.n {
+                format!("{} messages", c.n)
+            } else {
+                format!("Recurring {category} in {} records", c.n)
+            };
             if !c.records.is_empty() {
                 let mut request = Request::new(naming_prompt().name, 0);
                 for (source, record) in c.records {
@@ -166,7 +234,7 @@ impl Intake<'_> {
                 kind: kind.map(|k| k.kind.to_string()).unwrap_or_default(),
                 sentence,
                 answers: vec![],
-                from: c.name,
+                from: if c.turns > 0 { key } else { c.name },
                 to: String::new(),
             };
             let d = Draft {

@@ -1,0 +1,5 @@
+choice: fieldsite/hold
+for: fieldsite/station
+about: Skip this relay window
+change: nothing
+opens: [fieldsite/arrived-v1]

@@ -5,12 +5,13 @@ is described in [`docs/ODD.md`](../../docs/ODD.md). This is the fourth pack (pac
 5.3). It was written from the published contract alone: the kernel's API and schema, the
 shipped forms, the column mappings and the trigger templates. It uses no other pack.
 
-## Pack 0.1.0
+## Pack 0.1.1
 
 ### Purpose
 
-When a supplier has quoted for an order and you have not placed it, compare three
-choices by when the goods would arrive: place it today, place it in a week, or hold it.
+When a supplier has quoted for an order and you have not placed it, compare four
+choices by arrival time. Place it today, place it in a week, ask the supplier to
+confirm the lead time, or hold the order.
 For each choice the pack reports the share of runs in which the goods arrive within 14
 days, how many days they take, and whether the order is received, cancelled or still
 open after 30 days.
@@ -36,7 +37,9 @@ seven days. When it arrives, the lead-time behaviour reacts once:
   The spread is the reference table's: for a five-day quote, between 4 and 11 days for
   80% of orders, most likely 5. A delay below zero is held at zero.
 
-Holding the order puts nothing on the clock, so nothing arrives.
+Asking adds a `question` event about the order. Holding adds no event. Neither
+choice places an order. Both show zero arrivals until a separate purchase is
+made. The pack makes no prediction about the supplier's answer.
 
 ### Design concepts
 

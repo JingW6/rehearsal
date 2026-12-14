@@ -7,6 +7,8 @@ mod interview;
 pub mod methods;
 pub mod packs;
 mod records;
+pub mod transcript;
+pub mod world_import;
 
 use anyhow::{Result, ensure};
 use kernel::api::{Cut, LogId, Row, Store};
@@ -19,7 +21,7 @@ use store::Db;
 
 pub use files::{Link, Profile, Statement};
 pub use interview::{Interview, Mode, questions};
-pub use records::{Merge, Naming, naming_prompt, sources};
+pub use records::{Merge, Naming, correspondent, naming_prompt, sources};
 
 pub struct Intake<'a> {
     db: &'a Db,
@@ -147,6 +149,11 @@ impl Intake<'_> {
     }
 
     pub fn confirm(&mut self, id: &str) -> Result<()> {
+        self.confirm_with_entity(id).map(|_| ())
+    }
+
+    /// A proposal hash is not the id accepted by recommend or simulate.
+    pub fn confirm_with_entity(&mut self, id: &str) -> Result<Option<String>> {
         let d = self
             .log()?
             .remove(id)
@@ -163,7 +170,10 @@ impl Intake<'_> {
         }
         ensure!(!d.unclassified, "Define a kind for this record first");
         d.input.check(self)?;
+        let entity =
+            (!matches!(d.input.mode, Mode::Kind | Mode::Link)).then(|| d.input.entity_id());
         self.publish(d.input, d.sources)?;
-        self.append(id, None, "confirm")
+        self.append(id, None, "confirm")?;
+        Ok(entity)
     }
 }

@@ -1,0 +1,12 @@
+behaviour: fieldsite/transfer-v1
+kind: fieldsite/station
+about: An upload takes the station's estimated hours, with variation from signal quality.
+governs: {event: fieldsite/received}
+form: stated_range
+form_version: "1"
+grounding: assumed
+on: [fieldsite/started]
+reads: [estimate]
+emits: [fieldsite/received]
+params: {delay: estimate, unit: hours}
+assumed: {param: delay, low: 2, best: 4, high: 8, sure: 0.8}
