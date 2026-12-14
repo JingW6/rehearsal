@@ -7,7 +7,7 @@ use server::{
     commands::{Command, CommandModule, Context},
 };
 use std::{
-    io::{self, Write},
+    io::{self, Read, Write},
     process::{Command as Process, ExitCode, Stdio},
     time::Duration,
 };
@@ -18,7 +18,7 @@ pub fn module() -> CommandModule {
         commands: vec![
             Command {
                 name: "intake",
-                about: "intake [list | confirm <id> | ignore <id>]   Describe a kind, entity or link",
+                about: "intake [list [--json] | confirm <draft-id> [--json] | ignore <draft-id> | import <world.json> [--apply] [--json]]   Describe a kind, entity or link",
                 hidden: false,
                 run: |ctx, args| finish(interview(ctx, args)),
             },
@@ -97,10 +97,86 @@ fn ask(question: &str) -> Result<String> {
 
 fn interview(ctx: &Context, args: &[String]) -> Result<()> {
     let call = |v| post(ctx, "/intake", v);
+    let as_json = args.last().is_some_and(|a| a == "--json");
+    let args = if as_json {
+        &args[..args.len() - 1]
+    } else {
+        args
+    };
     match args {
+        [cmd, file, rest @ ..] if cmd == "import" && (rest.is_empty() || rest == ["--apply"]) => {
+            const LIMIT: u64 = 1024 * 1024;
+            let mut bytes = Vec::new();
+            std::fs::File::open(file)?
+                .take(LIMIT + 1)
+                .read_to_end(&mut bytes)?;
+            ensure!(bytes.len() as u64 <= LIMIT, "Keep a world file under 1 MiB");
+            let world: intake::world_import::WorldImport = serde_json::from_slice(&bytes)?;
+            let apply = !rest.is_empty();
+            let plan = call(json!({"action":"import","world":world,"apply":apply}))?;
+            if as_json {
+                println!("{plan}");
+            } else {
+                println!(
+                    "{}",
+                    if apply {
+                        "Imported into World"
+                    } else {
+                        "Preview only. Review before using --apply."
+                    }
+                );
+                for row in plan["kinds"].as_array().context("Missing kinds")? {
+                    println!(
+                        "Kind  {}  {}",
+                        row["id"].as_str().context("Invalid import response")?,
+                        row["name"].as_str().context("Invalid import response")?
+                    );
+                }
+                for row in plan["entities"].as_array().context("Missing entities")? {
+                    println!(
+                        "Entity  {}  {}  ({})",
+                        row["id"].as_str().context("Invalid import response")?,
+                        row["name"].as_str().context("Invalid import response")?,
+                        row["kind"].as_str().context("Invalid import response")?
+                    );
+                    if !row["range"].is_null() {
+                        let range = &row["range"];
+                        println!(
+                            "  {}  {} to {} · best {}",
+                            range["param"].as_str().unwrap_or_default(),
+                            range["low"],
+                            range["high"],
+                            range["best"]
+                        );
+                    }
+                }
+                for row in plan["links"].as_array().context("Missing links")? {
+                    println!(
+                        "{} → {}  {}  ({}, {})",
+                        row["from"].as_str().context("Invalid import response")?,
+                        row["to"].as_str().context("Invalid import response")?,
+                        row["label"].as_str().context("Invalid import response")?,
+                        row["direction"]
+                            .as_str()
+                            .context("Invalid import response")?,
+                        row["strength"]
+                            .as_str()
+                            .context("Invalid import response")?
+                    );
+                }
+            }
+            return Ok(());
+        }
         [cmd] if cmd == "list" => {
             let drafts = call(json!({"action":"list"}))?;
-            for d in drafts.as_array().context("Missing drafts")? {
+            let drafts = drafts.as_array().context("Missing drafts")?;
+            if as_json {
+                // Match the terminal's disclosure. Never serialize interview answers here.
+                let rows:Vec<_>= drafts.iter().map(|d|json!({"id":d["id"],"name":d["input"]["name"],"sentence":d["input"]["sentence"]})).collect();
+                println!("{}", serde_json::to_string(&rows)?);
+                return Ok(());
+            }
+            for d in drafts {
                 println!(
                     "{}  {}  {}",
                     d["id"].as_str().unwrap_or_default(),
@@ -111,11 +187,18 @@ fn interview(ctx: &Context, args: &[String]) -> Result<()> {
             return Ok(());
         }
         [cmd, id] if matches!(cmd.as_str(), "confirm" | "ignore") => {
-            call(json!({"action":cmd,"id":id}))?;
+            let result = call(json!({"action":cmd,"id":id}))?;
+            if as_json {
+                println!("{result}");
+            } else if let Some(entity) = result["entity"].as_str() {
+                println!("Confirmed entity {entity}. Use --about {entity} for a comparison.");
+            }
             return Ok(());
         }
-        [] => {}
-        _ => anyhow::bail!("usage: rehearsal intake [list | confirm <id> | ignore <id>]"),
+        [] if !as_json => {}
+        _ => anyhow::bail!(
+            "usage: rehearsal intake [list [--json] | confirm <draft-id> [--json] | ignore <draft-id> | import <world.json> [--apply] [--json]]"
+        ),
     }
     let sentence = ask("Describe it in one sentence.")?;
     let mode: Mode = serde_json::from_value(
@@ -154,8 +237,11 @@ fn interview(ctx: &Context, args: &[String]) -> Result<()> {
         .as_str()
     {
         "yes" | "y" => {
-            call(json!({"action":"confirm","id":d["id"]}))?;
+            let result = call(json!({"action":"confirm","id":d["id"]}))?;
             println!("Confirmed {name}.");
+            if let Some(entity) = result["entity"].as_str() {
+                println!("Entity id: {entity}");
+            }
         }
         "ignore" => {
             call(json!({"action":"ignore","id":d["id"]}))?;

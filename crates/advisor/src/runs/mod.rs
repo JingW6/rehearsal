@@ -6,8 +6,8 @@
 //! - [`Plan`]: the frame, the filled choices, the questions each opens that a run can
 //!   answer, the question and outcome that rank the choices, and the weakest input.
 //! - [`Runner`]: plays the plan as a job in the job table of package 1.4, one run per
-//!   seed. 40 runs per choice; then 40 more at a time until the leading share is known
-//!   to within 5 points, never more than 200. A failed run is retried once on its seed,
+//!   seed. 40 runs per choice; then 40 more at a time until the paired order clears zero
+//!   or all paired scores match, never more than 200. A failed run is retried once on its seed,
 //!   then shown in a "failed" share. A call refused for budget pauses the job as "needs
 //!   budget" and shows partial shares, marked partial. Then the sensitivity runs: the
 //!   weakest input at the low and the high end of its range, on the same run streams.
@@ -23,9 +23,10 @@ mod tables;
 
 pub use plan::{Plan, Variant, Weakest};
 pub use runner::{Played, Replayed, Runner, Step};
+pub(crate) use shown::scheduled;
 pub use shown::{
-    Anchor, Answer, ChoiceShown, FlipShown, LeadShown, PathGroup, Paths, QuestionShown, RunCount,
-    Sensitivity, Shown, Spread, WeightShown,
+    Anchor, Answer, ChoiceShown, FlipShown, LeadShown, PairedOrder, PathGroup, Paths,
+    QuestionShown, RunCount, Sensitivity, Shown, Spread, WeightShown,
 };
 
 use std::collections::BTreeMap;
@@ -35,12 +36,36 @@ use kernel::api::StoreError;
 use kernel::nouns::{ChoiceTemplateId, EntityId, QuestionTemplateId, Time};
 use serde::{Deserialize, Serialize};
 
+/// A draft may reuse finished, code-only timing. Never disclose a result
+/// from a voice job via the practice path, even after an activation changes.
+pub(crate) fn timing_inputs(db: &store::Db, job: &str) -> Result<Option<(Plan, Shown)>, Error> {
+    let Some(shown) = tables::result(db, job)? else {
+        return Ok(None);
+    };
+    let plan = tables::plan(db, job)?;
+    if shown.partial
+        || plan
+            .frame
+            .setup
+            .behaviours
+            .iter()
+            .any(|b| b.class == kernel::schema::Grounding::Voice)
+        || db.read_sql(|c| {
+            c.query_row(
+            "SELECT EXISTS(SELECT 1 FROM advisor_runs WHERE job=? AND json_array_length(said)>0)",
+            [job], |r| r.get::<_, bool>(0))
+        })?
+    {
+        return Ok(None);
+    }
+    Ok(Some((plan, shown)))
+}
+
 /// Runs per choice before the first look at the shares (§08 "Runs").
 pub const FIRST_RUNS: u32 = 40;
 /// The most runs per choice.
 pub const MAX_RUNS: u32 = 200;
-/// The leading share is known well enough once its 80% interval reaches no further than
-/// this from it.
+/// Standalone estimates only. Comparisons use paired score differences.
 pub const LEAD_WITHIN: f64 = 0.05;
 
 /// What to simulate.

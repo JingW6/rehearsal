@@ -9,7 +9,7 @@
 #    (`cargo build --release --locked -p cli`), unless --binary names one already built.
 # 2. On macOS, signs it with the Developer ID in $REHEARSAL_SIGN_IDENTITY (hardened
 #    runtime, secure timestamp).
-# 3. Packs `rehearsal-<version>-<target>.tar.gz`, holding only `rehearsal`.
+# 3. Packs `rehearsal-<version>-<target>.tar.gz`, holding `rehearsal` and `LICENSE`.
 # 4. On macOS, sends the archive to Apple's notary service with the notarytool
 #    keychain profile named in $REHEARSAL_NOTARY_PROFILE, and waits. Apple cannot staple
 #    a ticket to a bare binary, so the download is the notarized archive.
@@ -64,6 +64,7 @@ mkdir -p "$out"
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 cp "$binary" "$stage/rehearsal"
+cp LICENSE "$stage/LICENSE"
 chmod 755 "$stage/rehearsal"
 
 if [[ $os == Darwin && -n ${REHEARSAL_SIGN_IDENTITY:-} ]]; then
@@ -79,7 +80,7 @@ if tar --version 2>/dev/null | grep -q bsdtar; then
 else
   owner=(--owner 0 --group 0 --numeric-owner)
 fi
-COPYFILE_DISABLE=1 tar -C "$stage" "${owner[@]}" -cf - rehearsal | gzip -n -9 > "$out/$archive"
+COPYFILE_DISABLE=1 tar -C "$stage" "${owner[@]}" -cf - rehearsal LICENSE | gzip -n -9 > "$out/$archive"
 
 if [[ $os == Darwin && -n ${REHEARSAL_NOTARY_PROFILE:-} ]]; then
   # notarytool takes zip, pkg or dmg: the zip goes to Apple, the archive beside it is

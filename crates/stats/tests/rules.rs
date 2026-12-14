@@ -31,7 +31,13 @@ fn a_share_interval_is_widened_by_the_calibration_error_and_kept_within_0_and_1(
     assert!((wide.low - (plain.low - 0.06)).abs() < 1e-12);
     assert!((wide.high - (plain.high + 0.06)).abs() < 1e-12);
     let all = share_interval(&[true; 40], 0.06, 0.8, 2_000, 1).unwrap();
-    assert_eq!((all.low, all.high), (0.94, 1.0));
+    let yes = share_interval(&[true; 40], 0.0, 0.8, 2_000, 1).unwrap();
+    let no = share_interval(&[false; 40], 0.0, 0.8, 2_000, 1).unwrap();
+    assert_eq!((yes.high, no.low), (1.0, 0.0));
+    assert!((0.05..0.07).contains(&no.high), "{no:?}");
+    assert!((1.0 - yes.low - no.high).abs() < 1e-12);
+    assert!((all.low - (yes.low - 0.06)).abs() < 1e-12);
+    assert_eq!(all.high, 1.0);
 }
 
 #[test]

@@ -8,8 +8,8 @@ if [[ $# -eq 1 && $1 == tour ]]; then
   "$opener" "$PWD/docs/tour.html" || printf 'Open %s/docs/tour.html in a browser.\n' "$PWD"
   exit 0
 fi
-if [[ $# -gt 0 && ( $# != 1 || $1 != demo && $1 != calibration ) ]]; then
-  echo 'Usage: ./start [demo|tour|calibration]' >&2
+if [[ $# -gt 0 && ( $# != 1 || $1 != demo && $1 != case && $1 != map && $1 != field && $1 != updates && $1 != calibration ) ]]; then
+  echo 'Usage: ./start [demo|map|case|field|updates|tour|calibration]' >&2
   exit 2
 fi
 
@@ -17,7 +17,7 @@ bin=${REHEARSAL_BIN:-./target/debug/rehearsal}
 if [[ -z ${REHEARSAL_BIN:-} ]]; then
   for tool in node npm cargo; do
     if ! command -v "$tool" >/dev/null; then
-      echo "Missing $tool. See the build requirements in README.md." >&2
+      echo "Missing $tool. See Build tools in docs/getting-started.md." >&2
       exit 1
     fi
   done
@@ -30,6 +30,10 @@ if [[ -z ${REHEARSAL_BIN:-} ]]; then
   fi
 fi
 
+# The printed commands must also work outside this checkout.
+if [[ $bin != */* ]]; then bin=$(command -v "$bin"); fi
+if [[ $bin != /* ]]; then bin="$PWD/$bin"; fi
+bin=$(cd "$(dirname "$bin")" && pwd)/$(basename "$bin")
 umask 077
 screen=Today
 if [[ ${1:-} == calibration ]]; then
@@ -37,7 +41,24 @@ if [[ ${1:-} == calibration ]]; then
   echo 'Scoring three months of invented mail in a new temporary folder…'
   ./target/debug/examples/live_screens "$data" crates/server/tests/fixtures --calibration
   screen=Ledger
-elif [[ ${1:-} == demo ]]; then
+elif [[ ${1:-} == case ]]; then
+  screen=World
+  data=$(mktemp -d "${TMPDIR:-/tmp}/rehearsal-case.XXXXXXXX")
+  trap '"$bin" --data "$data" down >/dev/null' EXIT
+  echo 'Preparing a hypothesis and two invented sources…'
+  "$bin" --data "$data" intake import integrations/examples/hypothesis-world.json --apply --json >/dev/null
+elif [[ ${1:-} == field ]]; then
+  data=$(mktemp -d "${TMPDIR:-/tmp}/rehearsal-field.XXXXXXXX")
+  trap '"$bin" --data "$data" down >/dev/null' EXIT
+  echo 'Preparing the six-hour relay window at Cedar Ridge…'
+  "$bin" --data "$data" up >/dev/null
+  "$bin" --data "$data" pack add integrations/examples/fieldsite >/dev/null
+  # Confirm only this invented world in the fresh demo. The guide stays in review.
+  "$bin" --data "$data" intake import integrations/examples/fieldsite-world.json --apply --json >/dev/null
+  "$bin" --data "$data" methods draft integrations/examples/fieldsite-guide.txt >/dev/null
+  "$bin" --data "$data" recommend "Cedar Ridge · Can the survey upload before the relay sleeps?" --about cedar-ridge --wait 0 >/dev/null
+elif [[ ${1:-} == demo || ${1:-} == map || ${1:-} == updates ]]; then
+  if [[ $1 == map ]]; then screen=World; fi
   data=$(mktemp -d "${TMPDIR:-/tmp}/rehearsal-demo.XXXXXXXX")
   # A failed demo must not leave its server running.
   trap '"$bin" --data "$data" down >/dev/null' EXIT
@@ -58,22 +79,39 @@ elif [[ ${1:-} == demo ]]; then
     'Number in stock' 'When an order ships' 'Purchase orders'
   interview 'Time to pack a crate.' number 'Packing time' delay 'Minutes per crate' 10 30 20 80
   interview 'The supplier can increase packing time.' link 'Adds delay' cedar-mill packing-time up strong
-  "$bin" --data "$data" recommend "Demo · Should I ask Maya to review section two today?" --about maya --wait 0 >/dev/null
+  if [[ $1 == updates ]]; then
+    "$bin" --data "$data" scope add demo-operations >/dev/null
+    "$bin" --data "$data" scope allow demo-operations person dispatch@example.org >/dev/null
+    "$bin" --data "$data" ingest --stdin < integrations/examples/cedar-operations.json >/dev/null
+  else
+    "$bin" --data "$data" recommend "Demo · Should I ask Maya to review section two today?" --about maya --wait 0 >/dev/null
+  fi
 else
   data=${REHEARSAL_HOME:-"$HOME/Rehearsal"}
   # On case-insensitive disks, ~/Rehearsal can be the checkout itself.
   if [[ -z ${REHEARSAL_HOME:-} && -e $data/.git ]]; then data="$HOME/.rehearsal"; fi
 fi
 
+if [[ $data != /* ]]; then data="$PWD/$data"; fi
 # Only the local browser gets the sign-in link. Keep it out of agent transcripts.
 output=$("$bin" --data "$data" up)
 link=${output##*Open the screens: }
-if [[ $screen == Ledger ]]; then
+if [[ $screen == Ledger || $screen == World ]]; then
   host=${link%%\?*}
-  link="${host%/}/ledger?${link#*\?}"
+  page=ledger
+  if [[ $screen == World ]]; then page=world; fi
+  link="${host%/}/$page?${link#*\?}"
+  if [[ ${1:-} == case ]]; then link="$link&focus=one-device"; fi
 fi
 trap - EXIT
 printf 'Data folder: %s\nStop with: %q --data %q down\n' "$data" "$bin" "$data"
+if [[ $# -eq 0 ]]; then
+  printf 'To see a pending recovery phrase once, run in your own private terminal: '
+  if [[ -n ${REHEARSAL_KEYCHAIN:-} ]]; then
+    printf 'REHEARSAL_KEYCHAIN=%q ' "$(cd "$REHEARSAL_KEYCHAIN" && pwd)"
+  fi
+  printf '%q --data %q up\n' "$bin" "$data"
+fi
 if [[ $link == http://127.0.0.1:*\?token=* ]] && "$opener" "$link" >/dev/null 2>&1; then
   echo "Opening $screen in your browser."
 else

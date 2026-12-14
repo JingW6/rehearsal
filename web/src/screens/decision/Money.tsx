@@ -2,6 +2,7 @@
 // from `/view/compare/{situation}/money`. The server sends every amount as an exact decimal
 // string; they become numbers here only to be drawn and printed.
 import type { ComparePathsView, Item } from "../../view";
+import { Reasoning } from "../../parts/Reasoning";
 import { PathsScreen } from "../Compare";
 import { percent, sentence, series } from "./shared";
 
@@ -36,7 +37,8 @@ function amounts(unit: string | null | undefined) {
   return (s: string | number | null | undefined) => (s == null ? "" : format.format(Number(s)));
 }
 
-const day = (at: string) => new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const day = (at: string) =>
+  new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
 /** The money view as the mock-up's view model. */
 export function toPaths(m: Money): ComparePathsView {
@@ -55,10 +57,15 @@ export function toPaths(m: Money): ComparePathsView {
         .filter((c) => c !== nothing)
         .map((c) => {
           const gap = end(c) - end(nothing);
-          const floorText = floor === undefined ? "." : `; under your floor in ${percent(c.under_floor)}% of paths against ${percent(nothing.under_floor)}%.`;
+          const floorText =
+            floor === undefined
+              ? "."
+              : `; under your floor in ${percent(c.under_floor)}% of paths against ${percent(nothing.under_floor)}%.`;
           return {
             title: sentence(c.about),
-            detail: [`Month ${N} median ${gap >= 0 ? "higher" : "lower"} by ${money(Math.abs(gap))} than doing nothing${floorText}`],
+            detail: [
+              `Month ${N} median ${gap >= 0 ? "higher" : "lower"} by ${money(Math.abs(gap))} than doing nothing${floorText}`,
+            ],
           };
         })
     : [];
@@ -105,7 +112,14 @@ export function toPaths(m: Money): ComparePathsView {
         figures: [
           { label: "Balance", value: m.balance ? money(m.balance.amount) + (at ? ` on ${day(at)}` : "") : "none imported" },
           { label: "Your floor", value: floor === undefined ? "not set" : money(floor) },
-          ...(m.flow?.low && m.flow.high ? [{ label: "Net flow a month", value: `${money(m.flow.low)} to ${money(m.flow.high)}, median ${money(m.flow.median)}` }] : []),
+          ...(m.flow?.low && m.flow.high
+            ? [
+                {
+                  label: "Net flow a month",
+                  value: `${money(m.flow.low)} to ${money(m.flow.high)}, median ${money(m.flow.median)}`,
+                },
+              ]
+            : []),
           ...(m.cut ? [{ label: "Cutting back", value: `${money(m.cut)} a month` }] : []),
         ],
         note:
@@ -125,5 +139,31 @@ export function toPaths(m: Money): ComparePathsView {
 }
 
 export function MoneyPaths({ m }: { m: Money }) {
-  return <PathsScreen vs={{ status: "ready", view: toPaths(m) }} editable={false} />;
+  const money = amounts(m.unit);
+  return (
+    <>
+      <PathsScreen vs={{ status: "ready", view: toPaths(m) }} editable={false} />
+      {m.choices.length > 0 && (
+        <section className="card explain-comparison" aria-label="Behind this comparison">
+          <h2>Behind this comparison</h2>
+          <Reasoning
+            known={m.balance ? "Starting balance · " + money(m.balance.amount) : "No imported balance."}
+            source={m.floor != null ? "Your floor · " + money(m.floor) : "No floor set."}
+            assumption={
+              m.flow?.grounding === "fitted"
+                ? "Monthly changes come from sample data. Your statements could show a different pattern."
+                : "Future income and spending can vary from month to month."
+            }
+            why={m.paths + " possible paths per choice show how balances can change over " + m.months + " months."}
+            check={
+              m.floor != null
+                ? "Even a comfortable ending balance can hide a dip below your floor."
+                : "Which minimum balance would matter to you?"
+            }
+            next="Check the starting balance and upcoming expenses against your latest statement."
+          />
+        </section>
+      )}
+    </>
+  );
 }

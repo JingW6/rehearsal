@@ -1,0 +1,17 @@
+{
+  "source": "demo-operations",
+  "account_id": "sam@example.com",
+  "records": [
+    {
+      "type": "message",
+      "native_id": "mill-brief-14",
+      "source_ts": "2026-12-08T10:15:00Z",
+      "thread_id": "survey-crates",
+      "sender_id": "dispatch@example.org",
+      "recipients": { "to": ["sam@example.com"], "cc": [] },
+      "subject": "Cedar survey · Friday collection",
+      "body_text": "Cedar Mill: The truck will collect the sensor boxes on Friday morning.\nPacking time: 25 minutes per crate\nWe timed the first six crates with the new inserts. Check whether the remaining crates need the same padding.",
+      "is_from_self": false
+    }
+  ]
+}

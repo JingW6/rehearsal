@@ -5,11 +5,12 @@
 // back. Each test starts its own server with `up` and stops it with `down`, over its
 // own port.
 import { test as base, expect, type Page } from "@playwright/test";
-import { execFile, execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { execFile, execFileSync, spawn } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, renameSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import { checkAgentLinks } from "./agentLinks";
 
 const run = promisify(execFile);
 const ROOT = join(import.meta.dirname, "..", "..");
@@ -109,6 +110,37 @@ async function sourcesScreen(page: Page) {
   expect(hrefs.filter((h) => h !== "/world" && h !== "/today" && /^\/(today|s|chat|world)(\/|$)/.test(h))).toEqual([]);
 }
 
+test("How Rehearsal thinks replays an estimate correction without writing to the personal folder", async ({ page, up, seen }) => {
+  const writes:string[] = [];
+  page.on("request", r=>{ if(r.method()==="POST") writes.push(r.url()); });
+  await enter(page, up);
+  await firstScreen(page);
+  const lesson = page.getByRole("region", { name:"How Rehearsal thinks" });
+  const shot = async (step:number) => {
+    if (!process.env.THINKING_SHOTS) return;
+    await page.evaluate(() => document.fonts.ready);
+    for (const theme of ["dark","light"] as const) {
+      await page.emulateMedia({colorScheme:theme});
+      await lesson.screenshot({path: join(ROOT,"web/shots/live/thinking-"+step+"-"+theme+".png")});
+    }
+  };
+  await expect(lesson).toBeVisible();
+  await expect(lesson).toContainText("Cedar Ridge");
+  const next = lesson.getByRole("button", {name:/Next/});
+  for (const [i,text] of ["six hours","four hours","24 of 40","seven hours","14 of 40"].entries()) {
+    if (i) await next.press("Enter");
+    await expect(lesson).toContainText(text);
+    await shot(i+1);
+  }
+  await page.setViewportSize({width:320,height:740});
+  await expect(lesson).toContainText("10 fewer");
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await lesson.getByRole("button", {name:"Start over"}).click();
+  await expect(lesson).toContainText("six hours");
+  expect(writes).toEqual([]);
+  expect(seen.failed).toEqual([]);
+});
+
 test("the link up prints opens Today on an empty folder, with its first action, and survives a reload", async ({ page, up, seen }) => {
   await enter(page, up);
   await firstScreen(page);
@@ -155,7 +187,7 @@ test("add a person by keyboard, review the draft and describe the first decision
   expect(seen.failed).toEqual([]);
 });
 
-async function withLauncher(page: Page, mode: "personal" | "demo" | "calibration", check: (personal: string) => Promise<void>) {
+async function withLauncher(page: Page, mode: "personal" | "demo" | "map" | "calibration" | "updates" | "field" | "case", check: (personal: string) => Promise<void>) {
   test.setTimeout(180_000);
   const dir = mkdtempSync(join(tmpdir(), "rehearsal demo "));
   const capture = join(dir, "opened");
@@ -174,11 +206,17 @@ async function withLauncher(page: Page, mode: "personal" | "demo" | "calibration
     expect(token).toBeTruthy();
     expect(stdout + stderr).not.toContain(token);
     expect(stdout).toContain("down");
+    if (mode==="personal") {
+      expect(stdout).toContain(BINARY+" --data ");
+      expect(stdout).toMatch(/private terminal.* up/m);
+      expect(stdout+stderr).not.toContain("shown this once");
+    }
     expect(existsSync(personal)).toBe(mode === "personal");
     if (mode === "personal") expect(stdout).toContain(`Data folder: ${personal}\n`);
     await page.goto(link);
     await expect(page).not.toHaveURL(/token=/);
-    await check(personal);
+    const folder = mode === "personal" ? personal : stdout.match(/^Data folder: (.+)$/m)![1];
+    await check(folder);
   } finally {
     await page.close();
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -191,8 +229,16 @@ async function withLauncher(page: Page, mode: "personal" | "demo" | "calibration
 test("the agent opens a personal folder without importing examples and leaves a proposed person for review", async ({ page, seen }) => {
   await withLauncher(page, "personal", async (folder) => {
     await firstScreen(page);
+    await page.getByText("Start intake with an agent", { exact: true }).click({ timeout: 2500 });
+    await checkAgentLinks(page, /first decision.*Ask before importing/);
     await page.getByRole("link", { name: "Sources", exact: true }).click();
     await sourcesScreen(page);
+    const home = panel(page,"sources","home");
+    await expect(home).toContainText(BINARY);
+    await expect(home).toContainText(folder);
+    await expect(home).toContainText("private terminal");
+    await page.getByText("Use a connector in Claude Code or Codex").click();
+    await checkAgentLinks(page, /last 7 days/);
     const input = [
       "Rae reviews the newsletter.", "person", "Rae", "We discussed the first draft.",
       "When a draft was ready", "Returned notes", "rae@example.org", "My notes", "keep", "",
@@ -212,6 +258,7 @@ test("the calibration demo compares three months of scored forecasts and exposes
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ledger");
     const chart = panel(page, "ledger", "reliability");
     await expect(chart).toContainText("180 scored");
+    await expect(chart.getByText(/If 60%/)).toBeVisible();
     await expect(chart).toContainText(/replies within a working day/i);
     await expect(chart).toContainText("30.0 pp");
     await expect(chart).toContainText("0.6 pp");
@@ -275,6 +322,10 @@ test("the agent demo opens a private, isolated decision, practises a draft and r
     await expect(page.locator("main")).toContainText("Recommendation held back");
     await expect(page.locator("main")).not.toContainText("No situation needs a decision");
     await compare.click();
+    const reasoning = page.getByRole("region",{name:"Behind this comparison"});
+    await expect(reasoning).toContainText(/50%.*starting/i);
+    await expect(reasoning).toContainText(/reply within two days/i);
+    await expect(reasoning).toContainText("agreement");
     const send = page.getByRole("form", { name: /send them the message now/i });
     await send.getByRole("link", { name: "Rehearse" }).click();
     await expect(page.locator("main")).toContainText("Nothing is sent");
@@ -298,6 +349,13 @@ test("the agent demo opens a private, isolated decision, practises a draft and r
     await expect(panel(page, "ledger", "forecasts")).toContainText(/Maya.*reply within two days/i);
     await page.reload();
     await expect(panel(page, "ledger", "forecasts")).toContainText(/Maya.*reply within two days/i);
+    await nav(page).filter({hasText:"Today"}).click();
+    const personal = page.getByRole("region",{name:"For you"});
+    await expect(personal).toContainText("1 choice");
+    await expect(personal).toContainText("1 move");
+    await expect(personal).toContainText("You chose");
+    await capture("tour-personal", ".personal");
+    await expect(personal).toContainText(/send them the message now/i);
     await page.getByRole("link", { name: "Sources", exact: true }).click();
     const handed = page.getByRole("row").filter({ hasText: "demo-mail" });
     await expect(handed).toContainText("Handed in by a coding agent");
@@ -317,6 +375,9 @@ test("the agent demo opens a private, isolated decision, practises a draft and r
     await expect(graph.locator(".relation-list")).toContainText("Maya → Cedar · Reviews");
     await expect(graph).toContainText("Cedar Mill");
     await expect(graph).toContainText("Adds delay");
+    await graph.getByRole("button", { name: /Recorded choice/ }).click({timeout: 4000});
+    await expect(graph.getByRole("region",{name:"Selected context"})).toContainText(/send them the message now/i);
+    await expect(graph.getByRole("link",{name:"Open Ledger"})).toHaveAttribute("href","/ledger");
     await capture("tour-graph", '[data-panel="world.graph"]');
     await graph.getByRole("link", { name: "Packing time" }).first().click();
     await expect(page.locator("main")).toContainText("Minutes per crate · 8 to 32, best 20");
@@ -461,8 +522,679 @@ test("the export chooser explains sender recognition and routes other files to t
   await expect(page.locator("[data-note]")).toContainText("Read first.mbox into mail: 2 new records");
   await expect(inbox).toContainText(/Export file.*\.mbox.*\.ics.*\.ofx/i);
   await expect(inbox).toContainText(/paste/i);
-  await input.setInputFiles({ name: "guide.txt", mimeType: "text/plain", buffer: Buffer.from("Use a short agenda.") });
+  await input.setInputFiles({ name: "guide.bin", mimeType: "application/octet-stream", buffer: Buffer.from("Use a short agenda.") });
   await expect(page.locator("[data-note]")).toContainText(/drop.*Inbox/i);
+  await input.setInputFiles(join(ROOT, "integrations/examples/cedar-conversation.txt"));
+  await inbox.getByLabel(/Place cedar-conversation.txt as/).selectOption("record");
+  await expect(inbox).toContainText("Filed");
   expect(seen.asked.filter((path) => path === "/drop")).toHaveLength(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+// Startup jobs can finish after the screen becomes idle. Exercise that
+// burst explicitly instead of relying on the machine's scheduling speed.
+async function hearJobs(page: Page) {
+  await page.addInitScript(() => {
+    window.EventSource = class extends window.EventSource {
+      constructor(url: string | URL, init?: EventSourceInit) {
+        super(url, init);
+        window.addEventListener("simulate-jobs", () => {
+          for (let i=0; i<5; i++) this.dispatchEvent(new MessageEvent("job", {data:"{}"}));
+        });
+      }
+    };
+  });
+}
+const finishJobs = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event("simulate-jobs")));
+
+test("the knowledge map walks from a dated message to a statement, model link and live decision", async ({ page, seen }) => {
+  await hearJobs(page);
+  await withLauncher(page, "map", async () => {
+    await expect(page).toHaveURL(/\/world$/);
+    const map = page.getByRole("region",{name:"Knowledge map"});
+    const detail = map.getByRole("region",{name:"Selected context"});
+    const select = (name:RegExp) => map.getByRole("button",{name}).first().click({timeout:5000});
+    await expect(map).toBeVisible();
+    await select(/Received message/);
+    await expect(detail).toContainText("one section at a time");
+    await expect(detail).toContainText("demo-mail");
+    await expect(detail).toContainText("14:00");
+    await select(/Statement.*Replied/);
+    await expect(detail).toContainText("When the draft was ready");
+    await expect(detail).toContainText("Your statement");
+    await select(/Reviews.*Cedar/);
+    await expect(detail).toContainText("medium");
+    await expect(detail).toContainText(/assumption/i);
+    await select(/Decision.*section two/);
+    await expect(detail).toContainText(/reply within two days/i, {timeout:120000});
+    await expect(detail.getByRole("link",{name:"Compare choices"})).toBeVisible();
+    await expect(detail).toContainText(/runs · done/, {timeout:120000});
+    // The desktop demo should expose both actions without scrolling inside a panel.
+    const clipped = await detail.evaluate(el => {
+      const edge = el.getBoundingClientRect().bottom;
+      return [...el.querySelectorAll("a")].filter(a=>a.getBoundingClientRect().bottom > edge).map(a=>a.innerText);
+    });
+    expect(clipped).toEqual([]);
+    await expect(map).toContainText("Select a node to show details");
+    for (const line of await detail.locator(".km-outcome").all()) {
+      await expect(line.locator("small")).toHaveCount(1);
+      await expect(line.getByText(/share of runs/i)).toBeVisible();
+      await expect(line.getByText(/80% interval/)).toBeVisible();
+      await expect(line).toContainText(/assumed/i);
+    }
+    const before = seen.asked.filter(u=>u.startsWith("/view/compare/")).length;
+    await finishJobs(page);
+    await page.waitForTimeout(2400);
+    expect(seen.asked.filter(u=>u.startsWith("/view/compare/"))).toHaveLength(before);
+    if (process.env.AGENT_SHOTS) {
+      await page.evaluate(() => document.fonts.ready);
+      for (const theme of ["dark", "light"] as const) {
+        await page.emulateMedia({ colorScheme: theme });
+        await map.screenshot({ path: join(ROOT, "web/shots/live/knowledge-map-" + theme + ".png") });
+      }
+    }
+    await select(/Outcome.*Simulated results/);
+    await expect(detail).toContainText("80% interval", {timeout:120000});
+    await expect(detail.getByRole("link",{name:"Open a run"})).toBeVisible();
+    await detail.getByRole("link",{name:"Compare choices"}).click();
+    await expect(page.locator(".cmp")).toContainText(/within two days/i,{timeout:120000});
+    await page.getByRole("link",{name:"Open map"}).click();
+    await expect(detail).toContainText("Maya");
+    await select(/Walk through/);
+    await expect(detail).toContainText("Could you review");
+    await select(/Next step/);
+    await expect(detail).toContainText("one section at a time");
+    await map.getByRole("searchbox").fill("Packing");
+    await select(/Show Packing time/);
+    await expect(detail).toContainText("Minutes per crate");
+    await page.reload();
+    await expect(detail).toContainText("Packing time");
+    await page.setViewportSize({width:360,height:810});
+    await select(/Adds delay.*Cedar Mill/);
+    await expect(detail).toContainText("strong");
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+    expect(seen.failed).toEqual([]);
+  });
+});
+
+test("a profile labels suggestions separately from evidence and explains the model without starting a simulation", async ({ page, seen }) => {
+  await withLauncher(page, "map", async () => {
+    const writes: string[] = [];
+    page.on("request", r => { if (r.method() === "POST") writes.push(new URL(r.url()).pathname); });
+    const map = page.getByRole("region", { name: "Knowledge map" });
+    await map.getByRole("link", { name: /Open Maya/ }).click({timeout:5000});
+    const insights = page.getByRole("region", { name: "At a glance" });
+    await expect(insights).toContainText("one section at a time");
+    await expect(insights).toContainText("demo-mail");
+    for (const label of ["What we know","What we assume","Why this method","What to check","Next step"]) {
+      await expect(insights.getByText(label,{exact:true})).toBeVisible();
+    }
+    await expect(insights.getByText(/^50% is the starting chance of a reply/i)).toBeVisible();
+    await expect(insights.getByText("Suggestions only · No simulation",{exact:true})).toBeVisible();
+    await insights.getByLabel("My goal").selectOption("check");
+    await expect(insights).toContainText("counterexample");
+    await insights.getByText("How this is modeled").click();
+    await expect(insights).toContainText("people/reply_assumed");
+    await expect(insights).toContainText("50%");
+    await expect(insights).toContainText("Voice");
+    expect(writes).toEqual([]);
+    await page.getByRole("link", { name: "Open map" }).click();
+    await map.getByRole("searchbox").fill("Packing");
+    await map.getByRole("button", { name: /Show Packing time/ }).click();
+    await map.getByRole("link", { name: /Open Packing time/ }).click();
+    await expect(insights).toContainText("Minutes per crate");
+    await expect(insights).toContainText(/measurement/i);
+    await page.setViewportSize({ width: 360, height: 800 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+    expect(seen.failed).toEqual([]);
+  });
+});
+
+test("an agent can propose cited guidance and the reader can change its use without changing the passage", async ({ page, seen }) => {
+  await withLauncher(page, "personal", async (folder) => {
+    const path = join(folder, "Planning.txt");
+    writeFileSync(path, "Discuss deadlines. Ask which date works. Record the answer.");
+    const draft = (passage: string) => execFileSync(BINARY, ["--data", folder, "methods", "draft", path, "--stdin"], {
+      input: JSON.stringify([{passage, kind:"claim", text:"Check the deadline."}]), stdio:["pipe", "pipe", "pipe"]
+    });
+    expect(() => draft("Invented quote.")).toThrow(/passage/);
+    draft("Ask which date works.");
+    await page.goto(new URL("/world?methods=1", page.url()).href);
+    const methods = panel(page,"world","methods");
+    await expect(methods).toBeVisible();
+    await expect(methods).toContainText("Check the deadline.");
+    await methods.getByText("Edit mapping").click();
+    await methods.getByLabel("Map as").selectOption("move");
+    await methods.getByLabel("Working wording").fill("Check which date works first.");
+    await methods.getByLabel("Pack template").selectOption("people/person_ask_them");
+    await methods.getByRole("button", {name:"Accept",exact:true}).click();
+    await expect(methods).toContainText("Choice · people/person_ask_them");
+    await page.reload();
+    await expect(methods).toContainText("Check which date works first.");
+    await methods.getByText("Source passage").click();
+    await expect(methods).toContainText("Ask which date works.");
+    expect(seen.failed).toEqual([]);
+  });
+});
+
+test("changing a decision goal reruns the same choices and shows the selected outcome on reload", async ({ page, seen }) => {
+  await withLauncher(page, "map", async () => {
+    const map = page.getByRole("region", { name: "Knowledge map" });
+    await map.getByRole("button", {name:/Decision.*section two/}).click();
+    await map.getByRole("link", {name:"Compare choices"}).click();
+    await expect(page.locator(".cmp")).toContainText("Yes · share of runs", {timeout:120000});
+    await page.getByText("Change goal", {exact:true}).click({timeout:120000});
+    await page.getByLabel("Desired outcome").selectOption("people/replies_within-v1/no");
+    await expect(page.locator(".cmp")).toContainText("Yes · share of runs");
+    await page.getByRole("button", {name:"Run with this goal"}).click();
+    await expect(page.locator(".cmp")).toContainText("No · share of runs", {timeout:120000});
+    await page.reload();
+    await expect(page.locator(".cmp")).toContainText("No · share of runs");
+    await expect(page.getByRole("button",{name:"I’m taking this"})).toBeVisible();
+    expect(seen.failed).toEqual([]);
+  });
+});
+
+test("fresh measurements prompt review and correcting an assumption leaves a durable before and after", async ({ page, seen }) => {
+  await withLauncher(page, "map", async () => {
+    const notices = page.getByRole("region", { name: "What changed" });
+    const ingest = async (line: string) => {
+      await page.getByRole("link", { name: "Sources", exact:true }).click();
+      await page.locator('[data-panel="sources.inbox"]').waitFor();
+      await page.evaluate(text => {
+        const clipboardData = new DataTransfer();
+        clipboardData.setData("text/plain", text);
+        document.body.dispatchEvent(new ClipboardEvent("paste", {clipboardData, bubbles:true}));
+      }, line);
+      await page.getByLabel(/Place pasted text as/).last().selectOption("record");
+      await expect(page.getByRole("link",{name:"Review in World"}).first()).toBeVisible();
+      await nav(page).filter({hasText:"Today"}).click();
+    };
+    await ingest("Packing time: 25 minutes per crate\nPacking time: 777 minutes per pallet\nCedar Mill: delivery moved to Friday.");
+    await expect(notices).toContainText("20 → 25");
+    await expect(notices).not.toContainText("777");
+    await expect(notices).toContainText("Cedar Mill");
+    await notices.getByRole("link",{name:"Packing time",exact:true}).click();
+    await expect(page.getByRole("region",{name:"At a glance"})).toContainText("best 20");
+    await page.getByText("Review estimate", {exact:true}).click();
+    await expect(page.getByLabel("Best estimate")).toHaveValue("25");
+    await page.getByLabel("Best estimate").fill("24");
+    await page.getByRole("button",{name:"Save estimate"}).click();
+    await expect(page.getByRole("region",{name:"At a glance"})).toContainText("best 24");
+    await page.reload();
+    await expect(page.locator('[data-panel="entity.changes"]')).toContainText("20 → 24");
+    await nav(page).filter({hasText:"Today"}).click();
+    await expect(notices).toContainText("20 → 24");
+    const more=notices.getByText(/more update/);
+    if (await more.isVisible()) await more.click();
+    await notices.getByRole("button",{name:"Mark reviewed"}).click();
+    await expect(notices).toHaveCount(0);
+    await page.reload();
+    await expect(notices).toHaveCount(0);
+    await ingest("Packing time: 39 minutes per crate");
+    await expect(notices).toContainText("24 → 39");
+    await expect(notices).toContainText("Outside the range");
+    expect(seen.failed).toEqual([]);
+  });
+});
+
+test("a supplier relationship can be corrected without changing past runs", async ({ page, seen }) => {
+  await withLauncher(page,"map",async()=>{
+    const map=page.getByRole("region",{name:"Knowledge map"});
+    await map.getByRole("searchbox").fill("Cedar Mill");
+    await map.getByRole("button",{name:/Show Cedar Mill/}).click();
+    await map.getByRole("link",{name:/Open Cedar Mill/}).click();
+    await page.getByText("Review connections",{exact:true}).click({timeout:3000});
+    await page.getByLabel("Strength").selectOption("weak");
+    await page.getByRole("button",{name:"Save connection"}).click();
+    await expect(page.getByRole("region",{name:"Relationship overview"})).toContainText("up weak");
+    await page.reload();
+    await expect(page.locator('[data-panel="entity.changes"]')).toContainText("up strong → up weak");
+    await page.getByRole("link",{name:"Open map"}).click();
+    await map.getByRole("button",{name:/^Show Adds delay.*Packing time/}).click();
+    await expect(map.getByRole("region",{name:"Selected context"})).toContainText("weak");
+    expect(seen.failed).toEqual([]);
+  });
+});
+
+test("updates demo turns a supplier email into a reviewable measurement and back into history", async ({ page, seen }) => {
+  await withLauncher(page, "updates", async () => {
+    const changes = page.getByRole("region", { name: "What changed" });
+    await expect(changes).toContainText("20 → 25");
+    await changes.getByRole("link", { name: "Packing time" }).click();
+    await expect(page.getByRole("region", { name: "At a glance" })).toContainText("25 minutes per crate");
+    await expect(page.getByRole("region", {name:"At a glance"})).toContainText("demo-operations");
+    await page.getByText("Review estimate", { exact: true }).click();
+    await expect(page.getByLabel("Best estimate")).toHaveValue("25");
+    await page.getByLabel("Best estimate").fill("24");
+    await page.getByRole("button", { name: "Save estimate" }).click();
+    await expect(panel(page, "entity", "changes")).toContainText("20 → 24");
+    await page.getByRole("link", { name:"Today",exact:true }).click();
+    await expect(changes).toContainText("20 → 24");
+    expect(seen.failed).toEqual([]);
+  });
+});
+
+test("field demo opens a four-choice simulation for a new kind and checks the original estimate", async ({ page, seen }) => {
+  await withLauncher(page, "field", async folder => {
+    await expect(page.locator("main")).toContainText("Cedar Ridge");
+    await page.getByRole("article").getByRole("link", { name:"Compare choices" }).click();
+    await expect(page.locator(".cmp")).toContainText(/relay window/i, { timeout:120_000 });
+    await expect(page.getByRole("radio")).toHaveCount(4);
+    await expect(page.getByRole("button", {name:"I’m taking this"})).toBeEnabled({ timeout:120_000 });
+    await expect(page.locator(".cmp")).toContainText("80% interval");
+    const firstComparison = page.url();
+    const explanation = page.getByRole("region",{name:"Behind this comparison"});
+    await expect(explanation).toContainText("4 hours");
+    await page.getByRole("link",{name:"Open map"}).click();
+    await page.getByRole("link",{name:/Open Cedar Ridge/}).click();
+    const info = page.getByRole("region",{name:"At a glance"});
+    await expect(info).toContainText("best 4");
+    await expect(info.getByText("What we assume",{exact:true})).toBeVisible();
+    await page.getByRole("link",{name:"Sources",exact:true}).click();
+    await page.locator('[data-panel="sources.inbox"]').waitFor();
+    const log = readFileSync(join(ROOT,"integrations/examples/fieldsite-observation.txt"),"utf8");
+    await page.evaluate(text=>{
+      const clipboardData = new DataTransfer();
+      clipboardData.setData("text/plain", text);
+      document.body.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles:true }));
+    },log);
+    await page.getByLabel(/Place pasted text as/).selectOption("record");
+    await expect(page.getByRole("link",{name:"Review in World"})).toBeVisible();
+    await nav(page).filter({hasText:"Today"}).click();
+    await page.getByRole("region",{name:"What changed"}).getByRole("link",{name:"Cedar Ridge"}).click();
+    await expect(info.getByText(/7 hours per upload/).first()).toBeVisible();
+    await expect(info).toContainText("best 4");
+    await page.getByText("Review estimate",{exact:true}).click();
+    await expect(page.getByLabel("Best estimate")).toHaveValue("7");
+    await page.getByRole("button",{name:"Save estimate"}).click();
+    await expect(info).toContainText("best 7");
+    await expect(panel(page,"entity","changes")).toContainText("4 → 7");
+    const {stdout}=await run(BINARY,["--data",folder,"recommend","Cedar Ridge · Will the upload arrive with seven hours per transfer?","--about","cedar-ridge","--wait","0","--json"]);
+    await page.goto(new URL("/s/"+JSON.parse(stdout).described,page.url()).href);
+    await expect(page.getByRole("button",{name:"I’m taking this"})).toBeEnabled({timeout:120_000});
+    await expect(page.locator(".cmp")).toContainText("80% interval");
+    await expect(page.locator("main")).toContainText("seven hours per transfer");
+    await expect(explanation).toContainText("7 hours");
+    await page.goto(firstComparison);
+    await expect(explanation).toContainText("4 hours");
+    await expect(explanation).not.toContainText("7 hours");
+    expect(seen.failed).toEqual([]);
+  });
+});
+
+test("agent snapshots stay in scope and a new message appears on Today without a reload", async ({ page, seen }) => {
+  await withLauncher(page, "demo", async folder => {
+    // A different, transcript-scoped Maya must not shadow the email handle.
+    const api = async (path:string, data:unknown) => {
+      const r=await page.request.post(new URL(path,page.url()).href,{data});
+      expect(r.ok()).toBeTruthy();
+      return r.json();
+    };
+    await api("/mcp/document",{text:"Maya: No notes yet.\nAlex: Is the form ready?\nMaya: Tomorrow."});
+    const list=await api("/intake",{action:"list"});
+    const duplicate=list.find((d:{input:{name:string}})=>d.input.name==="Maya");
+    expect(duplicate).toBeTruthy();
+    await api("/intake",{action:"confirm",id:duplicate.id});
+    const dir = mkdtempSync(join(tmpdir(), "rehearsal-approved-"));
+    const snapshot = join(dir, "conversation.json");
+    const cli = ["--data", folder, "watch"];
+    const fixture = (file:string) => readFileSync(join(ROOT,"integrations/examples",file),"utf8");
+    writeFileSync(snapshot,fixture("cedar-review.json"));
+    const watcher = spawn(BINARY, [...cli,snapshot,"--source","demo-mail","--account","sam@example.com","--every","1"], {stdio:"ignore"});
+    const link = (name:string) => page.getByRole("link",{name,exact:true}).first().click();
+    try {
+      await link("Sources");
+      const status = page.getByRole("region",{name:"Agent updates"});
+      await expect(status).toContainText("1 snapshot", {timeout:9000});
+      await page.getByText("Use a connector in Claude Code or Codex").click();
+      await page.getByLabel("Import frequency").selectOption("monitor");
+      await checkAgentLinks(page,/schedule.*approval/i);
+      await link("Today");
+      const fresh = JSON.parse(fixture("cedar-rescheduled.json"));
+      fresh.records[2].source_ts = new Date().toISOString().slice(0,19)+"Z";
+      writeFileSync(snapshot+".new",JSON.stringify(fresh));
+      renameSync(snapshot+".new",snapshot);
+      const changed = page.getByRole("region",{name:"What changed"});
+      await expect(changed).toContainText("New message",{timeout:18000});
+      await changed.getByRole("link",{name:"Maya",exact:true}).first().click();
+      await expect(page.getByRole("region",{name:"Relationship overview"})).toContainText("Thursday noon");
+      await link("Sources");
+      await expect(status).toContainText("2 snapshots");
+      await status.getByRole("button",{name:"Stop watching"}).click();
+      await expect(status).toHaveCount(0,{timeout:12000});
+      await expect.poll(()=>watcher.exitCode).toBe(0);
+      expect(seen.failed).toEqual([]);
+    } finally {
+      await run(BINARY,[...cli,"stop"]);
+      rmSync(dir,{recursive:true,force:true});
+    }
+  });
+});
+
+test("For you separates my sent activity from incoming evidence and remembers my priority", async ({page,seen})=>{
+  await withLauncher(page,"demo",async ()=>{
+    const me = page.getByRole("region",{name:"For you"});
+    const focus = me.getByLabel("My priority");
+    await expect(me).toBeVisible();
+    const prior = Number((await me.locator("[data-sent]").getAttribute("data-sent")));
+    await expect(me).toContainText(prior+" sent");
+    await expect(me).toContainText("0 choices");
+    await expect(me).toContainText(/changed assumption for Maya/);
+    await focus.selectOption("review");
+    await expect(me).toContainText("No choices recorded");
+    await page.reload();
+    await expect(focus).toHaveValue("review");
+    const snapshot = JSON.parse(readFileSync(join(ROOT,"integrations/examples/cedar-rescheduled.json"),"utf8"));
+    const sent = {...snapshot.records[0],native_id:"own-follow-up",source_ts:new Date(Date.now()-60000).toISOString().slice(0,19)+"Z",body_text:"Would the map by itself be enough?"};
+    const add = async (record:typeof sent)=>{
+      const result = await page.request.post(new URL("/ingest",page.url()).href, {data:{...snapshot,records:[record]}});
+      expect(result.ok()).toBeTruthy();
+    };
+    await add(snapshot.records[2]);
+    await page.reload();
+    await expect(me.locator("[data-sent]")).toHaveAttribute("data-sent",String(prior));
+    await add(sent);
+    await page.reload();
+    await expect(me.locator("[data-sent]")).toHaveAttribute("data-sent",String(prior+1));
+    await focus.selectOption("follow_up");
+    await expect(me).toContainText(/Maya/);
+    await me.getByRole("link",{name:"Open card"}).click();
+    await expect(page.getByRole("region",{name:"At a glance"})).toContainText("Thursday noon");
+    await nav(page).filter({hasText:"Today"}).click();
+    await expect(focus).toHaveValue("follow_up");
+    await me.getByRole("link",{name:"My connections"}).click({timeout:3000});
+    const context = page.getByRole("region",{name:"Selected context"});
+    await expect(context).toContainText("Your conversations");
+    await page.getByRole("button",{name:"Messages · Maya"}).click();
+    await expect(context).toContainText("2 sent · 2 received");
+    if (process.env.AGENT_SHOTS) {
+      for (const theme of ["dark","light"] as const) {
+        await page.emulateMedia({ colorScheme: theme });
+        await page.locator(".km-workspace").screenshot({path:join(ROOT,"web/shots/live/tour-my-map-"+theme+".png")});
+      }
+    }
+    await expect(context.getByRole("link",{name:/Open Maya/})).toBeVisible();
+    await page.setViewportSize({width:360,height:820});
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+    expect(seen.failed).toEqual([]);
+  });
+});
+
+test("map search selects a suggestion on pointer click", async ({page,browserName}) => {
+  console.log("Search engine",browserName);
+  await withLauncher(page,"map",async()=>{
+    const search=page.getByRole("searchbox",{name:"Find an entity"});
+    await search.fill("Packing");
+    await page.locator(".km-results button").filter({hasText:"Packing time"}).click({timeout:4000});
+    await expect(page.getByRole("region",{name:"Selected context"})).toContainText("Minutes per crate");
+  });
+});
+
+test("map hops keep World mounted and keyboard focus follows the target", async ({page})=>{
+  await withLauncher(page,"map",async()=>{
+    const settings=page.getByRole("button",{name:/Model settings/});
+    await settings.click();
+    await page.locator(".km").evaluate(el=>el.setAttribute("data-mounted","yes"));
+    const search=page.getByRole("searchbox",{name:"Find an entity"});
+    await search.fill("Packing");
+    await search.press("Enter");
+    await expect(page.getByRole("region",{name:"Selected context"})).toContainText("Minutes per crate");
+    await expect(page.locator(".km")).toHaveAttribute("data-mounted","yes");
+    await expect(settings).toHaveAttribute("aria-expanded","true");
+    await expect(page.locator(".km-pin[aria-pressed=true]")).toBeFocused();
+  });
+});
+test("an unknown map id never opens a different card", async ({page,up})=>{
+  await enter(page,up);
+  await page.goto(new URL("/world?focus=missing-card",page.url()).href);
+  await expect(page.locator("main")).toContainText("This card is unavailable");
+  await expect(page.locator(".km-open")).toHaveCount(0);
+});
+test("Sources stops polling an idle file watcher", async ({page,up,seen})=>{
+  await hearJobs(page);
+  await enter(page,up);
+  await page.getByRole("link",{name:"Sources",exact:true}).click();
+  await expect.poll(()=>seen.asked.filter(x=>x==="/agent-watch").length).toBeGreaterThan(0);
+  await page.waitForTimeout(500);
+  const n=seen.asked.filter(x=>x==="/agent-watch").length;
+  await finishJobs(page);
+  await page.waitForTimeout(2400);
+  expect(seen.asked.filter(x=>x==="/agent-watch")).toHaveLength(n);
+});
+test("only the tab carries the pixel stamp",async({page,up})=>{
+  await enter(page,up);
+  const icon=page.locator('head link[rel=icon]');
+  await expect(icon).toHaveAttribute("href",/\.svg$/);
+  const res=await page.request.get(new URL((await icon.getAttribute("href"))!,page.url()).href);
+  expect(res.headers()["content-type"]).toContain("image/svg+xml");
+  expect(await res.text()).toContain("crispEdges");
+  await expect(page.locator('body img[src*="stamp"]')).toHaveCount(0);
+});
+
+test("demo explains an exact model tie inline", async({page})=>{
+  await withLauncher(page,"demo",async()=>{
+    await page.getByRole("article").getByRole("link",{name:"Compare choices"}).click();
+    await expect(page.locator(".cmp")).toContainText(/reply within two days/i,{timeout:120000});
+    await expect(page.getByText(/same reply model/)).toBeVisible();
+    await expect(page.getByRole("status").filter({hasText:"paired runs"})).toContainText("Same score in all 40 paired runs");
+    await page.getByText("How to read these numbers").click();
+    await expect(page.locator(".comparison-guide[open]")).toContainText("99%");
+  });
+});
+
+test("recorded choice stays marked when the user explores other rows",async({page})=>{
+  await withLauncher(page,"demo",async()=>{
+    await page.getByRole("article").getByRole("link",{name:"Compare choices"}).click();
+    const url=page.url();
+    const choices=page.getByRole("radio");
+    await choices.nth(1).check();
+    await page.getByRole("button",{name:"I’m taking this"}).click({timeout:120000});
+    await expect(page).toHaveURL(/ledger/);
+    await page.goto(url);
+    await expect(choices.nth(1)).toBeChecked();
+    await choices.first().check();
+    await expect(choices.nth(1)).toHaveAccessibleName(/Your choice/i);
+    await expect(page.locator(".choice-picker").getByText("Your choice",{exact:true})).toBeVisible();
+    await nav(page).filter({hasText:"Today"}).click();
+    await expect(page.getByRole("region",{name:"For you"}).getByText(/ask them what they think/i).first()).toBeVisible();
+  });
+});
+
+test("a completed comparison labels runs that reached precision", async({page})=>{
+  await withLauncher(page,"demo",async()=>{
+    await page.route(/\/view\/compare\/[^/]+$/, async route=>{
+      const response = await route.fetch();
+      const data = await response.json();
+      if (data.progress) {
+        data.progress.state="done";
+        if (data.shown) delete data.shown.order;
+        data.progress.runs={done:960,asked:960,failed:0,stopped_early:true};
+      }
+      await route.fulfill({response,json:data});
+    });
+    await page.getByRole("article").getByRole("link",{name:"Compare choices"}).click();
+    await expect(page.getByRole("status").filter({hasText:"960"})).toContainText("precision target reached");
+    await expect(page.locator("main")).not.toContainText("stopped early");
+  });
+});
+
+test("Ledger describes a nudge and its evidence without internal IDs",async({page})=>{
+  await withLauncher(page,"demo",async()=>{
+    await page.getByRole("article").getByRole("link",{name:"Compare choices"}).click();
+    await page.getByRole("button",{name:"I’m taking this"}).click({timeout:120000});
+    await expect(panel(page,"ledger","forecasts")).toContainText("Maya");
+    await expect(page.locator("main")).not.toContainText(/advisor\/nudge|Sit-[a-f0-9]+|below the display threshold|\b[0-9a-f]{64}\b/i);
+    await expect(panel(page,"ledger","forecasts")).toContainText(/suggestion/i);
+  });
+});
+
+test("unknown page opens the app with navigation and unknown APIs stay JSON",async({page,up,seen})=>{
+  await enter(page,up);
+  const response = await page.goto(new URL("/old-bookmark",up.origin).href);
+  expect(response?.status()).toBe(404);
+  await expect(page.getByRole("heading",{name:"No such screen"})).toBeVisible();
+  await expect(nav(page).first()).toBeVisible();
+  // Chromium reports the intentional document 404 on the console.
+  if (seen.errors.length) expect(seen.errors.shift()).toMatch(/^Failed to load resource: .*404/);
+  const api=await page.request.get(new URL("/view/nonexistent",up.origin).href,{headers:{Accept:"text/html"}});
+  expect(api.status()).toBe(404);
+  expect((await api.json()).error).toBeTruthy();
+});
+
+test("a missing spot-check reply does not expose a record hash",async({page,up})=>{
+  await enter(page,up);
+  await page.route("**/judge/checks", route=>route.fulfill({json:{checks:[
+    {id:"1",about:"Maya",record:"a".repeat(64),outcome:"yes",outcomes:[]}
+  ]}}));
+  await page.getByRole("link",{name:"Ledger",exact:true}).click();
+  await expect(panel(page,"ledger","judge")).toContainText(/reply unavailable/);
+  await expect(panel(page,"ledger","judge")).not.toContainText("a".repeat(64));
+});
+
+test("the draft and its plan use the completed comparison's reply timing", async ({page})=>{
+  await withLauncher(page,"demo",async()=>{
+    await page.getByRole("article").getByRole("link",{name:"Compare choices"}).click();
+    await expect(page.getByRole("button",{name:"I’m taking this"})).toBeEnabled({timeout:120_000});
+    const table = page.locator(".cmp");
+    const share = await table.locator("tbody tr").first().locator("td").nth(1).locator(".cell b").innerText();
+    const median = await table.locator("tr").filter({hasText:/hours until they reply/i}).locator("td").nth(1).locator("b").innerText();
+    await page.getByRole("link",{name:"Rehearse",exact:true}).click();
+    await page.getByLabel("Your draft").fill("Can you review this by Friday?");
+    await page.getByRole("button",{name:"Practise draft"}).click();
+    const timing = page.locator(".reply-timing summary");
+    await expect(timing).toContainText(share+" of runs");
+    await expect(timing).toContainText("median among replies "+median);
+    await expect(timing).not.toContainText(/expected/i);
+    const plan = page.getByRole("heading",{name:"If-then plan"}).locator("..");
+    await expect(plan).toContainText(/check in.*2 days/i);
+    await expect(plan).toContainText("If Maya hasn’t replied");
+    await expect(plan).toContainText(share+" of runs");
+    await expect(plan).not.toContainText(/expected/i);
+  });
+});
+
+test("a missing subject in a populated World never falls back to Maya", async ({page}) => {
+  await withLauncher(page,"map",async()=>{
+    await expect(page.locator(".km-open")).toContainText("Maya");
+    await page.goto(new URL("/world?focus=missing-card",page.url()).href);
+    await expect(page.getByText("This card is unavailable.",{exact:false})).toBeVisible();
+    await expect(page.locator(".km-open")).toHaveCount(0);
+    await page.getByRole("link",{name:"Open map",exact:true}).click();
+    await expect(page.locator(".km-open")).toContainText("Maya");
+  });
+});
+
+test("a decision I requested stays actionable when delivery groups it for today", async ({page}) => {
+  // Hold the scheduling state fixed so this also runs outside the local batch window.
+  await page.route("**/view/today", async route => {
+    const response = await route.fetch();
+    const data = await response.json();
+    const card = data.cards.find((c: {trigger:string}) => c.trigger === "advisor/described");
+    if (card) {
+      card.verdict = null;
+      data.board.grouped = [{kind:"situation", eligible:true, of:card.id, due:card.deadline}];
+    }
+    await route.fulfill({response,json:data});
+  });
+  await withLauncher(page,"field",async()=>{
+    await expect(page.locator("main")).toContainText("Cedar Ridge");
+    await expect(page.getByRole("article").getByRole("link",{name:"Compare choices"})).toBeVisible();
+    await expect(page.getByText("Grouped for today")).toHaveCount(0);
+  });
+});
+
+test("a late card response cannot steal focus while searching the map", async ({page}) => {
+  await withLauncher(page,"map",async()=>{
+    // Let the launch navigation finish before holding back the next card.
+    await expect(page.locator(".km-open")).toContainText("Maya");
+    let release!: () => void;
+    const ready = new Promise<void>(resolve => { release=resolve; });
+    await page.route("**/view/entity/maya", async route => {
+      await ready;
+      await route.continue();
+    });
+    const started = page.waitForRequest("**/view/entity/maya",{timeout:5000});
+    await page.goto(new URL("/world?focus=maya",page.url()).href);
+    await started;
+    const search = page.getByRole("searchbox",{name:"Find an entity"});
+    await search.fill("Packing");
+    await expect(page.locator(".km-results")).toContainText("Packing time");
+    release();
+    await expect(page.locator(".km-open")).toContainText("Maya");
+    await expect(search).toBeFocused();
+    await page.getByRole("button",{name:"Show Packing time",exact:true}).click({timeout:5000});
+    await expect(page.locator(".km-pin[aria-pressed=true]")).toBeFocused();
+  });
+});
+
+
+test("thin reply evidence offers one scoped conversation without leaking the subject or reading a connector", async ({page}) => {
+  await withLauncher(page,"demo",async()=>{
+    await page.getByRole("article").getByRole("link",{name:"Compare choices"}).click();
+    const why=page.getByRole("region",{name:"Behind this comparison"});
+    await expect(why).toContainText("Gmail, Outlook or Slack",{timeout:30000});
+    const writes:string[]=[];
+    page.on("request",request=>{if(request.method()==="POST") writes.push(new URL(request.url()).pathname);});
+    await why.getByRole("link",{name:"Check one conversation"}).click();
+    await checkAgentLinks(page,/one comparable conversation.*Gmail, Outlook or Slack.*before reading/i);
+    await expect(page.getByLabel("Copy this request to your agent")).not.toHaveValue(/Maya|river survey/i);
+    await expect(page.getByLabel("Import frequency")).toHaveValue("import");
+    expect(writes).toEqual([]);
+  });
+});
+
+test("an assumed duration asks for a dated measurement", async ({page}) => {
+  await withLauncher(page,"field",async()=>{
+    await page.getByRole("article").getByRole("link",{name:"Compare choices"}).click();
+    const why=page.getByRole("region",{name:"Behind this comparison"});
+    await expect(why).toContainText("dated log",{timeout:120000});
+    await expect(why).not.toContainText("Gmail");
+    await why.getByRole("link",{name:"Check a measurement"}).click();
+    await checkAgentLinks(page,/measurement.*units.*before reading/i);
+    await expect(page.getByLabel("Copy this request to your agent")).not.toHaveValue(/Cedar Ridge/i);
+  });
+});
+
+test("a public decision case traces competing hypotheses back to dated sources and accepts corrections", async ({page}) => {
+  await withLauncher(page,"case",async folder=>{
+    const recording=process.env.REHEARSAL_RECORD_DEMOS==="1";
+    const linger=async()=>{if(recording) await page.waitForTimeout(2300);};
+    const map=page.getByRole("region",{name:"Knowledge map"});
+    const detail=map.getByRole("region",{name:"Selected context"});
+    await expect(detail).toContainText("Aster Audio");
+    await expect(detail).toContainText("June 2027");
+    await linger();
+    await map.getByRole("button",{name:/^Supported by.*Design talk/}).click();
+    await expect(detail).toContainText("assumption");
+    await linger();
+    await detail.getByRole("button",{name:"Show Design talk"}).click();
+    await expect(detail).toContainText("12 May 2026");
+    await linger();
+    await page.goBack();
+    await map.getByRole("button",{name:/^Challenged by.*Pilot report/}).click();
+    await linger();
+    await detail.getByRole("button",{name:"Show Pilot report"}).click();
+    await expect(detail).toContainText("September 2026");
+    await linger();
+    await page.goBack();
+    await detail.getByRole("link",{name:/Open One device/}).click();
+    const card=page.getByRole("region",{name:"At a glance"});
+    await expect(card).toContainText("No simulation");
+    await expect(card.getByRole("link",{name:"Review a source"})).toBeVisible();
+    await page.getByText("Review connections",{exact:true}).click();
+    const pilot=page.locator("form.interview").filter({hasText:"Challenged by"});
+    await pilot.getByLabel("Strength").selectOption("weak");
+    await pilot.getByRole("button",{name:"Save connection"}).click();
+    await expect(page.getByText(/Connection updated/).first()).toBeVisible();
+    await linger();
+    await page.reload();
+    await page.getByText("Review connections",{exact:true}).click();
+    await expect(pilot.getByLabel("Strength")).toHaveValue("weak");
+    const {stdout}=await run(BINARY,["--data",folder,"context","one-device"]);
+    expect(new URL(stdout.trim()).pathname).toBe("/world/hypothesis/one-device");
+    await card.getByRole("link",{name:"Review a source"}).click();
+    await checkAgentLinks(page,/hypothesis.*dated source.*alternative explanation/);
+    await linger();
+  });
 });

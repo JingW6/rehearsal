@@ -1,0 +1,45 @@
+{
+  "kinds": [
+    {
+      "name": "Relay",
+      "sentence": "A relay carries survey data from remote stations.",
+      "event": "The relay closes its upload window.",
+      "dependencies": "The number of stations sharing the link",
+      "prediction": "Will the transfer finish before the relay closes?",
+      "source": "Relay log"
+    }
+  ],
+  "entities": [
+    {
+      "mode": "number",
+      "kind": "fieldsite/station",
+      "name": "Cedar Ridge",
+      "sentence": "Cedar Ridge has six hours of relay access to upload its river survey.",
+      "measure": "Hours per upload",
+      "low": 2.5,
+      "best": 4,
+      "high": 7.5,
+      "confidence": 80
+    },
+    {
+      "mode": "thing",
+      "kind": "yours/relay",
+      "name": "North Relay",
+      "sentence": "North Relay shares a link between Cedar Ridge and two other stations.",
+      "event": "Uploads queue behind another station's survey.",
+      "dependencies": "Overlapping upload times",
+      "prediction": "How long does Cedar Ridge wait in the queue?",
+      "source": "North Relay operations log"
+    }
+  ],
+  "links": [
+    {
+      "from": "north-relay",
+      "to": "cedar-ridge",
+      "label": "Adds delay",
+      "sentence": "Sharing North Relay may increase the time Cedar Ridge needs to upload.",
+      "direction": "up",
+      "strength": "medium"
+    }
+  ]
+}

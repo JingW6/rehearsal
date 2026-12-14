@@ -3,6 +3,7 @@ name = "privacy"
 description = "Who and what may be read (each source's marks, whether it is on, and its scope), and what leaves nothing behind: the folder's key, erasure, export, wipe and retention."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

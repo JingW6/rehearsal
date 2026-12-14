@@ -5,6 +5,48 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+test("a new quoted order reaches a four-choice delivery simulation", async ({ page }) => {
+  test.setTimeout(150_000);
+  const data = mkdtempSync(join(tmpdir(), "rehearsal-quote-"));
+  const binary = join(import.meta.dirname, "../../target/debug/rehearsal");
+  const cli = (args: string[], input?: string) =>
+    execFileSync(binary, ["--data", data, ...args], { encoding: "utf8", input });
+  try {
+    for (const [name, kind] of [["Kestrel", "supplier"], ["PO-201", "order"]]) {
+      cli(["intake"], [name + " for the box shipment.", "thing", name, "delivery/" + kind,
+        "Order placed", "Supplier lead time", "Arrival within 14 days", "Quotes", "yes", ""].join("\n"));
+    }
+    cli(["add", join(import.meta.dirname, "../../packs/delivery/fixtures/exports/quotes.csv"),
+      "--as", "delivery/quotes_csv", "--source", "quotes"]);
+    const { described } = JSON.parse(cli(["recommend", "Order the boxes today?", "--about", "po-201", "--wait", "0", "--json"]));
+    await page.goto(cli(["up"]).match(/Open the screens: (\S+)/)![1]);
+    await page.goto(new URL("/s/" + described, page.url()).href);
+    await expect(page.locator(".cmp")).toContainText(/within 14 days/i, { timeout: 120_000 });
+    const take = page.locator('[data-panel="compare.take"]');
+    const choices = take.getByRole("radio");
+    await expect(choices).toHaveCount(4);
+    await expect(take.getByRole("button",{name:"I’m taking this"})).toBeEnabled({timeout:120_000});
+    await expect(page.locator(".cmp")).toContainText("80% interval");
+    await expect(page.locator('[data-panel="compare.trust"]')).not.toContainText(/replies|personal|voice/i);
+    await expect(page.locator('[data-panel="compare.trust"]')).toContainText("PO-201");
+    for (const choice of await choices.all()) {
+      await choice.check();
+      await expect(take.getByRole("button", { name: "I’m taking this" })).toHaveCount(1);
+      await expect(take.getByRole("form")).toHaveAccessibleName((await choice.locator("..").innerText()).trim());
+      await expect(take.getByRole("link", { name: "Rehearse" })).toHaveCount(0);
+    }
+    await expect(take).toContainText(/ask the supplier/i);
+    await expect(take).toContainText(/in a week/i);
+    await take.getByRole("radio",{name:/ask the supplier/i}).check();
+    await take.getByRole("link",{name:"Open the runs"}).click();
+    await expect(page.locator("main")).toContainText(/where the runs went/i);
+    await expect(take.getByRole("link", { name: "Rehearse" })).toHaveCount(0);
+  } finally {
+    cli(["down"]);
+    rmSync(data, { recursive: true, force: true });
+  }
+});
+
 test("model a supplier, review a link and open the estimate from the phone graph", async ({ page }) => {
   const data = mkdtempSync(join(tmpdir(), "rehearsal-world-"));
   const binary = join(import.meta.dirname, "../../target/debug/rehearsal");
@@ -79,7 +121,7 @@ test("model a supplier, review a link and open the estimate from the phone graph
     await target.press("Enter");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Packing time");
     await expect(page.locator("main")).toContainText("Minutes per crate · 8 to 32, best 20");
-    await expect(page.locator("main")).toContainText("assumed");
+    await expect(page.locator("main .gb-assumed:visible").first()).toHaveText("assumed");
     await expect(page.locator("main")).not.toContainText(/Fidelity|Between you|in their own words|enough messages/i);
   } finally {
     cli("down");

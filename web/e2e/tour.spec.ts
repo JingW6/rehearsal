@@ -1,6 +1,21 @@
 import { test, expect } from "@playwright/test";
 import { pathToFileURL } from "node:url";
 import { join } from "node:path";
+import { checkAgentLinks } from "./agentLinks";
+
+test("the offline tour offers a reviewable setup request for either agent", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  const file = pathToFileURL(join(import.meta.dirname, "../../docs/tour.html")).href;
+  await page.goto(file + "?token=never-forward-this");
+  await page.getByRole("link", { name: "Start with an agent" }).click({ timeout: 2500 });
+  await checkAgentLinks(page, /Set up Rehearsal.*Ask before importing anything/);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await page.reload();
+  await checkAgentLinks(page, /compare my first decision/);
+  const card = page.getByRole("link", { name: "Enlarge Maya’s example card" }).locator("img");
+  await expect.poll(() => card.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
+});
 
 test("the offline tour covers the whole loop, with readable examples and working screen links", async ({ page }) => {
   const errors: string[] = [];
@@ -11,7 +26,7 @@ test("the offline tour covers the whole loop, with readable examples and working
   });
   await page.goto(pathToFileURL(join(import.meta.dirname, "../../docs/tour.html")).href);
   const stories = page.getByRole("navigation", { name: "Stories" }).getByRole("link");
-  await expect(stories).toHaveCount(6);
+  await expect(stories).toHaveCount(7);
   for (const width of [1280, 390, 320]) {
     await page.emulateMedia({ colorScheme: width === 390 ? "dark" : "light" });
     await page.setViewportSize({ width, height: 844 });
@@ -32,6 +47,11 @@ test("the offline tour covers the whole loop, with readable examples and working
       }
     }
   }
+  await page.getByRole("navigation",{name:"Stories"}).getByRole("link",{name:"The review"}).click();
+  await page.getByRole("navigation",{name:"Steps"}).getByRole("link",{name:/For you/}).click({timeout:2000});
+  await expect(page.locator("main")).toContainText("My priority");
+  await page.getByRole("navigation",{name:"Steps"}).getByRole("link",{name:/My connections/}).click();
+  await expect(page.locator("main")).toContainText("two sent and two received");
   await page.getByRole("link", { name: "Commands", exact: true }).click();
   await expect(page.locator("main")).toContainText("rehearsal simulate");
   await page.reload();
@@ -44,7 +64,7 @@ test("the offline tour covers the whole loop, with readable examples and working
   await expect(page.locator("main")).toContainText("one section at a time");
   await page.getByRole("link", { name: "How it works" }).click();
   await page.getByRole("button", { name: /Belief/ }).press("Enter");
-  await expect(page.locator("output")).toContainText("next morning");
+  await expect(page.locator("output")).toContainText("one section at a time");
   await page.getByRole("button", { name: /Score/ }).click();
   await expect(page.locator("output")).toContainText("0.1444");
   await page.getByRole("link", { name: /See the example/ }).click();
@@ -93,4 +113,51 @@ test("Monday lets you replay each choice offline and change your mind", async ({
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   expect(await page.locator(".monday").evaluate(el => el.getAnimations({subtree:true}).length)).toBe(0);
   expect(errors).toEqual([]);
+});
+
+test("each story gives one agent request and a result, with sample data only", async ({ page }) => {
+  const file = pathToFileURL(join(import.meta.dirname, "../../docs/tour.html")).href;
+  await page.goto(file + "?token=never-forward-this");
+  for (const [id, goal, result] of [
+    ["thinking", /Cedar Ridge/, /14 of 40/],
+    ["review", /Maya/, /one section at a time/],
+    ["world", /packing/i, /39 minutes/],
+    ["evidence", /earlier reply/, /0\.109/],
+    ["calibration", /calibration/, /29\.7/],
+    ["policy", /policy/, /guidance/i],
+    ["money", /cash buffer/, /6,535\.15/],
+  ] as const) {
+    await page.locator('nav[aria-label="Stories"] a[href="#' + id + '"]').click();
+    await page.getByText("Try this story with an agent", { exact: true }).click({ timeout: 2000 });
+    await checkAgentLinks(page, goal);
+    await expect(page.getByLabel("Copy this request to your agent")).toHaveValue(/invented data/);
+    await page.getByRole("navigation", { name: "Steps" }).getByRole("link").last().click();
+    await expect(page.getByRole("region", { name: "Result" })).toContainText(result);
+  }
+  await page.getByRole("link", { name: "Commands", exact: true }).click();
+  const input = page.getByRole("searchbox", { name: "Find a command" });
+  await input.fill("methods");
+  await expect(page.locator(".commands code:visible")).toHaveCount(2);
+  await input.fill("missing command");
+  await expect(page.getByRole("status")).toContainText("No matches");
+  await input.fill("");
+  await expect(page.locator(".commands code").first()).toBeVisible();
+});
+
+test("the cash replay distinguishes a median ending balance from a dip during the year", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 760 });
+  await page.goto(pathToFileURL(join(import.meta.dirname, "../../docs/tour.html")).href + "#money");
+  const choose = page.getByLabel("Compare a sample choice");
+  const result = page.getByRole("status");
+  await expect(choose).toBeVisible({ timeout: 2000 });
+  for (const [label, median, risk] of [
+    ["Spend $250 less each month", "$7,041", "55.2%"],
+    ["Ask first", "$4,014", "88.6%"],
+    ["Do nothing", "$4,204", "90%"],
+  ]) {
+    await choose.selectOption({ label });
+    await expect(result).toContainText(median);
+    await expect(result).toContainText(risk);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });

@@ -134,6 +134,52 @@ fn record(db: &Db, id: &str, fields: &[(&str, &str)]) {
 }
 
 #[test]
+fn both_sides_of_a_direct_exchange_count_but_not_the_owner_or_a_group_copy() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::create(dir.path()).unwrap();
+    for (id, to) in [
+        ("sent", vec!["rae@example.org"]),
+        ("group", vec!["rae@example.org", "tom@example.org"]),
+    ] {
+        let mut e = Event::draft(
+            "message",
+            Time(10),
+            vec![],
+            [
+                ("sender_id".into(), Value::Text("me@example.org".into())),
+                ("is_from_self".into(), Value::Bool(true)),
+                (
+                    "recipients".into(),
+                    Value::Text(json!({"to":to,"cc":[]}).to_string()),
+                ),
+                ("source".into(), Value::Text("mail".into())),
+            ]
+            .into(),
+        );
+        e.id = id.into();
+        e.recorded_at = Time(10);
+        e.content_key = Some(id.into());
+        db.append(LogId::Observed, Time(10), &[Row::Event(e)], None)
+            .unwrap();
+    }
+    record(
+        &db,
+        "reply",
+        &[("sender_id", "rae@example.org"), ("source", "mail")],
+    );
+    record(&db, "other", &[("sender_id", "tom@example.org")]);
+    // Voice numbering starts over in each recording.
+    for id in ["meeting:abc", "meeting:def"] {
+        record(&db, id, &[("sender_id", "speaker 1"), ("thread_id", id)]);
+    }
+    let items = open(&db).discover().unwrap();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].input.from, "rae@example.org");
+    assert_eq!(items[0].count, 2);
+    assert_eq!(items[0].sources, ["mail"]);
+}
+
+#[test]
 fn recurrence_counts_once_per_record_and_ignore_survives_reopen() {
     let dir = tempfile::tempdir().unwrap();
     let db = Db::create(dir.path()).unwrap();

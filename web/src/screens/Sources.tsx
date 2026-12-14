@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import type { DataHome, InboxAnswers, InboxRoute, Panel as PanelState, SourcesView } from "../view";
-import { isLive, pick, useView } from "../data/source";
+import { isLive, pick, served, useView } from "../data/source";
 import { Frame } from "../app/App";
+import { Link } from "../app/Link";
 import { Btn, Head } from "../app/common";
 import { Panel } from "../parts/Panel";
 import { StateBadge } from "../parts/Badge";
@@ -9,6 +10,9 @@ import { Table } from "../parts/Table";
 import { connectors, LiveSource } from "./LiveSource";
 import { Figures } from "../parts/Lists";
 import { AskTwice, post, useErase, type Asked } from "./erase";
+import { useRemote } from "./decision/shared";
+import { useLocation } from "../app/router";
+import { AgentRequest } from "../parts/AgentRequest";
 
 /**
  * Served live (package 6.3): export and a snapshot are one click each. Delete asks the
@@ -180,6 +184,7 @@ function isMail(file: File) {
 const exportsByName = [".mbox", ".pst", ".ics", ".ofx", ".qfx", ".beancount", ".journal", ".hledger", ".ledger", ".pdf"];
 
 async function dropFile(f: File, addresses: string): Promise<string> {
+  if (/\.(txt|md)$/i.test(f.name)) return toInbox(f);
   if (!exportsByName.some((ext) => f.name.toLowerCase().endsWith(ext))) {
     return `${f.name} was not imported. Drop it in the Inbox to check its contents and review the receipt.`;
   }
@@ -260,13 +265,41 @@ function Answers({ id, name, a, busy, run }: { id: string; name: string; a: Inbo
   );
 }
 
+const watching = (v:{state:string})=>v.state!=="stopped";
+function WatchStatus() {
+  const {data, post, busy, notice} = useRemote<{state:string; snapshots:number}>("/agent-watch",true,watching);
+  if (!data || data.state==="stopped") return null;
+  const info: Record<string,string> = {
+    watching: "Watching one approved file",
+    waiting: "Waiting for the first export",
+    starting: "Starting local file watch",
+    stopping: "Stopping local file watch",
+    error: "Could not read the snapshot. Check its format, account and source.",
+    paused: "Paused. Check whether the source is enabled and in scope.",
+  };
+  return <section aria-label="Agent updates" className="review-next">
+    <div>
+      <b>{info[data.state]}</b>
+      <p>{data.snapshots} {data.snapshots===1 ? "snapshot" : "snapshots"} processed. The agent controls when the file refreshes.</p>
+      <small>Stopping here stops the local reader. Cancel any scheduled exports with your agent.</small>
+      {notice}
+    </div>
+    <button type="button" className="btn" disabled={busy || data.state==="stopping"} onClick={()=>void post("/agent-watch/stop")}>Stop watching</button>
+  </section>
+}
+
 export function Sources({ which }: { which: string }) {
   const vs = useView<SourcesView>("sources", undefined, which);
   const p = <T,>(f: (v: SourcesView) => PanelState<T>) => pick(vs, f);
   const live = isLive();
+  const review = live && vs.status === "ready" && vs.view.panels.sources.status === "ready" &&
+    vs.view.panels.sources.data.rows.some(r => /[1-9]/.test(r.records)) && served("world");
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [over, setOver] = useState(false);
+  const requested = new URLSearchParams(useLocation().search).get("need");
+  const need = requested === "conversation" || requested === "measurement" || requested === "evidence" ? requested : undefined;
+  const [frequency, setFrequency] = useState<"import" | "monitor">("import");
   const [kind, choose] = useState<keyof typeof connectors>("file");
   const [adding, add] = useState(false);
   const chooser = useRef<HTMLInputElement>(null);
@@ -343,7 +376,7 @@ export function Sources({ which }: { which: string }) {
                   value={kind} onChange={(e) => { choose(e.target.value as keyof typeof connectors); add(false); }}>
                   {Object.entries(connectors).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
                 </select>
-                <button className="btn btn-p" type="button" disabled={busy}
+                <button className={review ? "btn" : "btn btn-p"} type="button" disabled={busy}
                   onClick={() => kind === "file" ? chooser.current?.click() : add(true)}>
                   Add a source
                 </button>
@@ -352,7 +385,7 @@ export function Sources({ which }: { which: string }) {
                   type="file"
                   hidden
                   multiple
-                  accept={exportsByName.join(",")}
+                  accept={[...exportsByName, ".txt", ".md"].join(",")}
                   aria-label="An export file to add"
                   onChange={(e) => {
                     files(e.currentTarget.files);
@@ -372,14 +405,32 @@ export function Sources({ which }: { which: string }) {
         </p>
       )}
       <div className="stack">
+        {review && (
+          <div className="review-next">
+            <div><b>What did the import reveal?</b><p>Review recurring contacts and see how your conversations connect. You decide who to add.</p></div>
+            <Link className="btn btn-p" href="/world">Review in World</Link>
+          </div>
+        )}
+        {live && <WatchStatus />}
         {live && (
-          <details className="agent-import">
+          <details className="agent-import" open={!!need}>
             <summary>Use a connector in Claude Code or Codex</summary>
-            <p>For a one-time import, ask your agent in this checkout. It reads through a connector you’ve already enabled and passes only the selected records to Rehearsal. Your sign-in stays with the agent.</p>
-            <label htmlFor="agent-request">Copy this request to your agent</label>
-            <textarea id="agent-request" readOnly rows={4} onFocus={(event) => event.currentTarget.select()}
-              value="Help me import a conversation into Rehearsal. Ask which connector, account, person and folder to use. Read only our messages from the last 7 days. Show the scope before importing. Draft the people, projects and links for my review in World." />
-            <p>Check the record count here. In <b>World → Add something</b>, confirm the entities before drawing a link. Sensitive sources block agent hand-off.</p>
+            <label>Import frequency
+              <select className="btn" value={frequency} onChange={e=>setFrequency(e.target.value === "monitor" ? "monitor" : "import")}>
+                <option value="import">Once</option><option value="monitor">Keep updated</option>
+              </select>
+            </label>
+            <p>{frequency === "monitor"
+              ? "Rehearsal watches one local file. Your agent needs permission and a scheduler to refresh it automatically."
+              : need === "conversation"
+                ? "Choose one thread. Use an existing connector or connect Gmail, Outlook or Slack with Add a source. A transcript also works."
+                : need === "measurement"
+                  ? "Use one log entry with its date and units. You can also paste it below as a record."
+                  : need === "evidence"
+                    ? "Use one dated example or an excerpt with a page reference. Keep the interpretation separate from the original."
+                    : "Your agent reads the approved records through its connector. Your sign-in stays with the agent."}</p>
+            <AgentRequest task={frequency === "monitor" ? frequency : need ?? "import"} />
+            <p>After import, review suggestions in <b>World</b>. Sensitive sources block agent hand-off.</p>
           </details>
         )}
         <Panel id="sources.sources" title="Sources" headless flush panel={p((v) => v.panels.sources)} isEmpty={(d) => d.rows.length === 0} empty={live ? "No source yet. Choose Add a source to connect an account or import an export file." : "No source is connected. Add one, or drop an export into the inbox."}>
@@ -436,7 +487,7 @@ export function Sources({ which }: { which: string }) {
             ) : live ? (
               <>
                 <div className="inbox-import">
-                  <p>Drop a file here to see its receipt. Paste outside a field to add text or fetch a public link once.</p>
+                  <p>Choose a text file, drop it here or paste a transcript. Select <b>record</b> if asked. Repeated speaker labels like “Maya: …” can suggest people. Pasting a public link fetches it once.</p>
                   <p><b>Export file</b> imports {exportsByName.join(", ")} directly. Only unrestricted sources keep a copy in the inbox folder.</p>
                   <div className="actions">
                     <label htmlFor="mail-addresses">Your email addresses</label>

@@ -65,11 +65,12 @@ fn up(ctx: &Context, args: &[String]) -> ExitCode {
     }
     let root = &ctx.data;
     // Package 6.3: a folder whose key is gone opens again with its recovery phrase.
-    if folder::lock_is_free(root) && privacy::keys::is_locked(root) {
-        if let Err(why) = restore_key(root) {
-            eprintln!("rehearsal up: {why}");
-            return ExitCode::FAILURE;
-        }
+    if folder::lock_is_free(root)
+        && privacy::keys::is_locked(root)
+        && let Err(why) = restore_key(root)
+    {
+        eprintln!("rehearsal up: {why}");
+        return ExitCode::FAILURE;
     }
     let deadline = Instant::now() + READY_WAIT;
     loop {

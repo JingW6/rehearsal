@@ -1,9 +1,14 @@
+import { ForYou, type Personal } from "./ForYou";
+import { Thinking } from "./Thinking";
+import { Pixel } from "../../parts/Pixel";
+import { NextDecision } from "../Connections";
 import { useRef, useState } from "react";
 import { Frame } from "../../app/App";
 import { Head, SettingsLinks } from "../../app/common";
 import { Link } from "../../app/Link";
 import { Card } from "../../parts/Panel";
 import { CountedList } from "../../parts/CountedList";
+import { AgentRequest } from "../../parts/AgentRequest";
 import { Figures, Swatch } from "../../parts/Lists";
 import {
   type Base,
@@ -15,8 +20,8 @@ import {
   series,
   sentence,
   rationale,
+  simulationNote,
   fidelityReason,
-  practise,
   Pick,
   Screen,
   Section,
@@ -24,10 +29,10 @@ import {
 } from "./shared";
 
 type Situation = {
+  canRehearse: boolean;
   id: string;
   text: string;
   subject: string;
-  canRehearse: boolean;
   trigger: string;
   record?: string;
   quote?: string;
@@ -69,10 +74,12 @@ type Check = {
     changes?: { reason: string; change: { to: string; fields?: string[]; prompt?: string; instructions?: string }; state: string };
   };
 };
-type TodayData = Base & {
+export type TodayData = Base & {
+  personal?: Personal;
   cards: Situation[];
   titles: Record<string, string>;
   people: string[];
+  hasRecords?: boolean;
   starters: {
     subjects: Record<string, { name: string | null; kind: string }>;
     examples: Record<string, string[]>;
@@ -96,6 +103,7 @@ type TodayData = Base & {
   calibration?: number;
   baseline?: [string, number];
   corrected: string[];
+  updates?: Update[];
 };
 const party = (p: Party) => p.handle || p.entity || p.label || "You";
 function Items({ items, incoming = false }: { items: Item[]; incoming?: boolean }) {
@@ -215,15 +223,33 @@ function SituationFields({ people, starters }: Pick<TodayData, "people" | "start
   );
 }
 
+type Update = {token:string;entity:string;kind:string;name:string;reason:string;detail:string;at:string};
+function Changes({updates,busy,mark}:{updates:Update[];busy:boolean;mark:(ids:string[])=>void}) {
+  const [all,showAll] = useState(false);
+  const line=(n:Update) => <div className="update-row" key={n.token}>
+    <span className="update-reason" data-urgent={n.reason==="Outside the range"}>{n.reason}</span>
+    <div>
+      <Link href={"/world/"+key(n.kind)+"/"+key(n.entity)}>{n.name}</Link> <small> · {date(n.at)}</small>
+      <p>{n.detail}</p>
+    </div>
+  </div>;
+  return <section className="updates" aria-label="What changed">
+    <header><h2>What changed</h2><button className="btn btn-s" disabled={busy} onClick={()=>mark(updates.slice(0, all ? updates.length : 3).map(n=>n.token))}>Mark reviewed</button></header>
+    <div aria-live="polite">{updates.slice(0,3).map(line)}</div>
+    {updates.length>3 && <details onToggle={e=>showAll(e.currentTarget.open)}><summary>{updates.length-3} more {updates.length===4 ? "update" : "updates"}</summary>{updates.slice(3).map(line)}</details>}
+    <small>Last seven days · Review a source on the card. Marking as reviewed leaves the model unchanged.</small>
+  </section>
+}
+
 export function LiveToday() {
   const { vs, data: v, busy, post, notice } = useRemote<TodayData>("/view/today");
   const [describe, open] = useState(() => new URLSearchParams(location.search).has("describe"));
   const [newId, added] = useState("");
   const board = v?.board;
-  const grouped = board?.grouped ?? [];
   // The delivery schedule controls unsolicited suggestions. Keep a question
   // the user just asked visible while its simulation runs, even between batches.
   const described = new Set(v?.cards.filter((c) => c.trigger === "advisor/described").map((c) => c.id));
+  const grouped = board?.grouped.filter((n) => n.kind !== "situation" || !described.has(n.of)) ?? [];
   const later = board?.later.filter((n) => n.kind === "situation" && n.eligible && !described.has(n.of)) ?? [];
   const missed = board?.missed ?? [];
   const held = v?.cards.filter((c) => c.verdict?.shown === "held_back") ?? [];
@@ -238,18 +264,25 @@ export function LiveToday() {
     return (
       <Frame vs={vs} title="Today">
         <Head title="Today" summary="Compare your options and practise a message before you decide." />
-        <Section id="today.situations" title="Your first decision" note="No import needed">
+        <Section id="today.situations" title="Your first decision" note="You choose what to share">
           <ol className="first-steps">
-            <li><b>Add a person</b>Describe one exchange in World. Review the draft and confirm it.</li>
-            <li><b>Describe a situation</b>Write one question, such as “Should I ask for a review today?”</li>
-            <li><b>Compare choices</b>See how each option plays out. Practise a draft without sending it.</li>
+            <li><Pixel icon="mail" /><b>Bring one conversation</b>Choose one Gmail, Outlook or Slack thread, a transcript or an export.</li>
+            <li><Pixel icon="map" /><b>Review the people</b>Check who appears, what they discussed and how they connect.</li>
+            <li><Pixel icon="compare" /><b>Compare choices</b>Try a follow-up, ask first or wait. Nothing is sent.</li>
           </ol>
           <div className="actions">
-            <Link className="btn btn-p" href="/world?add=person">Add a person</Link>
-            <Link className="btn" href="/sources">Add a source</Link>
-            <Link href="/world">Model a project or a number</Link>
+            {v.hasRecords ? <Link className="btn btn-p" href="/world">Review in World</Link> :
+              <Link className="btn btn-p" href="/sources">Add a source</Link>}
+            <span className="src">No records to share? <Link href="/world?add=person">Add a person</Link></span>
           </div>
+          <details className="agent-import">
+            <summary>Start intake with an agent</summary>
+            <p>Give your agent a file or choose a connected source. You can also start from a short description.</p>
+            <AgentRequest task="intake" />
+          </details>
         </Section>
+        {v.hasRecords && <ForYou v={v} visible={[]} busy={busy} save={goal=>void post("/decision/priority",goal)} />}
+        <Thinking />
         <details className="note">
           <summary>Settings for Today</summary>
           <SettingsLinks settings={v.settings} />
@@ -257,6 +290,9 @@ export function LiveToday() {
       </Frame>
     );
   }
+  const subject = v?.people.length === 1 ? v.people[0] : undefined;
+  const starter = subject && v?.starters.subjects[subject];
+  const suggest = subject && starter && starter.kind === "people/person" && !v?.cards.length && !describe;
   const action = (
     <>
       <button
@@ -268,7 +304,7 @@ export function LiveToday() {
       >
         Sync now
       </button>
-      <button className="btn btn-p" onClick={() => open(!describe)} aria-expanded={describe}>
+      <button className={suggest ? "btn" : "btn btn-p"} onClick={() => open(!describe)} aria-expanded={describe}>
         Describe a situation
       </button>
     </>
@@ -280,7 +316,7 @@ export function LiveToday() {
         <span className="tag">Decide by {date(s.deadline)}</span>
       </div>
       <p className="sit-why" data-why="">
-        {sentence(s.subject)} · {s.trigger === "advisor/described" ? "Described by you" : "Surfaced by " + pretty(s.trigger)}
+        {v?.starters.subjects[s.subject]?.name ?? sentence(s.subject)} · {s.trigger === "advisor/described" ? "Described by you" : "Surfaced by " + pretty(s.trigger)}
         {s.quote
           ? s.quote !== s.text && (
               <>
@@ -298,23 +334,19 @@ export function LiveToday() {
               {sentence(c.about)}
             </div>
             <p>{rationale(c)}</p>
-            {s.canRehearse && c.role !== "do_nothing" && (
-              <Link className="btn btn-s" href={practise(s.subject, s.id, c)}>
-                Rehearse
-              </Link>
-            )}
           </div>
         ))}
       </div>
       <p className="sit-why">
-        <Pick verdict={s.verdict} choices={s.choices} />
-        {s.note && s.note !== s.verdict?.why && " · " + s.note}
+        {(s.verdict || !s.note) && <Pick verdict={s.verdict} choices={s.choices} />}
+        {s.note && s.note !== s.verdict?.why && (s.verdict ? " · " : "") + simulationNote(s.note)}
       </p>
       {s.asked && <p>Which choice did your message carry out? Choose it in Compare.</p>}
       <div className="sit-foot">
         <button disabled={busy} className="btn btn-s" onClick={() => post("/situations/" + key(s.id) + "/dismiss")}>
           Dismiss
         </button>
+        <Link href={"/world?focus=" + key(s.subject)}>Open map</Link>
         <Link className="btn btn-p" href={"/s/" + key(s.id)}>
           Compare choices
         </Link>
@@ -352,6 +384,8 @@ export function LiveToday() {
       {v && board && (
         <div className="cols">
           <div className="stack">
+            <ForYou v={v} visible={[...cards, ...held]} busy={busy} save={goal=>void post("/decision/priority",goal)} />
+            {!!v.updates?.length && <Changes updates={v.updates} busy={busy} mark={ids=>void post("/decision/seen",ids)} />}
             {describe &&
               (v.people.length === 0 ? (
                 <div className="interview">
@@ -395,7 +429,8 @@ export function LiveToday() {
                 </form>
               ))}
             {(cards.length > 0 || (!held.length && !describe)) && (
-              <Section id="today.situations" title="Situations" bare empty={!cards.length ? "No situation needs a decision today." : undefined}>
+              <Section id="today.situations" title="Situations" bare empty={!cards.length && !suggest ? "No situation needs a decision today." : undefined}>
+                {suggest && <NextDecision id={subject} name={starter.name ?? sentence(subject)} />}
                 {cards.map(card)}
               </Section>
             )}
@@ -425,7 +460,7 @@ export function LiveToday() {
               </CountedList>
             </Section>
             <Section id="today.actions" title="Action items" note="From your records">
-              <div className="ai2">
+              <div id="my-actions" className="ai2">
                 <div>
                   <h3 className="ai-h">You owe</h3>
                   <Items items={v.items.you_owe} />

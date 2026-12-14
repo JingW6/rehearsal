@@ -1,0 +1,89 @@
+[
+  {
+    "seed": 17,
+    "run": 0,
+    "events": [
+      {
+        "id": "run0-0",
+        "type": "fieldsite/started",
+        "at": "2026-10-03T08:00:00Z",
+        "recorded_at": "2026-10-03T08:00:00Z",
+        "entities": [
+          "cedar-ridge"
+        ]
+      },
+      {
+        "id": "run0-1",
+        "type": "fieldsite/received",
+        "at": "2026-10-03T13:32:11Z",
+        "recorded_at": "2026-10-03T08:00:00Z",
+        "entities": [
+          "cedar-ridge"
+        ]
+      }
+    ]
+  },
+  {
+    "seed": 17,
+    "run": 1,
+    "events": [
+      {
+        "id": "run1-0",
+        "type": "fieldsite/started",
+        "at": "2026-10-03T08:00:00Z",
+        "recorded_at": "2026-10-03T08:00:00Z",
+        "entities": [
+          "cedar-ridge"
+        ]
+      },
+      {
+        "id": "run1-1",
+        "type": "fieldsite/received",
+        "at": "2026-10-03T10:24:22Z",
+        "recorded_at": "2026-10-03T08:00:00Z",
+        "entities": [
+          "cedar-ridge"
+        ]
+      }
+    ]
+  },
+  {
+    "seed": 17,
+    "run": 2,
+    "events": [
+      {
+        "id": "run2-0",
+        "type": "fieldsite/started",
+        "at": "2026-10-03T08:00:00Z",
+        "recorded_at": "2026-10-03T08:00:00Z",
+        "entities": [
+          "cedar-ridge"
+        ]
+      }
+    ]
+  },
+  {
+    "seed": 17,
+    "run": 3,
+    "events": [
+      {
+        "id": "run3-0",
+        "type": "fieldsite/started",
+        "at": "2026-10-03T08:00:00Z",
+        "recorded_at": "2026-10-03T08:00:00Z",
+        "entities": [
+          "cedar-ridge"
+        ]
+      },
+      {
+        "id": "run3-1",
+        "type": "fieldsite/received",
+        "at": "2026-10-03T09:34:14Z",
+        "recorded_at": "2026-10-03T08:00:00Z",
+        "entities": [
+          "cedar-ridge"
+        ]
+      }
+    ]
+  }
+]

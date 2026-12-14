@@ -375,3 +375,141 @@ fn world_reroutes_links_from_the_merged_entity_until_undo() {
     );
     running.stop();
 }
+
+#[test]
+fn opening_world_and_listing_drafts_never_wait_for_a_model() {
+    use kernel::api::{LogId, Row, Store};
+    use kernel::nouns::Event;
+    let root = folder("intake-no-network");
+    let running = start_with(
+        &root,
+        vec![server::intake_routes::routes_with::<
+            server::local_model::Records,
+        >(ContextItems::Absent)],
+        vec![],
+    );
+    let shared = running.shared();
+    let now = shared.now();
+    for id in ["first", "second"] {
+        let mut event = Event::draft(
+            "purchase",
+            now,
+            vec![],
+            [
+                (
+                    "merchant".into(),
+                    kernel::nouns::Value::Text("Paper Moon".into()),
+                ),
+                (
+                    "source".into(),
+                    kernel::nouns::Value::Text("personal".into()),
+                ),
+            ]
+            .into(),
+        );
+        event.id = id.into();
+        event.recorded_at = now;
+        event.content_key = Some(id.into());
+        shared
+            .db()
+            .append(LogId::Observed, now, &[Row::Event(event)], None)
+            .unwrap();
+    }
+    let cfg = root.join("local-model.json");
+    fs::write(&cfg, r#"{"model":"x","port":1,"unknown":1}"#).unwrap();
+    let malformed = send_json(running.info(), "GET", "/view/world", &Value::Null).0;
+    let blocked = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    blocked.set_nonblocking(true).unwrap();
+    fs::write(
+        cfg,
+        json!({"model":"test","port":blocked.local_addr().unwrap().port(),"allow_records":true})
+            .to_string(),
+    )
+    .unwrap();
+    let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let stop = done.clone();
+    let t = std::thread::spawn(move || {
+        let mut connections = 0;
+        while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+            if let Ok((stream, _)) = blocked.accept() {
+                connections += 1;
+                drop(stream)
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        connections
+    });
+    let world = send_json(running.info(), "GET", "/view/world", &Value::Null);
+    let listing = send_json(running.info(), "POST", "/intake", &json!({"action":"list"}));
+    done.store(true, std::sync::atomic::Ordering::Relaxed);
+    assert_eq!(
+        (malformed, world.0, listing.0, t.join().unwrap()),
+        (200, 200, 200, 0)
+    );
+    assert!(listing.1.to_string().contains("Paper Moon"));
+    running.stop();
+}
+
+#[test]
+fn attention_reads_only_the_latest_512_record_candidates() {
+    use kernel::api::{LogId, Row, Store};
+    use kernel::nouns::Event;
+    let root = folder("intake-window");
+    let running = start_with(
+        &root,
+        vec![server::intake_routes::routes(ContextItems::Absent)],
+        vec![],
+    );
+    let input = json!({"mode":"thing","name":"Juniper","kind":"vendor","sentence":"A supplier.",
+        "answers":["The price changes","The order size","How often will we reorder?","personal"]});
+    let (status, d) = send_json(
+        running.info(),
+        "POST",
+        "/intake",
+        &json!({"action":"draft","input":input}),
+    );
+    assert_eq!(status, 200, "{d}");
+    assert_eq!(
+        send_json(
+            running.info(),
+            "POST",
+            "/intake",
+            &json!({"action":"confirm","id":d["id"]})
+        )
+        .0,
+        200
+    );
+    let shared = running.shared();
+    let now = shared.now();
+    let rows: Vec<_> = (0..513)
+        .map(|n| {
+            let line = if n == 0 {
+                "Juniper: outdated".into()
+            } else {
+                format!("Other: {n}")
+            };
+            let mut event = Event::draft(
+                "document",
+                now,
+                vec![],
+                [("body_text".into(), kernel::nouns::Value::Text(line))].into(),
+            );
+            event.id = kernel::nouns::EventId::new(format!("record-{n}"));
+            event.recorded_at = now;
+            event.content_key = Some(format!("record-{n}").into());
+            Row::Event(event)
+        })
+        .collect();
+    shared
+        .db()
+        .append(LogId::Observed, now, &rows, None)
+        .unwrap();
+    let (code, card) = send_json(running.info(), "GET", "/view/entity/juniper", &Value::Null);
+    assert_eq!(code, 200, "{card}");
+    assert!(
+        card["overview"]["update"].is_null(),
+        "{}",
+        card["overview"]["update"]
+    );
+    running.stop();
+}

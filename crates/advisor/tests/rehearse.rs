@@ -676,3 +676,24 @@ fn build_8_ask_about_answers_from_the_card_and_its_records_the_same_in_either_mo
         Err(Error::Invalid(_))
     ));
 }
+
+#[test]
+fn standalone_practice_reports_timing_without_predicting_a_reply() {
+    let db = folder("practice-timing");
+    let w = world();
+    let r = Rehearse::open(&db, &w, None).unwrap();
+    let shown = r.start(&start("cal", DRAFTS[0]), at(0)).unwrap();
+    practice_only(&shown);
+    let timing = serde_json::to_value(&shown.turns[0].timing).unwrap();
+    let line = timing["summary"].as_str().unwrap_or_default();
+    assert!(
+        line.contains("% of runs") && line.contains("median among replies"),
+        "{timing}"
+    );
+    assert!(
+        timing["basis"]
+            .as_str()
+            .unwrap()
+            .contains("separate timing")
+    );
+}

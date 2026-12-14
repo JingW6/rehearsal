@@ -85,6 +85,32 @@ pub(crate) struct Kept {
     pub said: Vec<Said>,
 }
 
+/// Only the reviewed numeric range belongs in the run plan. The intake
+/// tables are optional, and the rest of a card can contain private text.
+pub(super) fn estimate(
+    db: &Db,
+    subject: &str,
+) -> Result<Option<kernel::schema::AssumedRange>, Error> {
+    let range: Option<String> = db.read_sql(|c| {
+        if !c.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='intake_versions')",
+            [],
+            |r| r.get::<_, bool>(0),
+        )? {
+            return Ok(None);
+        }
+        c.query_row(
+            "SELECT json_extract(body,'$.range') FROM intake_versions
+            WHERE object='entity:'||? ORDER BY seq DESC LIMIT 1",
+            [subject],
+            |r| r.get(0),
+        )
+        .optional()
+        .map(Option::flatten)
+    })?;
+    Ok(range.map(|r| serde_json::from_str(&r)).transpose()?)
+}
+
 pub(crate) fn create(db: &Db, job: &str, plan: &Plan, now: Time) -> Result<(), Error> {
     let plan = serde_json::to_string(plan)?;
     Ok(db.write_sql(|tx| {

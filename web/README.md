@@ -1,6 +1,6 @@
 # Rehearsal screens
 
-[Run the demo](../README.md#quickstart) to use the real app with invented data. [Open the six stories](../docs/tour.html) from the checkout to explore screenshots and commands without installing anything.
+[Run the demo](../README.md#quickstart) to use the real app with invented data. [Open the seven stories](../docs/tour.html) from the checkout to explore screenshots and commands without installing anything.
 
 | Mode | What you see |
 |---|---|
@@ -16,9 +16,20 @@ On a new folder, **Today → Add a person** opens a person interview in **World*
 | Design decision | Reason | Check |
 |---|---|---|
 | Show a single primary action on an empty Today. Keep settings under a disclosure. | [Carbon’s empty states](https://carbondesignsystem.com/patterns/empty-states-pattern/) and [NN/g on progressive disclosure](https://www.nngroup.com/articles/progressive-disclosure/) guide the first step and placement of optional controls. | [First launch, keyboard, phone and reload](e2e/first.live.spec.ts) |
+| Start from a conversation, check the evidence and explore one choice at a time. | A shared transcript shows participation. A typed link or claim needs review. The person’s card keeps the supporting excerpts and editable statements together. | [Mail import, transcript speakers, corrections and choice controls](e2e/discover.live.spec.ts) |
 | Show the actual names of both ends of a relationship before confirming it. Keep a saved draft available after refresh. | People need to recognise and correct what they entered. See [GOV.UK on reviewing answers](https://design-system.service.gov.uk/patterns/check-answers/). | [Supplier, numeric estimate and link](e2e/world.live.spec.ts) |
 | Pair the graph with linked names, and each tour image with text explaining the result. | [W3C guidance on complex images](https://www.w3.org/WAI/tutorials/images/complex/) calls for an accessible account of relationships and values. | [Offline stories at 320, 390 and 1,280 px](e2e/tour.spec.ts) |
 | Explain an unrankable set of choices immediately. Keep practice on people’s cards. | A missing shared outcome cannot turn into a result by waiting. A project cannot reply to a draft. | [Project, person and decision paths](e2e/decision.live.spec.ts) |
+
+## Try a delivery simulation
+
+Ask your agent to run the following example in a fresh demo folder.
+
+> Add Kestrel as a delivery/supplier and PO-201 as a delivery/order. Use the invented quotes in packs/delivery/fixtures/exports/quotes.csv with the delivery/quotes_csv importer. Compare ordering today, ordering in a week, asking the supplier about timing and holding the order. Show me the 14-day result and one run. Leave the decision open.
+
+The CSV gives PO-201 a five-day quote. The [delivery model](../packs/delivery/ODD.md) supplies an assumed range of delivery times. Asking about timing and holding both leave the order unplaced, so neither produces a delivery. There is no estimate of the supplier's answer. No order is sent.
+
+New folders include delivery 0.1.1. Existing folders keep their installed versions. If **World → Model settings → Packs** shows delivery 0.1.0, ask the agent to update that pack from `packs/delivery` before trying this comparison. [The browser test](e2e/world.live.spec.ts) checks the four choices against the running application.
 
 ## Fixture preview
 
@@ -79,9 +90,11 @@ The first pairs show production screens captured with invented inputs. Mail sett
 | Screen | Light | Dark |
 |---|---|---|
 | First launch on Today | [Light](shots/live/first-today-light.png) | [Dark](shots/live/first-today-dark.png) |
+| Source evidence and suggested decision | [Light](shots/live/source-profile-light.png) | [Dark](shots/live/source-profile-dark.png) |
 | Person interview | [Light](shots/live/first-person-light.png) | [Dark](shots/live/first-person-dark.png) |
 | Empty Sources | [Light](shots/live/first-sources-light.png) | [Dark](shots/live/first-sources-dark.png) |
 | Mail and a sensitive work source | [Light](shots/live/connectors-light.png) | [Dark](shots/live/connectors-dark.png) |
+| Knowledge map and simulation results | [Light](shots/live/knowledge-map-light.png) | [Dark](shots/live/knowledge-map-dark.png) |
 | World and a relationship | [Light](shots/live/tour-graph-light.png) | [Dark](shots/live/tour-graph-dark.png) |
 | A new supplier kind | [Light](shots/live/tour-kind-light.png) | [Dark](shots/live/tour-kind-dark.png) |
 | Relationship on a phone | [Light](shots/live/vendor-graph-light.png) | [Dark](shots/live/vendor-graph-dark.png) |
@@ -128,7 +141,7 @@ Each pair compares the built preview with the [§09 mock-up](../docs/design.html
 
 ## Development
 
-Run scripts with `npm run <script>` from `web/`. For the whole repository, run [`./preflight`](../README.md#verify-locally) from the root.
+Run scripts with `npm run <script>` from `web/`. For the whole repository, run [`./preflight`](../docs/getting-started.md#verify-locally) from the root.
 
 | Script | What it does |
 |---|---|

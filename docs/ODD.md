@@ -101,9 +101,23 @@ voice behaviour says what an entity intends in words and names one action; code 
 what that action changes. An action that is not among the behaviour's declared events,
 or "nothing", is refused and the run fails, visibly.
 
-A run set plays 40 runs per choice. While the leading choice's share of the outcome you
-weigh is not known to within 5 points (the wider side of its 80% resampling interval),
-it adds 40 more runs per choice, never past 200.
+A comparison checks the two highest weighted scores after 40, 80, 120, 160 and
+200 base runs per choice. Ties in the sample averages preserve the requested order
+for display. At each check, match choices by run number. Apply the same outcome
+weights and shrinkage as in the displayed scores, using the record at the frame's
+cut. Subtract the runner-up's score from the leader's on each pair. Resample the
+pairs with replacement 4,000 times to form a central 99% percentile interval on
+the mean difference. The simulation order clears only if the lower endpoint is
+positive. If every pair scored alike, stop without an order. Otherwise add another
+batch until the cap. A failed base run, a partial job or a custom cap between
+checks cannot establish a lead.
+
+The 99% level applies to one comparison at one look. Repeated looks and selection
+among several choices preclude a blanket 99% accuracy claim. A recommendation
+also requires the scored record, baseline, sensitivity and disclosure checks.
+Standalone estimates with no second choice retain the five-point precision target
+on the 80% share interval.
+
 Then come the sensitivity runs: each choice again at the low and at the high end of the
 weakest input's range, on the same run numbers. Every run is a seed on the server's job
 table: a seed whose run fails is tried once more on the same seed, then shown in the

@@ -9,7 +9,7 @@ use kernel::engine::{Frame, World};
 use kernel::ledger::SetupKey;
 use kernel::nouns::{BehaviourId, Choice, QuestionTemplateId, Time, Value};
 use kernel::questions::{AnswerShape, Question};
-use kernel::schema::Grounding;
+use kernel::schema::{AssumedRange, Grounding};
 use serde::{Deserialize, Serialize};
 
 use super::{Ask, Error, Lead};
@@ -51,6 +51,38 @@ pub struct Weakest {
     pub sure: f64,
 }
 
+/// Starting values of the subject's assumed timing model. Capture only
+/// numeric inputs, never source text or the rest of the subject's card.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Timing {
+    pub delay: f64,
+    pub unit: String,
+    pub chance: Option<f64>,
+}
+
+impl Timing {
+    fn for_subject(world: &World, ask: &Ask, weakest: &Weakest) -> Option<Self> {
+        let subject = world.entities.get(&ask.subject)?;
+        let def = world.schema.behaviours.get(&weakest.behaviour)?;
+        if def.kind != subject.kind || def.form != "stated_range" || weakest.param != "delay" {
+            return None;
+        }
+        let input = def.params.get("delay")?;
+        let delay = input.as_number().or_else(|| {
+            let name = input.as_text()?;
+            if !def.reads.iter().any(|r| r == name) {
+                return None;
+            }
+            subject.stated.get(name)?.as_number()
+        })?;
+        Some(Self {
+            delay,
+            unit: def.params.get("unit")?.as_text()?.to_owned(),
+            chance: def.params.get("chance").and_then(Value::as_number),
+        })
+    }
+}
+
 /// A run set, planned.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Plan {
@@ -64,6 +96,13 @@ pub struct Plan {
     pub unread: Vec<QuestionTemplateId>,
     pub lead: Lead,
     pub weakest: Option<Weakest>,
+    // A behaviour may read this subject's numeric input instead of a pack constant.
+    // Old plans keep their original pack-wide variant semantics.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subject_input: Option<String>,
+    // A saved comparison must never borrow a newer estimate from a live card.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timing: Option<Timing>,
     /// Wordings of the voice prompt, and the model tiers, each run draws from.
     pub wordings: usize,
     pub tiers: Vec<Tier>,
@@ -73,6 +112,16 @@ impl Plan {
     /// Plan `ask` in `world`, cut at `now`. `model` names the model the voices speak
     /// through, for the set-up key, when there is one.
     pub fn new(world: &World, ask: &Ask, model: Option<String>, now: Time) -> Result<Plan, Error> {
+        Self::with_estimate(world, ask, model, now, None)
+    }
+
+    pub(super) fn with_estimate(
+        world: &World,
+        ask: &Ask,
+        model: Option<String>,
+        now: Time,
+        estimate: Option<&AssumedRange>,
+    ) -> Result<Plan, Error> {
         let bad = |why: String| Err(Error::Invalid(why));
         let Some(subject) = world.entities.get(&ask.subject) else {
             return bad(format!("{} is not in the world", ask.subject));
@@ -176,7 +225,8 @@ impl Plan {
             setup.model = model;
             setup.prompts = Some(format!("{}@{} x{wordings}", VOICE.form, VOICE.version));
         }
-        let weakest = weakest(world, &setup);
+        let (weakest, subject_input) = weakest(world, &setup, subject, estimate)
+            .map_or((None, None), |(w, attr)| (Some(w), attr));
         Ok(Plan {
             frame: Frame {
                 as_of: ask.as_of,
@@ -190,7 +240,11 @@ impl Plan {
             questions,
             unread: unread.into_iter().collect(),
             lead,
+            timing: weakest
+                .as_ref()
+                .and_then(|input| Timing::for_subject(world, ask, input)),
             weakest,
+            subject_input,
             wordings,
             tiers,
         })
@@ -201,11 +255,16 @@ impl Plan {
         let mut world = base.clone();
         if let Some(w) = &self.weakest {
             let value = match variant {
+                Variant::Base if self.subject_input.is_some() => w.best,
                 Variant::Base => return world,
                 Variant::WeakestLow => w.low,
                 Variant::WeakestHigh => w.high,
             };
-            if let Some(def) = world.schema.behaviours.get_mut(&w.behaviour) {
+            if let Some(attr) = &self.subject_input {
+                if let Some(entity) = world.entities.get_mut(&self.ask.subject) {
+                    entity.stated.insert(attr.clone(), Value::Number(value));
+                }
+            } else if let Some(def) = world.schema.behaviours.get_mut(&w.behaviour) {
                 def.params.insert(w.param.clone(), Value::Number(value));
             }
         }
@@ -273,7 +332,12 @@ fn default_lead(questions: &[Vec<Question>]) -> Option<Lead> {
 
 /// The assumed parameter the lead depends on that you are least sure of; the first by
 /// name on a tie.
-fn weakest(world: &World, setup: &SetupKey) -> Option<Weakest> {
+fn weakest(
+    world: &World,
+    setup: &SetupKey,
+    subject: &kernel::nouns::Entity,
+    estimate: Option<&AssumedRange>,
+) -> Option<(Weakest, Option<String>)> {
     setup
         .behaviours
         .iter()
@@ -281,16 +345,30 @@ fn weakest(world: &World, setup: &SetupKey) -> Option<Weakest> {
         .filter_map(|b| {
             let def = world.schema.behaviours.get(&b.behaviour)?;
             let range = def.assumed.as_ref()?;
-            Some(Weakest {
-                behaviour: def.behaviour.clone(),
-                param: range.param.clone(),
-                low: range.low,
-                best: range.best,
-                high: range.high,
-                sure: range.sure,
-            })
+            let attr = def
+                .params
+                .get(&range.param)
+                .and_then(Value::as_text)
+                .filter(|a| def.kind == subject.kind && def.reads.iter().any(|r| r == a))
+                .and_then(|a| Some((a, subject.stated.get(a)?.as_number()?)));
+            // Intake's param is the user's description (e.g. hours per upload).
+            // Match the declared estimate operand, never that display label.
+            let bounds = estimate
+                .filter(|r| attr == Some(("estimate", r.best)))
+                .unwrap_or(range);
+            Some((
+                Weakest {
+                    behaviour: def.behaviour.clone(),
+                    param: range.param.clone(),
+                    low: bounds.low,
+                    best: attr.map_or(range.best, |(_, v)| v),
+                    high: bounds.high,
+                    sure: bounds.sure,
+                },
+                attr.map(|(name, _)| name.to_owned()),
+            ))
         })
-        .min_by(|a, b| {
+        .min_by(|(a, _), (b, _)| {
             a.sure
                 .total_cmp(&b.sure)
                 .then_with(|| a.behaviour.cmp(&b.behaviour))

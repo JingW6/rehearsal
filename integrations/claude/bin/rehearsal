@@ -62,10 +62,11 @@ if [ ! -x "$bin" ]; then
     say "  got    $got"
     exit 1
   fi
-  tar -xzf "$tmp/$archive" -C "$tmp" rehearsal
+  tar -xzf "$tmp/$archive" -C "$tmp" rehearsal LICENSE
   chmod 755 "$tmp/rehearsal"
   mkdir -p "$(dirname "$bin")"
   # A rename, so a second launch at the same time sees no half-written binary.
+  mv -f "$tmp/LICENSE" "$(dirname "$bin")/LICENSE"
   mv -f "$tmp/rehearsal" "$bin"
   rm -rf "$tmp"
   trap - EXIT

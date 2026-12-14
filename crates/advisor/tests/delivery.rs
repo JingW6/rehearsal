@@ -788,3 +788,20 @@ fn a_late_item_raises_one_situation_not_one_per_sync() {
     assert_eq!(all.len(), 1, "one situation, not one per sync: {all:#?}");
     assert_eq!(all[0].state, State::Acted);
 }
+
+#[test]
+fn first_launch_does_not_deliver_a_week_before_the_folder_existed() {
+    let db = fresh("no-backdated-review");
+    let world = world();
+    let d = Delivery::new(
+        &db,
+        &world,
+        Config {
+            review: Some((0, 540)),
+            ..utc()
+        },
+    )
+    .unwrap();
+    d.tick(&[], &Silent, t("2026-03-15T13:00:00Z")).unwrap();
+    assert!(of_kind(&d, CheckInKind::Review).is_empty());
+}

@@ -20,5 +20,13 @@ export default defineConfig({
   workers: 2,
   reporter: [["list"]],
   forbidOnly: true,
-  use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 900 }, trace: "off" },
+  use: {
+    ...devices["Desktop Chrome"],
+    viewport: { width: 1280, height: 900 },
+    trace: "off",
+    ...(process.env.REHEARSAL_RECORD_DEMOS === "1" ? {
+      video: { mode: "on" as const, size: { width: 1280, height: 900 } },
+      launchOptions: { slowMo: 260 },
+    } : {}),
+  },
 });

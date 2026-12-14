@@ -43,9 +43,15 @@ test("a project without a common outcome can be reviewed without waiting for a n
     execFileSync(join(import.meta.dirname, "../../target/debug/rehearsal"), ["--data", data, ...args], { encoding: "utf8", input });
   try {
     cli(["intake"], "A design review.\nthing\nCedar\nwork/project\nA milestone slips\nDesign team\nWill it land on time?\nCalendar\nyes\n");
-    const { described } = JSON.parse(cli(["recommend", "Check on the Cedar milestone?", "--about", "cedar", "--json"]));
     await page.goto(cli(["up"]).match(/Open the screens: (\S+)/)![1]);
-    await page.goto(new URL("/s/" + described, page.url()).href);
+    await page.getByRole("button", { name: "Describe a situation" }).click();
+    await page.getByLabel("About whom").selectOption("cedar");
+    await page.getByLabel("Situation in your words").fill("Check on the Cedar milestone?");
+    await page.getByRole("button", { name: "Add situation" }).click();
+    const card = page.getByRole("article").filter({ hasText: "Cedar milestone" });
+    await expect(card).toContainText("no shared outcome");
+    await expect(card).not.toContainText(/Waiting for simulation|name the lead/);
+    await card.getByRole("link", { name: "Compare choices" }).click();
     const outcomes = page.locator('[data-panel="compare.outcomes"]');
     await expect(outcomes).toContainText("no shared outcome");
     await expect(page.locator("main")).not.toContainText(/Waiting for|name the lead/);
@@ -291,6 +297,7 @@ test("Today to Compare, a simulation, a taken choice and its Ledger entry", asyn
 test("World reviews recalled statements as drafts before use", async ({ page, change }) => {
   void change;
   await link(page, "World").click();
+  await page.getByRole("button", { name: /Model settings/ }).click();
   await button(page, "Add a method").click();
   await page.getByLabel("Method name").fill("An invented guide");
   await page.getByLabel("Source of guidance").selectOption("named");

@@ -1111,7 +1111,10 @@ fn ledger_pages_keep_groups_ties_citations_and_whole_history_scores() {
         assert_eq!(row["context"].is_null(), forecast.shown, "{}", row["text"]);
     }
     assert!(all[0]["context"].is_null());
-    assert!(all.last().unwrap()["context"].is_string());
+    assert_eq!(
+        all.last().unwrap()["context"],
+        "Saved but too uncertain to show at the time"
+    );
     // A second connection can append a future row. At the cut the snapshot
     // must advance even without a further write on the server connection.
     let later = now.plus(kernel::nouns::Span(30));

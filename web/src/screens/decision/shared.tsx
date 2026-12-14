@@ -63,11 +63,12 @@ async function request<T>(path: string, init: RequestInit): Promise<T> {
 
 // Never restore a previous reply from history. Invalidation drops it immediately,
 // including during a slow read. A new read supersedes every earlier response.
-export function useRemote<T>(path: string, watch = false) {
+export function useRemote<T>(path: string, watch = false, pollWhile?: (data:T)=>boolean) {
   const [vs, set] = useState<ViewState<T>>({ status: "loading" });
   const [busy, mark] = useState(false);
   const [error, report] = useState("");
   const pending = useRef<AbortController | null>(null);
+  const pollActive = useRef(true);
   const refresh = useCallback(
     (clear = false) => {
       pending.current?.abort();
@@ -77,7 +78,10 @@ export function useRemote<T>(path: string, watch = false) {
       request<T>(path, { signal: controller.signal })
         .then(
           (view) => {
-            if (!controller.signal.aborted) set({ status: "ready", view });
+            if (!controller.signal.aborted) {
+              pollActive.current = pollWhile?.(view) ?? true;
+              set({ status: "ready", view });
+            }
           },
           (e) => {
             if (!controller.signal.aborted) set({ status: "failed", error: e.message });
@@ -87,11 +91,14 @@ export function useRemote<T>(path: string, watch = false) {
           if (pending.current === controller) pending.current = null;
         });
     },
-    [path],
+    [path, pollWhile],
   );
   useEffect(() => {
     refresh(true);
-    const stop = onChange(() => {
+    const stop = onChange((kind) => {
+      // A scheduler tick emits one job event per task. A completed comparison
+      // or stopped file reader still listens for actual changes and reconnects.
+      if (kind === "job" && !pollActive.current) return;
       if (!watch || !document.hidden) refresh(watch);
     });
     const hide = () => {
@@ -103,7 +110,7 @@ export function useRemote<T>(path: string, watch = false) {
     const visible = () => (document.hidden ? hide() : show());
     const poll = watch
       ? window.setInterval(() => {
-          if (!document.hidden && !pending.current) refresh();
+          if (pollActive.current && !document.hidden && !pending.current) refresh();
         }, 2000)
       : undefined;
     if (watch) {

@@ -54,7 +54,8 @@ function Months({ track }: { track: CalibrationTrack }) {
     <div className="cal-months">
       <div>
         <h3>{track.question} · {track.count.toLocaleString()} scored</h3>
-        <p>{months.length > 1 ? "Select a month to see how often forecasts came true." : "One month scored so far."} Lower scores are better.</p>
+        <p>If 60% was forecast, did it happen about 6 times in 10? Compare each month to see when the estimates drift.</p>
+        <p className="cal-hint">Error measures the gap between expected and actual rates. Brier penalizes confident mistakes. Lower is better for both.</p>
         <div className="cal-row cal-head" aria-hidden="true">
           <span>Made</span><span>Scored</span><span>Error</span><span>Brier</span>
         </div>

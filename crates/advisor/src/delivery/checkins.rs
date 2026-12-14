@@ -512,6 +512,11 @@ impl Delivery<'_> {
             reason: p.reason,
             state: format!("{:?}", p.state).to_lowercase(),
         });
+        // A first tick can be days after the last scheduled review. There was
+        // nothing to review if even the oldest live forecast came later.
+        if changes.is_none() && !live().any(|f| f.committed_at < to) {
+            return Ok(());
+        }
         let due = Time(to.0 + clock::DAY.0 * 7);
         let mut c = CheckIn::new(
             key,

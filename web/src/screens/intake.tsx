@@ -192,15 +192,7 @@ export function Interview({
     <div className="stack">
       {!intake.pending?.length && (
         <>
-          <b>Describe something you want to model.</b>
-          <span className="src">
-            Start with a person, a project or any other kind of thing. You can review the answers before confirming.
-          </span>
-          <div className="actions">
-            <button type="button" className="btn" onClick={() => open({})}>
-              Start interview
-            </button>
-          </div>
+          <span>Start with a conversation in <a href="/sources">Sources</a>. For a missing person, project or link, choose <b>Add something</b>.</span>
         </>
       )}
       {intake.pending?.map(({ input: d, id }, n) => (

@@ -166,6 +166,11 @@ fn parse(args: &[String]) -> Result<Asked, String> {
     while let Some(a) = it.next() {
         match a.as_str() {
             "--json" => asked.json = true,
+            "--job" => {
+                return Err(
+                    "Check an existing job with rehearsal simulate --job <id> --json".into(),
+                );
+            }
             "--about" => {
                 asked.about = Some(it.next().ok_or("--about needs an entity")?.clone());
             }

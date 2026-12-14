@@ -25,6 +25,7 @@ fn money_server() {
         server::ingest_routes::routes::<server::wire::Scored>(),
         server::situations::routes::<server::wire::Scored>(),
         server::decision::routes::<server::rehearse::Unwired>(),
+        server::judge_routes::routes(),
         server::money::routes(),
     ]));
     let file = running.info().clone();

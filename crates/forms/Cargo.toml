@@ -3,6 +3,7 @@ name = "forms"
 description = "The shipped forms: arithmetic, schedule, stock and flow (rule); base rate, timing, regression (fitted); stated range (assumed); and voice, a model through the gateway for what an entity says. Each implements the kernel's Behaviour."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

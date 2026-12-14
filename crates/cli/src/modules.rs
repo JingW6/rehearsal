@@ -19,7 +19,7 @@ pub fn routes() -> Vec<RouteModule> {
         // 1.4 · server shell: /health, /status, /shutdown, /events.
         server::core_routes(),
         server::live::routes(),
-        server::mcp::routes::<server::rehearse::Unwired>(),
+        server::mcp::routes::<server::local_model::Local>(),
         // 2.1 · records in: /sync, /ingest, /add, /scope. 2.4 wires in scoring.
         server::ingest_routes::routes::<server::live::Live>(),
         // 2.4 · screens: every screen's page, /view/ledger, /view/sources,
@@ -28,10 +28,10 @@ pub fn routes() -> Vec<RouteModule> {
         // 3.3 · people pack: the judge's spot checks, /judge/checks.
         server::judge_routes::routes(),
         // 3.4 · World, Entity card and the shared context reply.
-        server::intake_routes::routes(CONTEXT_ITEMS),
+        server::intake_routes::routes_with::<server::local_model::Records>(CONTEXT_ITEMS),
         server::pack_routes::routes(),
         // 3.5 · fidelity gate: /fidelity, /fidelity/{person}.
-        server::fidelity_routes::routes::<learn::fidelity::job::Unwired>(),
+        server::fidelity_routes::routes::<server::local_model::Local>(),
         // 4.1 · game master: /simulate, /simulate/{job}, /simulate/{job}/resume.
         server::simulate::routes::<server::live::Live>(),
         // 4.4 · commitments: /items, and confirm, dismiss and correct an item.
@@ -40,13 +40,13 @@ pub fn routes() -> Vec<RouteModule> {
         // /triggers.
         server::situations::routes::<server::live::Live>(),
         // 4.3 · rehearsal: /rehearse, a rehearsal's turns, forks, variations and re-runs,
-        // and /rehearse/ask. No model is wired for persona replies yet, so every rehearsal
+        // and /rehearse/ask. Without a local model and a current pass, a rehearsal
         // is practice.
-        server::rehearse::routes::<server::live::Live, server::rehearse::Unwired>(),
+        server::rehearse::routes::<server::live::Live, server::local_model::Local>(),
         // 4.6 · check-ins and delivery: /delivery, /checkins, answer a check-in.
         server::delivery::routes(),
         // 4.5 · decision screens and the method library.
-        server::decision::routes::<server::rehearse::Unwired>(),
+        server::decision::routes_with::<server::local_model::Local, server::local_model::Local>(),
         // 5.2 · money pack: the money view on Compare, /view/compare/{situation}/money.
         server::money::routes(),
         // 6.2 · code packs: /pack/review and /pack/allow, which `pack allow` calls.
@@ -67,11 +67,13 @@ pub fn commands() -> Vec<CommandModule> {
         crate::mcp::module(),
         // 2.1 · records in: sync, add, ingest --stdin, scope.
         crate::records::module(),
+        crate::watch::module(),
         crate::retention::module(),
         // 2.4 · screens: ledger.
         crate::ledger::module(),
         // 3.4 · intake and context.
         crate::intake::module(),
+        crate::methods::module(),
         crate::packs::module(),
         // 4.1 · game master: simulate.
         crate::simulate::module(),
@@ -105,14 +107,14 @@ pub fn jobs() -> Vec<JobModule> {
         // 2.4 · scoring: settle every 30 minutes.
         server::wire::jobs::<server::live::Live>(),
         // #56 · memory wired in: committed episodes reach memory once; cited beliefs are
-        // stepped after scoring's settle. No gateway is set up yet, so extraction waits.
-        server::remember::jobs::<server::remember::NoModel>(),
+        // stepped after scoring's settle. Extraction requires record access in local-model.json.
+        server::remember::jobs::<server::local_model::Records>(),
         // 3.1 · memory: consolidate when due, rebuild and compare cards monthly.
         memory::job::module(),
         // 3.2 · learn: refit, calibrate and propose weekly; revise every 30 minutes.
         learn::job::module::<learn::job::Packs>(),
         // 3.5 · fidelity gate: the test the app runs first, every 30 minutes.
-        learn::fidelity::job::module::<learn::fidelity::job::Unwired>(),
+        learn::fidelity::job::module::<server::local_model::Local>(),
         // 4.1 · game master: run sets left waiting, every 30 minutes.
         server::simulate::jobs(),
         // 4.4 · commitments: the daily review of action items.

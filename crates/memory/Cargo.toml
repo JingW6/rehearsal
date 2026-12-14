@@ -3,6 +3,7 @@ name = "memory"
 description = "Plain memory: episodes stored verbatim, beliefs on two clocks with evidence links, versioned cards with a Markdown export, retrieval as of a time, background consolidation, rebuild and compare, and forgetting."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
