@@ -14,8 +14,8 @@ Give your agent one file or approve one Gmail, Outlook or Slack thread. Review t
 
 | To add | Tell your agent |
 |---|---|
-| Context | “Read this brief. Show what changed and what’s missing.” |
-| An entity and a link | “Add North Relay as a new type of equipment. Link it to Cedar Ridge.” |
+| A world or context | “Preview this world file or brief. Show what would change before saving.” |
+| A type, entity and link | “Define a relay, add North Relay and link it to Cedar Ridge.” |
 | A hypothesis | “Does checking the signal help? Show evidence for and against it.” |
 | A method | “Turn this guide into a proposed rule. Show me how to test it.” |
 | Feedback | “The upload took seven hours. Update the estimate and compare again.” |
