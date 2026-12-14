@@ -64,6 +64,8 @@ pub struct Message {
     pub subject: Option<String>,
     pub body_text: String,
     pub is_from_self: bool,
+    /// The chat channel a message's thread is in, when a source says (#130).
+    pub channel_id: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -310,6 +312,9 @@ pub fn envelope(record: Record, occurrence: usize, origin: &Origin) -> Event {
             fields.insert("is_from_self".into(), Value::Bool(m.is_from_self));
             if let Some(s) = &m.subject {
                 fields.insert("subject".into(), text(s));
+            }
+            if let Some(c) = &m.channel_id {
+                fields.insert("channel_id".into(), text(c));
             }
         }
         Body::Event(e) => {
