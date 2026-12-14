@@ -7,6 +7,34 @@ description: Set up or use Rehearsal in this checkout. Review a subject, import 
 
 Run from the repository root. Handle setup yourself. The user can describe their decision in ordinary language.
 
+## Start with one command
+
+When the user invokes the project skill with no action, `start` or `setup`, take the first step yourself. Keep the exchange short. Skip any step the user has already answered.
+
+1. Reopen the selected personal folder or run `./start` and check `status`. On a return visit, start with the most relevant pending review or decision. Do not repeat onboarding. Never use the demo folder for real evidence.
+2. If there is no evidence yet, ask one question in the agent chat. **“Where should we start? Pick one Gmail, Outlook or Slack conversation, share a file or transcript, or try an example with no account.”** Offer the connectors actually available in this session first. If a chosen service is unavailable, offer a read-only connection in Sources or an export. Never ask for a password.
+3. For an example, open the isolated demo and walk through Maya’s decision. For a real source, confirm the account, thread and date range before reading. Propose the smallest useful import and wait for approval. Respect any approval already given for that scope.
+4. Extract the subject, event, deadline and desired result. Suggest **one** comparison with two or more choices the installed model can run. Tie it to a dated observation. For a review request, try following up today versus waiting. For a delivery quote, try ordering now versus next week. Show the assumptions and let the user decide whether to run it. If there is no compatible model, start with the evidence map and name the missing rule.
+5. Ask for one more source only if it could change the decision. Explain the reason, such as a calendar deadline that could reverse a timing choice. Accept “skip”. After an approved comparison, explain the result and what to check later. Never send a message or make the choice for the user.
+
+## Commands in the active session
+
+Claude Code invokes this project skill with `/rehearsal`. Codex invokes it with `$rehearsal`. Read the remainder of the request as an action and its plain-language arguments. Never evaluate it as shell code. Natural-language requests work too. Handle the launcher and local CLI yourself. Keep the selected folder in this conversation across commands. Use an existing running example for follow-ups. Switch to a personal folder before working with personal files.
+
+| Action | What the agent does |
+|---|---|
+| No action, `start` or `setup` | Follow the one-command start above. |
+| `demo`, `map`, `case`, `field`, `updates`, `calibration`, `tour` | Run the corresponding launcher mode below. For `case`, run `./start case` and trace both sides of the claim. |
+| `world <file>` | Check the selected folder, preview a world file with `intake import` and stop for review. |
+| `intake <source>` | Use the approved file or conversation. Extract supported entities, links and one checkable question. Follow the connector guide. |
+| `kind <type>`, `entity <name> as <type>`, `link <from> to <to>` | Reuse confirmed IDs. Infer the interview answers from approved context. Draft the requested change for review. Ask for a missing fact only when it blocks the draft. A link requires two confirmed cards. |
+| `context <subject>` | Resolve the name in the current world. Open the card and trace one claim to evidence. Respect a local-only link. |
+| `hypothesis <claim or question>` | Identify an observable test, strongest alternative, supporting and conflicting sources. Preview a hypothesis card and links. Follow the public decision guide. |
+| `method <file>` | Draft guidance from an approved passage. Show how it could map to an executable model. |
+| `simulate <question>` | Resolve the subject, choices and outcome. Use the comparison instructions below. If no rule can answer it, identify the missing behavior. |
+| `feedback <observation>`, `ledger` | Review the corresponding card and suggest a correction, or inspect recorded outcomes. Confirm before changing anything. |
+| `help` | Offer setup or a demo and show a few relevant commands. |
+
 ## Choose the right folder
 
 - **Personal setup** — When asked to set up Rehearsal for the user, run `./start`. It builds the app and opens the user's persistent folder. Respect an existing `REHEARSAL_HOME`. For a folder the user specified, use `REHEARSAL_HOME="$folder" ./start`. Never seed personal data with examples. Setup alone doesn't authorize an import.
