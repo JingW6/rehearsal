@@ -19,7 +19,8 @@ import { AgentRequest } from "../parts/AgentRequest";
  * server what would go, shows it, and deletes only on the second press; the server then
  * stops and deletes the folder and its key.
  */
-function LiveHome({ d }: { d: DataHome }) {
+/** `say` is the screen's own note, which stays once the server has stopped and the panels cannot be read. */
+function LiveHome({ d, say }: { d: DataHome; say: (line: string) => void }) {
   const { busy, run, note } = useErase();
   const [asked, setAsked] = useState<Asked | null>(null);
   const del = useRef<HTMLButtonElement>(null);
@@ -69,7 +70,8 @@ function LiveHome({ d }: { d: DataHome }) {
             run(async () => {
               const done = await post<{ lines: string[] }>("/privacy/wipe", { token: asked.token });
               setAsked(null);
-              return done.lines.join(" ");
+              say(done.lines.join(" "));
+              return null;
             })
           }
         />
@@ -80,7 +82,7 @@ function LiveHome({ d }: { d: DataHome }) {
 }
 
 /** Export is one click. Delete asks twice and shows what will go. */
-function Home({ d, live }: { d: DataHome; live: boolean }) {
+function Home({ d, live, say }: { d: DataHome; live: boolean; say: (line: string) => void }) {
   const [asking, setAsking] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const del = useRef<HTMLButtonElement>(null);
@@ -89,7 +91,7 @@ function Home({ d, live }: { d: DataHome; live: boolean }) {
     setAsking(false);
     setTimeout(() => del.current?.focus());
   };
-  if (live) return <LiveHome d={d} />;
+  if (live) return <LiveHome d={d} say={say} />;
   return (
     <>
       <Figures figures={d.figures} />
@@ -526,7 +528,7 @@ export function Sources({ which }: { which: string }) {
         </div>
         <div className="two">
           <Panel id="sources.home" title="Where data lives" panel={p((v) => v.panels.home)} isEmpty={(d) => d.figures.length === 0} empty="No data is stored yet.">
-            {(d) => <Home d={d} live={live} />}
+            {(d) => <Home d={d} live={live} say={setNote} />}
           </Panel>
           <Panel id="sources.never" title="Never read" panel={p((v) => v.panels.never)} isEmpty={(d) => d.items.length === 0} empty="Nothing is excluded. Every source reads only the scope listed above.">
             {(d) => <p style={{ fontSize: "var(--t-sm)", margin: 0 }}>{d.items.join(" · ")}</p>}

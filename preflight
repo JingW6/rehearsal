@@ -9,9 +9,36 @@
 # Java 11 or later and spec/tools/tla2tools.jar; spec/README.md has the one-line
 # download. The screens' steps need Node and Playwright's Chromium
 # (`npx --prefix web playwright install chromium`).
+#
+# An integration test binary that runs longer than PREFLIGHT_TEST_LIMIT seconds (default
+# 900) is stopped and fails its step, and the summary names it; the other binaries still
+# run. This needs timeout(1), which macOS and coreutils both provide.
 
 set -uo pipefail
+
+# Cargo runs each integration test binary through this script, as
+# `preflight --time-limit <seconds> <log> <binary> [args]`, so that a binary that hangs
+# fails at the limit, named in <log>, instead of stalling the run.
+if [[ ${1-} == --time-limit ]]; then
+  limit=$2 log=$3
+  shift 3
+  timeout --foreground --kill-after=10 "$limit" "$@"
+  status=$?
+  if ((status == 124)); then
+    binary=$(basename "$1")
+    line="cargo test -p ${CARGO_PKG_NAME-?} --test ${binary%-*}  [$binary]"
+    printf '\npreflight: stopped at the %s s limit: %s\n' "$limit" "$line" >&2
+    printf '%s\n' "$line" >>"$log"
+  fi
+  exit "$status"
+fi
+
 cd "$(dirname "$0")"
+
+test_limit=${PREFLIGHT_TEST_LIMIT:-900}
+stopped=$(mktemp "${TMPDIR:-/tmp}/preflight-stopped.XXXXXX")
+trap 'rm -f "$stopped"' EXIT
+time_limited="target.'cfg(all())'.runner = ['$PWD/preflight', '--time-limit', '$test_limit', '$stopped']"
 
 failed=()
 
@@ -47,7 +74,8 @@ step "unit tests" cargo test --workspace --lib --bins --locked --no-fail-fast
 step "property tests: the 31 first wordings and 15 corrected cases" \
   cargo test --locked --no-fail-fast -p spec --test '*'
 step "integration tests: fixture replays, property tests on real code, end-to-end" \
-  cargo test --locked --no-fail-fast --workspace --exclude spec --test '*'
+  cargo test --locked --no-fail-fast --workspace --exclude spec --test '*' \
+  --config "$time_limited"
 step "doc tests" cargo test --workspace --doc --locked --no-fail-fast
 step "screens: unit tests and schemas" npm --prefix web test
 step "screens: end to end on example data" npm --prefix web run e2e
@@ -57,6 +85,10 @@ step "model check: spec/check.py, 46 cases" python3 spec/check.py
 if ((${#failed[@]})); then
   printf '\npreflight FAILED:\n'
   printf '  - %s\n' "${failed[@]}"
+  if [[ -s $stopped ]]; then
+    printf '\ntest binaries stopped at the %s s limit (a test in each hung):\n' "$test_limit"
+    sed 's/^/  - /' "$stopped"
+  fi
   exit 1
 fi
 printf '\npreflight passed\n'

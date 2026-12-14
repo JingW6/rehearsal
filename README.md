@@ -10,6 +10,8 @@ Open this repository in **Claude Code or Codex** and paste one request.
 
 Give your agent one file or approve one Gmail, Outlook or Slack thread. Review the map in **World**, try options in **Compare**, and check outcomes in **Ledger**.
 
+[Watch The Birthday Kite · 42 seconds](docs/media/birthday-kite/film.mp4) · [See how the comparison works](docs/media/birthday-kite/README.md)
+
 ## Extend your world
 
 | To add | Tell your agent |
