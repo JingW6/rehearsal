@@ -6,8 +6,8 @@
 //! - [`Plan`]: the frame, the filled choices, the questions each opens that a run can
 //!   answer, the question and outcome that rank the choices, and the weakest input.
 //! - [`Runner`]: plays the plan as a job in the job table of package 1.4, one run per
-//!   seed. 40 runs per choice; then 40 more at a time until the leading share is known
-//!   to within 5 points, never more than 200. A failed run is retried once on its seed,
+//!   seed. 40 runs per choice; then 40 more at a time until the paired order clears zero
+//!   or all paired scores match, never more than 200. A failed run is retried once on its seed,
 //!   then shown in a "failed" share. A call refused for budget pauses the job as "needs
 //!   budget" and shows partial shares, marked partial. Then the sensitivity runs: the
 //!   weakest input at the low and the high end of its range, on the same run streams.
@@ -23,9 +23,10 @@ mod tables;
 
 pub use plan::{Plan, Variant, Weakest};
 pub use runner::{Played, Replayed, Runner, Step};
+pub(crate) use shown::scheduled;
 pub use shown::{
-    Anchor, Answer, ChoiceShown, FlipShown, LeadShown, PathGroup, Paths, QuestionShown, RunCount,
-    Sensitivity, Shown, Spread, WeightShown,
+    Anchor, Answer, ChoiceShown, FlipShown, LeadShown, PairedOrder, PathGroup, Paths,
+    QuestionShown, RunCount, Sensitivity, Shown, Spread, WeightShown,
 };
 
 use std::collections::BTreeMap;
@@ -64,8 +65,7 @@ pub(crate) fn timing_inputs(db: &store::Db, job: &str) -> Result<Option<(Plan, S
 pub const FIRST_RUNS: u32 = 40;
 /// The most runs per choice.
 pub const MAX_RUNS: u32 = 200;
-/// The leading share is known well enough once its 80% interval reaches no further than
-/// this from it.
+/// Standalone estimates only. Comparisons use paired score differences.
 pub const LEAD_WITHIN: f64 = 0.05;
 
 /// What to simulate.

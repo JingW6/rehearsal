@@ -975,3 +975,78 @@ fn sensitivity_changes_only_the_saved_subject_operand() {
         );
     }
 }
+
+#[test]
+fn paired_people_tie_and_weighted_gap_use_the_same_streams() {
+    let (world, _) = people();
+    let db = folder("paired-people");
+    record(&db, 30, 24, 0.7);
+    let runner = Runner::new(&db, &world).unwrap();
+    for (job, choices) in [
+        (
+            "tie",
+            vec!["person_do_nothing", "person_send_now", "person_ask_them"],
+        ),
+        ("clear", vec!["person_do_nothing", "person_send_now"]),
+    ] {
+        let mut a = ask(&choices);
+        a.weights = BTreeMap::from([
+            ("people/replies_within-v1/yes".into(), 1.0),
+            ("people/replies_within-v1/no".into(), 0.9),
+        ]);
+        runner.create(job, &a, now()).unwrap();
+        let shown = finish(&runner, job);
+        let value = serde_json::to_value(&shown).unwrap();
+        let gap = &value["order"];
+        assert_eq!(shown.runs.per_choice, 40, "{job} {gap}");
+        assert_eq!(gap["pairs"], 40);
+        assert_eq!(gap["leader"], "people/person_send_now");
+        if job == "tie" {
+            assert_eq!(gap["runner_up"], "people/person_ask_them");
+            assert_eq!(gap["identical"], true);
+            assert_eq!(gap["low"], 0.0);
+            let explanation = advisor::situations::gate::sensitivity(&shown);
+            assert!(explanation.contains("no clear lead"), "{explanation}");
+            assert!(!shown.words.iter().any(|w| w.contains("lead holds")));
+        } else {
+            assert!(gap["low"].as_f64().unwrap() > 0.0);
+            let expected = shown.choices[1].score - shown.choices[0].score;
+            assert!((gap["estimate"].as_f64().unwrap() - expected).abs() < 1e-12);
+        }
+        assert!(shown.runs.stopped_early);
+        assert_eq!(shown, runner.shown(job, now()).unwrap());
+    }
+}
+
+#[test]
+fn paired_delivery_compares_the_best_two_even_when_asked_last() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/delivery");
+    let pack = kernel::schema::load_pack(&path, &[]).unwrap();
+    let data = kernel::schema::fixtures::load_fixtures(&pack).unwrap();
+    let db = Db::create(&scratch("paired-delivery")).unwrap();
+    observe(&db, &data.events);
+    let runner = Runner::new(&db, &data.world).unwrap();
+    let mut a = ask(&[]);
+    a.subject = EntityId::new("po-201");
+    a.as_of = t("2026-12-03T09:00:00Z");
+    a.choices = ["hold", "ask_supplier", "place_next_week", "place_now"]
+        .map(|c| kernel::nouns::ChoiceTemplateId::new(format!("delivery/{c}")))
+        .to_vec();
+    a.seed = 5003;
+    runner.create("delivery", &a, a.as_of).unwrap();
+    assert_eq!(runner.work("delivery", || a.as_of).unwrap(), Step::Settled);
+    let shown = runner.shown("delivery", a.as_of).unwrap();
+    let value = serde_json::to_value(&shown).unwrap();
+    let gap = &value["order"];
+    assert_eq!(gap["estimate"], 0.225);
+    assert_eq!(
+        (gap["low"].as_f64(), gap["high"].as_f64()),
+        (Some(0.075), Some(0.4))
+    );
+    assert_eq!(gap["leader"], "delivery/place_now");
+    assert_eq!(gap["runner_up"], "delivery/place_next_week");
+    assert_eq!(gap["pairs"], shown.runs.per_choice);
+    assert!(gap["low"].as_f64().unwrap() > 0.);
+    assert!(shown.runs.stopped_early);
+    assert!(shown.words.iter().any(|line| line.contains("99%")));
+}

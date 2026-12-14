@@ -16,9 +16,14 @@ For a question about one subject, stop at the card. For a forecast, check the ou
 
 In Compare, each option is tried repeatedly. Without scored history, 60% means the outcome occurred in 60 of every 100 runs on average. When past outcomes help adjust that share, the original result appears beside it. The 80% interval shows uncertainty in the estimate. A narrow interval cannot rescue a mistaken assumption. Older runs may lack a saved starting delay.
 
+**How can two ranges overlap and one choice still lead?** Imagine trying both routes on the same rainy days. Both take longer in the rain. One can still be faster on each day. The bars describe each route separately. Rehearsal compares the top two choices on each matching run.
+
+- Every 40 runs, up to 200, the simulator checks a 99% interval for the average difference in weighted scores. If it stays above zero, the order is clear in this model. If every pair scores alike, it stops with a tie. Other close results stay unresolved at the cap.
+- The check measures variation in the simulation. It gives no guarantee about a real person or a future outcome. A recommendation still needs at least 30 scored forecasts that beat their baselines and a lead that survives the sensitivity checks. [See the calculation](ODD.md)
+
 Three details help interpret a comparison.
 
-- **A unanimous result still has uncertainty.** If all 40 runs succeed, the share is 100% and the 80% interval is about 94–100%. Rehearsal uses a [continuity-corrected Wilson interval](../crates/stats/src/resample.rs) when every run agrees. With the default run budget it tries another batch before stopping. Other results use resampling.
+- **A unanimous result still has uncertainty.** If all 40 runs succeed, the share is 100% and the 80% interval is about 94–100%. Rehearsal uses a [continuity-corrected Wilson interval](../crates/stats/src/resample.rs) when every run agrees. For a single choice with the default run budget it tries another batch before stopping. Other results use resampling.
 - **A sensitivity check tests the assumption you saved.** Change Cedar Ridge’s best upload time from four to seven hours. The next comparison tests the card’s low and high bounds against seven. The older comparison still uses four. The [pack controls variation around each value](custom-scenario.md).
 - **Reply time only describes replies.** If 17 of 40 runs get a reply, the share is 42.5%. The median wait uses those 17 replies. A linked rehearsal reuses the completed timing comparison when it contains no voice output. Standalone practice labels its separate timing check. The plan uses the reply window to suggest when to check back.
 

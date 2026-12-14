@@ -471,8 +471,8 @@ impl<'a> Runner<'a> {
         self.settle(job, now)
     }
 
-    /// Once every seed has ended: add runs while the leading share is not known to within
-    /// 5 points and the cap allows; then add the sensitivity runs; then keep the result.
+    /// After each completed batch, check the base comparison before adding
+    /// sensitivity runs. Sensitivity streams never count as new pairs.
     /// Before then, [`Step::Waiting`].
     pub fn settle(&self, job: &str, now: Time) -> Result<Step, Error> {
         if let Some(stop) = self.stops(job)? {
@@ -495,9 +495,13 @@ impl<'a> Runner<'a> {
             .count() as u32;
         let variants_asked = seeds.iter().any(|s| s.variant != Variant::Base);
         if !variants_asked && base < plan.ask.runs.max {
-            let known = self.known_within(job, &plan)?;
-            if known.is_none_or(|w| w > LEAD_WITHIN) {
-                let more = plan.ask.runs.first.min(plan.ask.runs.max - base);
+            if !self.should_stop(job, &plan)? {
+                let batch_size = if plan.choices.len() > 1 {
+                    super::FIRST_RUNS - base % super::FIRST_RUNS
+                } else {
+                    plan.ask.runs.first
+                };
+                let more = batch_size.min(plan.ask.runs.max - base);
                 let add = batch(&plan, Variant::Base, next, base, more);
                 tables::grow(self.db, job, &add)?;
                 return Ok(Step::Grew(add.len() as u32));
@@ -528,12 +532,11 @@ impl<'a> Runner<'a> {
         }
     }
 
-    /// How well the leading share is known so far.
-    fn known_within(&self, job: &str, plan: &Plan) -> Result<Option<f64>, Error> {
+    fn should_stop(&self, job: &str, plan: &Plan) -> Result<bool, Error> {
         let kept = tables::kept(self.db, job)?;
         let seeds = self.seeds_now(job, &kept)?;
         let failures = BTreeMap::new();
-        let records = Records::new();
+        let records = records(self.db, plan, plan.frame.recorded_at)?;
         let input = Inputs {
             job,
             state: String::new(),
@@ -545,7 +548,10 @@ impl<'a> Runner<'a> {
             models: Vec::new(),
             drop_failed: self.drop_failed,
         };
-        Ok(shown::lead_known_within(&input))
+        if plan.choices.len() == 1 {
+            return Ok(shown::lead_known_within(&input).is_some_and(|w| w <= LEAD_WITHIN));
+        }
+        Ok(shown::paired_order(&input).is_some_and(|pair| pair.identical || pair.clear()))
     }
 
     fn seeds_now<'k>(
@@ -585,7 +591,7 @@ impl<'a> Runner<'a> {
         let plan = tables::plan(self.db, job)?;
         let kept = tables::kept(self.db, job)?;
         let failures = tables::failures(self.db, job)?;
-        let records = records(self.db, &plan, now)?;
+        let records = records(self.db, &plan, now.min(plan.frame.recorded_at))?;
         let input = Inputs {
             job,
             needs_budget: tables::needs_budget(self.db, job)?,
