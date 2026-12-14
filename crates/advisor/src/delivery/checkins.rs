@@ -483,11 +483,11 @@ impl Delivery<'_> {
             found: ledger.current(&f.id).map(|s| found(&s.found)),
         };
         let live = || ledger.forecasts().iter().filter(|f| is_live(f));
-        let forecast = live()
+        let forecast: Vec<ReviewLine> = live()
             .filter(|f| f.committed_at >= from && f.committed_at < to)
             .map(line)
             .collect();
-        let happened = live()
+        let happened: Vec<ReviewLine> = live()
             .filter(|f| {
                 ledger
                     .current(&f.id)
@@ -512,6 +512,18 @@ impl Delivery<'_> {
             reason: p.reason,
             state: format!("{:?}", p.state).to_lowercase(),
         });
+        // The first review is the first with something in it: a new folder has no
+        // review of a week from before it existed.
+        if forecast.is_empty()
+            && happened.is_empty()
+            && changes.is_none()
+            && !self
+                .check_ins()?
+                .iter()
+                .any(|c| c.kind == CheckInKind::Review)
+        {
+            return Ok(());
+        }
         let due = Time(to.0 + clock::DAY.0 * 7);
         let mut c = CheckIn::new(
             key,
