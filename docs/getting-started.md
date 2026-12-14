@@ -4,9 +4,9 @@ Rehearsal helps you understand people, projects and other things you track, noti
 
 ## Quickstart
 
-Give this request to **Claude Code or Codex** in this repository.
+In this repository, type `/rehearsal` in Claude Code or `$rehearsal` in Codex. Choose one conversation, a file, or a sample. Your agent proposes a first comparison and asks before importing anything. [See the commands](../integrations/README.md#commands).
 
-> Set up Rehearsal for me. Open it in my browser and help me compare my first decision. Ask before importing anything.
+[![The first screen offers Gmail, Outlook, Slack, a file or a sample above a five-step example.](media/demos/first-decision.png)](media/demos/README.md)
 
 <details>
 <summary>What happens after I ask?</summary>
