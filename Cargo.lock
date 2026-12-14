@@ -4069,6 +4069,7 @@ dependencies = [
  "kernel",
  "scoring",
  "serde_json",
+ "sources",
  "spec",
  "stats",
  "store",
