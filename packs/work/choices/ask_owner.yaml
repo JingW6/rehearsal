@@ -2,4 +2,4 @@ choice: work/ask_owner
 for: work/project
 about: ask its owner where it stands before deciding
 change: {inject: [{event: work/question}]}
-opens: [work/lands_by-v1, work/slip_days-v1]
+opens: [work/slip_days-v1]

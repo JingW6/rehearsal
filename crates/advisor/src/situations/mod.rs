@@ -344,25 +344,6 @@ pub struct Advisor<'a> {
     scored_on_every_close: bool,
 }
 
-/// Do the words name this choice? Its name is the last part of its id, and a word that
-/// begins with it counts: "starting" names `work/start`, "restart" does not.
-fn names(words: &str, choice: &ChoiceTemplateId) -> bool {
-    let flat = |text: &str| -> String {
-        let mut out = String::from(" ");
-        for c in text.chars() {
-            if c.is_alphanumeric() {
-                out.extend(c.to_lowercase());
-            } else if !out.ends_with(' ') {
-                out.push(' ');
-            }
-        }
-        out
-    };
-    let name = choice.as_str().rsplit('/').next().unwrap_or_default();
-    let name = flat(name);
-    name.len() > 1 && flat(words).contains(name.trim_end())
-}
-
 impl<'a> Advisor<'a> {
     /// The advisor with these trigger templates. No model is set up: a message you sent
     /// is never assigned to a choice, so the app asks.
@@ -593,24 +574,6 @@ impl<'a> Advisor<'a> {
                 .filter(|c| c.for_kind == *kind)
                 .map(|c| c.choice.clone())
                 .collect();
-        } else {
-            // A choice of this kind that no trigger opens is offered when your words
-            // name it: "start Cedar now" offers `work/start`. It must open a question
-            // every listed choice opens, or the set could no longer be compared.
-            let all = &self.world.schema.choices;
-            let shared = |c: &kernel::schema::ChoiceTemplate| {
-                c.opens.iter().any(|q| {
-                    ids.iter()
-                        .all(|id| all.get(id).is_some_and(|o| o.opens.contains(q)))
-                })
-            };
-            let named: Vec<ChoiceTemplateId> = all
-                .values()
-                .filter(|c| c.for_kind == *kind && !ids.contains(&c.choice))
-                .filter(|c| names(words, &c.choice) && shared(c))
-                .map(|c| c.choice.clone())
-                .collect();
-            ids.extend(named);
         }
         let decide_within = templates.iter().find_map(|t| t.decide_within);
         // Check the choices before your action is stored.
