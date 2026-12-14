@@ -187,7 +187,7 @@ test("add a person by keyboard, review the draft and describe the first decision
   expect(seen.failed).toEqual([]);
 });
 
-async function withLauncher(page: Page, mode: "personal" | "demo" | "map" | "calibration" | "updates" | "field", check: (personal: string) => Promise<void>) {
+async function withLauncher(page: Page, mode: "personal" | "demo" | "map" | "calibration" | "updates" | "field" | "case", check: (personal: string) => Promise<void>) {
   test.setTimeout(180_000);
   const dir = mkdtempSync(join(tmpdir(), "rehearsal demo "));
   const capture = join(dir, "opened");
@@ -977,6 +977,9 @@ test("demo explains an exact model tie inline", async({page})=>{
     await page.getByRole("article").getByRole("link",{name:"Compare choices"}).click();
     await expect(page.locator(".cmp")).toContainText(/reply within two days/i,{timeout:120000});
     await expect(page.getByText(/same reply model/)).toBeVisible();
+    await expect(page.getByRole("status").filter({hasText:"paired runs"})).toContainText("Same score in all 40 paired runs");
+    await page.getByText("How to read these numbers").click();
+    await expect(page.locator(".comparison-guide[open]")).toContainText("99%");
   });
 });
 
@@ -1005,6 +1008,7 @@ test("a completed comparison labels runs that reached precision", async({page})=
       const data = await response.json();
       if (data.progress) {
         data.progress.state="done";
+        if (data.shown) delete data.shown.order;
         data.progress.runs={done:960,asked:960,failed:0,stopped_early:true};
       }
       await route.fulfill({response,json:data});
@@ -1121,5 +1125,76 @@ test("a late card response cannot steal focus while searching the map", async ({
     await expect(search).toBeFocused();
     await page.getByRole("button",{name:"Show Packing time",exact:true}).click({timeout:5000});
     await expect(page.locator(".km-pin[aria-pressed=true]")).toBeFocused();
+  });
+});
+
+
+test("thin reply evidence offers one scoped conversation without leaking the subject or reading a connector", async ({page}) => {
+  await withLauncher(page,"demo",async()=>{
+    await page.getByRole("article").getByRole("link",{name:"Compare choices"}).click();
+    const why=page.getByRole("region",{name:"Behind this comparison"});
+    await expect(why).toContainText("Gmail, Outlook or Slack",{timeout:30000});
+    const writes:string[]=[];
+    page.on("request",request=>{if(request.method()==="POST") writes.push(new URL(request.url()).pathname);});
+    await why.getByRole("link",{name:"Check one conversation"}).click();
+    await checkAgentLinks(page,/one comparable conversation.*Gmail, Outlook or Slack.*before reading/i);
+    await expect(page.getByLabel("Copy this request to your agent")).not.toHaveValue(/Maya|river survey/i);
+    await expect(page.getByLabel("Import frequency")).toHaveValue("import");
+    expect(writes).toEqual([]);
+  });
+});
+
+test("an assumed duration asks for a dated measurement", async ({page}) => {
+  await withLauncher(page,"field",async()=>{
+    await page.getByRole("article").getByRole("link",{name:"Compare choices"}).click();
+    const why=page.getByRole("region",{name:"Behind this comparison"});
+    await expect(why).toContainText("dated log",{timeout:120000});
+    await expect(why).not.toContainText("Gmail");
+    await why.getByRole("link",{name:"Check a measurement"}).click();
+    await checkAgentLinks(page,/measurement.*units.*before reading/i);
+    await expect(page.getByLabel("Copy this request to your agent")).not.toHaveValue(/Cedar Ridge/i);
+  });
+});
+
+test("a public decision case traces competing hypotheses back to dated sources and accepts corrections", async ({page}) => {
+  await withLauncher(page,"case",async folder=>{
+    const recording=process.env.REHEARSAL_RECORD_DEMOS==="1";
+    const linger=async()=>{if(recording) await page.waitForTimeout(2300);};
+    const map=page.getByRole("region",{name:"Knowledge map"});
+    const detail=map.getByRole("region",{name:"Selected context"});
+    await expect(detail).toContainText("Aster Audio");
+    await expect(detail).toContainText("June 2027");
+    await linger();
+    await map.getByRole("button",{name:/^Supported by.*Design talk/}).click();
+    await expect(detail).toContainText("assumption");
+    await linger();
+    await detail.getByRole("button",{name:"Show Design talk"}).click();
+    await expect(detail).toContainText("12 May 2026");
+    await linger();
+    await page.goBack();
+    await map.getByRole("button",{name:/^Challenged by.*Pilot report/}).click();
+    await linger();
+    await detail.getByRole("button",{name:"Show Pilot report"}).click();
+    await expect(detail).toContainText("September 2026");
+    await linger();
+    await page.goBack();
+    await detail.getByRole("link",{name:/Open One device/}).click();
+    const card=page.getByRole("region",{name:"At a glance"});
+    await expect(card).toContainText("No simulation");
+    await expect(card.getByRole("link",{name:"Review a source"})).toBeVisible();
+    await page.getByText("Review connections",{exact:true}).click();
+    const pilot=page.locator("form.interview").filter({hasText:"Challenged by"});
+    await pilot.getByLabel("Strength").selectOption("weak");
+    await pilot.getByRole("button",{name:"Save connection"}).click();
+    await expect(page.getByText(/Connection updated/).first()).toBeVisible();
+    await linger();
+    await page.reload();
+    await page.getByText("Review connections",{exact:true}).click();
+    await expect(pilot.getByLabel("Strength")).toHaveValue("weak");
+    const {stdout}=await run(BINARY,["--data",folder,"context","one-device"]);
+    expect(new URL(stdout.trim()).pathname).toBe("/world/hypothesis/one-device");
+    await card.getByRole("link",{name:"Review a source"}).click();
+    await checkAgentLinks(page,/hypothesis.*dated source.*alternative explanation/);
+    await linger();
   });
 });

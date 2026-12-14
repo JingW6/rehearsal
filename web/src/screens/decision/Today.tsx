@@ -266,7 +266,7 @@ export function LiveToday() {
         <Head title="Today" summary="Compare your options and practise a message before you decide." />
         <Section id="today.situations" title="Your first decision" note="You choose what to share">
           <ol className="first-steps">
-            <li><Pixel icon="mail" /><b>Bring one conversation</b>Use your agent’s email or Slack connection, a transcript or an export.</li>
+            <li><Pixel icon="mail" /><b>Bring one conversation</b>Choose one Gmail, Outlook or Slack thread, a transcript or an export.</li>
             <li><Pixel icon="map" /><b>Review the people</b>Check who appears, what they discussed and how they connect.</li>
             <li><Pixel icon="compare" /><b>Compare choices</b>Try a follow-up, ask first or wait. Nothing is sent.</li>
           </ol>

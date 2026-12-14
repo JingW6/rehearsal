@@ -95,6 +95,16 @@ Ask **“Start the calibration demo”** or run `./start calibration`. This open
 
 [Walk through the three months offline](tour.html#calibration) · [How the scores are calculated](../web/README.md#calibration-over-time)
 
+### When Rehearsal needs better evidence
+
+Check **What to check → Next step** on the card or in **Behind this comparison**. If the starting assumptions are weak, the app suggests one useful input.
+
+- **Check one conversation** opens a draft for Claude Code or Codex. Compare a similar request and reply in Gmail, Outlook, Slack or a transcript. Look for the date, deadline and actual response. A common starting rule can still give two actions the same result.
+- **Check a measurement** asks for a dated value with units. Compare it with the assumed range before revising it.
+- **Review a source** looks for a counterexample. Try `./start case` to [trace both sides of a hypothesis](public-decisions.md).
+
+Opening a suggestion does not read a connector. Select the source, check the scope and approve the import in your own folder. You can also skip it and keep the uncertainty visible.
+
 ### Use a connector you already have
 
 In **Sources → Use a connector in Claude Code or Codex**, copy the request or tell your agent what you want.

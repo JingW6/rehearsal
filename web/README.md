@@ -141,7 +141,7 @@ Each pair compares the built preview with the [§09 mock-up](../docs/design.html
 
 ## Development
 
-Run scripts with `npm run <script>` from `web/`. For the whole repository, run [`./preflight`](../README.md#verify-locally) from the root.
+Run scripts with `npm run <script>` from `web/`. For the whole repository, run [`./preflight`](../docs/getting-started.md#verify-locally) from the root.
 
 | Script | What it does |
 |---|---|

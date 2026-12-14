@@ -1,9 +1,15 @@
 // Keep local paths, account details and record text out of external URLs.
 const requests = {
+  conversation:
+    "Help me check a reply assumption in Rehearsal. Use one comparable conversation from Gmail, Outlook or Slack, or a transcript. Check my personal folder first and keep demos separate. Show the account, dates and scope. Ask before reading or importing anything. Compare the request, reply and elapsed time with what we assumed. Leave changes for review. Never send a message.",
+  measurement:
+    "Help me verify an estimate in Rehearsal. Use one measurement with its date, units and conditions. Check my personal folder and ask before reading a log or importing anything. Compare the actual value with the saved range. Show what might change and leave any correction for review.",
+  evidence:
+    "Help me test one hypothesis in Rehearsal. Find a dated source that could change the conclusion. Use only approved public sources, an excerpt or one selected record. Check the folder and scope before reading. Show the alternative explanation, citation and remaining uncertainty. Ask before importing anything.",
   method:
     "Help me review a guide in Rehearsal. Check my goal and the file I approve. Extract up to seven useful ideas with exact supporting passages. Map them to assumptions, possible choices, triggers or measurable outcomes. Show what is missing and leave the proposals for me to review. Never infer personal traits from a guide.",
   intake:
-    "Help me compare my first decision in Rehearsal. Ask before importing anything. Use one approved conversation, transcript or file. Draft the people, links and one decision with supporting excerpts. Ask only about gaps. Show me the assumptions and compare choices after I confirm.",
+    "Help me compare my first decision in Rehearsal. Ask before importing anything. Use one approved conversation, transcript or file. Draft the people, links and one decision with supporting excerpts. If evidence is missing, suggest the one source that would help most. Show me the assumptions and compare choices after I confirm.",
   monitor:
     "Keep one conversation current in Rehearsal. Show me the account, approved scope, export location, refresh schedule and stop date. Wait for my approval before reading or scheduling anything. Use the checkout’s connector-watch guide and a private local snapshot. Check scope on every refresh, report important changes and stop if access changes. Never send a message.",
   import:

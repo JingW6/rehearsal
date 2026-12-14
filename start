@@ -8,8 +8,8 @@ if [[ $# -eq 1 && $1 == tour ]]; then
   "$opener" "$PWD/docs/tour.html" || printf 'Open %s/docs/tour.html in a browser.\n' "$PWD"
   exit 0
 fi
-if [[ $# -gt 0 && ( $# != 1 || $1 != demo && $1 != map && $1 != field && $1 != updates && $1 != calibration ) ]]; then
-  echo 'Usage: ./start [demo|map|field|updates|tour|calibration]' >&2
+if [[ $# -gt 0 && ( $# != 1 || $1 != demo && $1 != case && $1 != map && $1 != field && $1 != updates && $1 != calibration ) ]]; then
+  echo 'Usage: ./start [demo|map|case|field|updates|tour|calibration]' >&2
   exit 2
 fi
 
@@ -17,7 +17,7 @@ bin=${REHEARSAL_BIN:-./target/debug/rehearsal}
 if [[ -z ${REHEARSAL_BIN:-} ]]; then
   for tool in node npm cargo; do
     if ! command -v "$tool" >/dev/null; then
-      echo "Missing $tool. See the build requirements in README.md." >&2
+      echo "Missing $tool. See Build tools in docs/getting-started.md." >&2
       exit 1
     fi
   done
@@ -41,6 +41,12 @@ if [[ ${1:-} == calibration ]]; then
   echo 'Scoring three months of invented mail in a new temporary folder…'
   ./target/debug/examples/live_screens "$data" crates/server/tests/fixtures --calibration
   screen=Ledger
+elif [[ ${1:-} == case ]]; then
+  screen=World
+  data=$(mktemp -d "${TMPDIR:-/tmp}/rehearsal-case.XXXXXXXX")
+  trap '"$bin" --data "$data" down >/dev/null' EXIT
+  echo 'Preparing a hypothesis and two invented sources…'
+  "$bin" --data "$data" intake import integrations/examples/hypothesis-world.json --apply --json >/dev/null
 elif [[ ${1:-} == field ]]; then
   data=$(mktemp -d "${TMPDIR:-/tmp}/rehearsal-field.XXXXXXXX")
   trap '"$bin" --data "$data" down >/dev/null' EXIT
@@ -95,6 +101,7 @@ if [[ $screen == Ledger || $screen == World ]]; then
   page=ledger
   if [[ $screen == World ]]; then page=world; fi
   link="${host%/}/$page?${link#*\?}"
+  if [[ ${1:-} == case ]]; then link="$link&focus=one-device"; fi
 fi
 trap - EXIT
 printf 'Data folder: %s\nStop with: %q --data %q down\n' "$data" "$bin" "$data"

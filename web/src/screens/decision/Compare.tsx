@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "../../app/Link";
 import { navigate } from "../../app/router";
+import { SourceHint } from "../../parts/SourceHint";
 import { Reasoning } from "../../parts/Reasoning";
 import { IntervalBar } from "../../parts/IntervalBar";
 import { Swatch } from "../../parts/Lists";
@@ -75,6 +76,7 @@ export type Comparison = Base & {
   shown?: {
     choices: Result[];
     lead: { question: string; outcome: string };
+    order?: { leader: string; runner_up: string; pairs: number; estimate: number; low: number; high: number; identical: boolean };
     anchor?: { shares: Shares; scored: number };
     unread: string[];
   };
@@ -274,13 +276,16 @@ function ComparisonBasis({ v }: { v: Comparison }) {
     : timing
       ? "Would a longer delay change which option works for you?"
       : "Which missing input could change the result?";
+  const missing = (assumed || timing) && (v.verdict?.shown === "held_back" || !scored || shown.order?.low === 0);
   const next = !v.open
     ? "Compare the recorded forecast with the outcome in Ledger."
     : v.progress?.state !== "done"
       ? "Wait for the comparison to finish before deciding."
-      : reply
-        ? "Check the latest exchange and deadline in Open map."
-        : "Check the assumptions in Open map before recording your choice.";
+      : missing
+        ? <SourceHint need={reply ? "conversation" : timing ? "measurement" : "evidence"} />
+        : reply
+          ? "Check the latest exchange and deadline in Open map."
+          : "Check the assumptions in Open map before recording your choice.";
   return (
     <section className="card explain-comparison" aria-label="Behind this comparison">
       <h2>Behind this comparison</h2>
@@ -321,6 +326,7 @@ export function LiveCompare({ id }: { id: string }) {
       : v?.taken?.choice ?? v?.choices[0]?.choice;
   const shown = v?.shown,
     p = v?.progress;
+  const pair = !p?.partial && p?.state === "done" ? shown?.order : undefined;
   const name = (id: string) => v?.choices.find((c) => c.choice === id)?.about ?? pretty(id);
   const explain = (text?: string) => text?.replace(/^[Uu]ntested: /, "").replace(/\b[\w-]+\/[\w-]+/g, name);
   const sensitivity = explain(v?.sensitivity);
@@ -370,7 +376,11 @@ export function LiveCompare({ id }: { id: string }) {
                     {p.partial && p.state !== "done" ? "Partial · " : ""}
                     {sentence(pretty(p.state))} · {number.format(p.runs.done)}
                     {p.state !== "done" && " of " + number.format(p.runs.asked)} runs · {p.runs.failed} failed
-                    {p.runs.stopped_early && " · precision target reached"}
+                    {pair
+                      ? pair.identical
+                        ? " · Same score in all " + pair.pairs + " paired runs"
+                        : " · " + (pair.low > 0 ? "Clear lead" : "Too close to call") + " after " + pair.pairs + " paired runs"
+                      : p.runs.stopped_early && !v.withheld && " · precision target reached"}
                   </span>
                 )
               }
@@ -414,6 +424,18 @@ export function LiveCompare({ id }: { id: string }) {
                       shows uncertainty in that estimate. A wider bar means less precision. A narrow bar can still be misleading
                       if an assumption is wrong.
                     </p>
+                    {pair && (
+                      <p>
+                        We compare the top two choices under the same conditions in each run. At each check, the 99% interval
+                        for their weighted score difference must stay above zero to call a lead.{" "}
+                        <b>{sentence(name(pair.leader))}</b> vs. <b>{sentence(name(pair.runner_up))}</b>
+                        {pair.identical
+                          ? " scored alike in every pair. There’s no evidence of a lead here."
+                          : " · Mean difference " + number.format(pair.estimate) + " score units · 99% interval " +
+                            number.format(pair.low) + " to " + number.format(pair.high) + "."}
+                        {" "}A recommendation also needs a reliable track record and a lead that holds up when assumptions change.
+                      </p>
+                    )}
                   </details>
                 )}
               </div>

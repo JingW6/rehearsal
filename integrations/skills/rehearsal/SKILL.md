@@ -12,7 +12,7 @@ Run from the repository root. Handle setup yourself. The user can describe their
 - **Personal setup** — When asked to set up Rehearsal for the user, run `./start`. It builds the app and opens the user's persistent folder. Respect an existing `REHEARSAL_HOME`. For a folder the user specified, use `REHEARSAL_HOME="$folder" ./start`. Never seed personal data with examples. Setup alone doesn't authorize an import.
 - **Try it** — Use `./start demo` for a first decision, `./start map` for a visual knowledge walkthrough, `./start updates` for an incoming supplier measurement, `./start field` for an imported world, guide and custom model, `./start tour` for the offline stories, or `./start calibration` for the three-month reply example. Keep real accounts and records out of demos. Reuse a running demo for follow-ups.
 
-The launcher opens the browser. Keep its printed data folder for subsequent commands. Use `./target/debug/rehearsal --data "$folder"` with that exact path, even if the checkout is named rehearsal. Verify with `status`. Tell the user where their data lives. Keep tokens and sign-in URLs private. If the browser cannot open, share the launcher's private-terminal instructions. For missing prerequisites, check README.md under Build tools. On request, use `down` for that folder.
+The launcher opens the browser. Keep its printed data folder for subsequent commands. Use `./target/debug/rehearsal --data "$folder"` with that exact path, even if the checkout is named rehearsal. Verify with `status`. Tell the user where their data lives. Keep tokens and sign-in URLs private. If the browser cannot open, share the launcher's private-terminal instructions. For missing prerequisites, check docs/getting-started.md under Build tools. On request, use `down` for that folder.
 
 ## Keep a source current
 
@@ -24,7 +24,7 @@ Start `watch "$snapshot" --source "$source" --account "$account"` with the same 
 
 - For **updates**, show the supplier email, the previous 20 minutes per crate and the proposed 25. Let the user confirm or correct the value. Verify the change log, then show what would prompt a second review.
 - For **field**, use [Cedar Ridge](../../../docs/custom-scenario.md). Show the North Relay link in World and the field guide in Methods. Offer to map its move to `fieldsite/check_signal`. Leave acceptance to the user. Compare all four choices and quote actual results. The station pack charges an hour for checking the signal. The guide's possible benefit and the relay link have no timing rule. Use the invented log to propose a seven-hour upload. After approval rerun with the same seed and compare to the saved result.
-- For a **public case**, follow [public decisions](../../../docs/public-decisions.md). Keep sources, assumptions and simulated outcomes distinct.
+- For a **public case**, offer `./start case` for an invented hypothesis. For real questions, follow [public decisions](../../../docs/public-decisions.md). Keep sources, assumptions and simulated outcomes distinct.
 - The [local model](../../../docs/local-model.md) is optional. Never turn on model processing of records, voice evaluation or an endpoint without the user's request. Do not use anyone's real records in a demo.
 
 ## Understand a subject or check what changed
@@ -35,6 +35,15 @@ Use the stated goal. For a request to understand one person, organization, proje
 - For **What changed**, check Today, the previous card version, new authorized records and relevant open decisions. Lead with an exception or a changed deadline. Explain what changed and what is still unknown. A new record is a reason to review an existing comparison. Never silently rewrite an earlier forecast. Leave acknowledgment and corrections to the user unless directed.
 - Check **How this is modeled** before explaining a method. Distinguish a rule, fitted estimate, stated range and voice eligibility. For a custom environment or constraint, use a kind, a dated observation and a number with units where appropriate. A graph link requires an executable rule to affect the result. See [current coverage](../../../docs/model-coverage.md).
 - For new measurements, reuse a unique existing entity and the full unit. A record such as `Packing time: 25 minutes per crate` can propose a value. Keep provenance intact. Ask only for gaps that matter. **Review estimate** changes the effective bounds. **Review connections** changes a stated direction or strength on the outgoing card. Confirm the resulting history. Do not claim continuous monitoring through a connector owned by the agent.
+
+## Suggest the most useful missing evidence
+
+Proactively identify the one uncertainty most likely to change the user's decision. Check the card, source scope and pending updates first. Prefer a correction or an already approved record. If the user declined or the evidence is adequate, continue without requesting more access. Explain what remains uncertain. Do not ask for a whole account.
+
+- For a missing reply or a one-sided conversation, suggest one comparable thread including the original request and the response. Use an existing Gmail, Outlook or Slack connection if available. If absent, offer to connect the relevant service in Sources, or use a transcript or export. Specify the account, participants and date range before reading. Respect prior approvals within scope. Never treat opening a link as approval.
+- For an uncertain duration or environment, ask for a dated actual value with units and conditions. For a disputed assumption, seek one contradictory example. A tie from a shared rule needs evidence that distinguishes the alternatives. Additional copies of the same data will not help.
+- For an action by a public figure, use public search when requested or authorized excerpts with precise references. Set the question, cutoff and observable test. Distinguish company evidence from personal actions, alternatives from observations and history from predictions. Do not invent a contact, handle, exchange, probability or book passage.
+- Once the user approves a source, show the new evidence and its effect on the assumption. Leave changes open for review. Recompare when requested using the same seed. More data may leave the result unchanged. Do not read connectors or real records into a demo.
 
 ## Import a world or adapt a model
 

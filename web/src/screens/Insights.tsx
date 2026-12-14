@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link } from "../app/Link";
 import { served } from "../data/source";
 import { GroundingBadge } from "../parts/Badge";
+import { SourceHint } from "../parts/SourceHint";
 import { Reasoning } from "../parts/Reasoning";
 import type { EntityView, Overview } from "../view";
 import { pretty, sentence, useRemote, fidelityReason } from "./decision/shared";
@@ -307,6 +308,10 @@ export function Insights({ view, intake }: { view: EntityView; intake: ReturnTyp
         ? "Check the source, then add an observation if it changes what you know."
         : "Compare the new value with the existing estimate. Adjust it only if the conditions match.";
   }
+  const missing = !update && goal === "understand" && served("sources")
+    ? person ? (!data.fact && "conversation")
+      : !v.overview.recent.length && (v.overview.estimate ? "measurement" : "evidence")
+    : false;
   return (
     <section aria-label="At a glance" className="insight">
       <header>
@@ -326,7 +331,7 @@ export function Insights({ view, intake }: { view: EntityView; intake: ReturnTyp
           source={data.source}
           {...basis(v)}
           check={data.gap}
-          next={data.suggestion}
+          next={missing ? <SourceHint need={missing} /> : data.suggestion}
         />
       </div>
       {update && person && (

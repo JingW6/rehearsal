@@ -11,6 +11,7 @@ import { connectors, LiveSource } from "./LiveSource";
 import { Figures } from "../parts/Lists";
 import { AskTwice, post, useErase, type Asked } from "./erase";
 import { useRemote } from "./decision/shared";
+import { useLocation } from "../app/router";
 import { AgentRequest } from "../parts/AgentRequest";
 
 /**
@@ -294,6 +295,8 @@ export function Sources({ which }: { which: string }) {
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [over, setOver] = useState(false);
+  const requested = new URLSearchParams(useLocation().search).get("need");
+  const need = requested === "conversation" || requested === "measurement" || requested === "evidence" ? requested : undefined;
   const [frequency, setFrequency] = useState<"import" | "monitor">("import");
   const [kind, choose] = useState<keyof typeof connectors>("file");
   const [adding, add] = useState(false);
@@ -408,17 +411,23 @@ export function Sources({ which }: { which: string }) {
         )}
         {live && <WatchStatus />}
         {live && (
-          <details className="agent-import">
+          <details className="agent-import" open={!!need}>
             <summary>Use a connector in Claude Code or Codex</summary>
             <label>Import frequency
               <select className="btn" value={frequency} onChange={e=>setFrequency(e.target.value === "monitor" ? "monitor" : "import")}>
                 <option value="import">Once</option><option value="monitor">Keep updated</option>
               </select>
             </label>
-            <p>{frequency === "import"
-              ? "Your agent reads the approved records through its connector. Your sign-in stays with the agent."
-              : "Rehearsal watches one local file. Your agent needs permission and a scheduler to refresh it automatically."}</p>
-            <AgentRequest task={frequency} />
+            <p>{frequency === "monitor"
+              ? "Rehearsal watches one local file. Your agent needs permission and a scheduler to refresh it automatically."
+              : need === "conversation"
+                ? "Choose one thread. Use an existing connector or connect Gmail, Outlook or Slack with Add a source. A transcript also works."
+                : need === "measurement"
+                  ? "Use one log entry with its date and units. You can also paste it below as a record."
+                  : need === "evidence"
+                    ? "Use one dated example or an excerpt with a page reference. Keep the interpretation separate from the original."
+                    : "Your agent reads the approved records through its connector. Your sign-in stays with the agent."}</p>
+            <AgentRequest task={frequency === "monitor" ? frequency : need ?? "import"} />
             <p>After import, review suggestions in <b>World</b>. Sensitive sources block agent hand-off.</p>
           </details>
         )}
