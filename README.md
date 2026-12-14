@@ -2,11 +2,15 @@
 
 Rehearsal is a local decision simulator. Compare your options, practise what to say, then check the forecast against what actually happened.
 
-[![Maya hears about a delay from someone else. The clock rewinds to your unsent draft. Who do you tell first?](docs/media/rehearsal.gif)](docs/media/rehearsal.mp4)
+[![A birthday kite arrives too late. Rewind to compare ordering today with waiting a week.](docs/media/birthday-kite/preview.gif)](docs/media/birthday-kite/film.mp4)
 
-[Watch Before Monday · 52 seconds](docs/media/rehearsal.mp4) · [Read the story](docs/media/README.md) · [Play Monday offline](docs/monday.html)
+[**Watch The Birthday Kite · 42 seconds**](docs/media/birthday-kite/film.mp4) · [How the comparison works](docs/media/birthday-kite/README.md)
 
-Maya and the results are fictional. The video shows example replies from the preview. The standard build lets you practise a draft and check past messages. It never sends the draft. Recording a choice never moves money.
+A parent has two weeks to get a birthday gift. Order now or wait a week? Rehearsal shows how often the kite arrived late in each set of runs. The parent decides what to do.
+
+[Watch Before Monday · 52 seconds](docs/media/rehearsal.mp4) · [Read Maya’s story](docs/media/README.md) · [Play Monday offline](docs/monday.html)
+
+Both stories use invented examples. Maya’s replies come from the preview. In the standard build you can practise a draft and check past messages. Rehearsal never sends the draft or moves money.
 
 ## Quickstart
 

@@ -1,0 +1,20 @@
+{
+  "job": "sit-4fa69d2d79962b8e-runs",
+  "subject": "po-201",
+  "question": "delivery/received_by-v1",
+  "verdict": "held_back",
+  "choices": [
+    {
+      "choice": "delivery/place_now",
+      "label": "Order today",
+      "n": 120,
+      "late": 17
+    },
+    {
+      "choice": "delivery/place_next_week",
+      "label": "Wait a week",
+      "n": 120,
+      "late": 47
+    }
+  ]
+}
