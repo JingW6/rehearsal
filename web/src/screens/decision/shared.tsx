@@ -49,7 +49,12 @@ export function rationale(c: Choice) {
   }
   return sentence(c.why);
 }
-export const date = (s: string) => new Date(s).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+/** A date and time. The year is said only when it is not this year. */
+export const date = (s: string) => {
+  const d = new Date(s);
+  const year = d.getFullYear() === new Date().getFullYear() ? undefined : "numeric";
+  return d.toLocaleString(undefined, { year, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+};
 export const key = encodeURIComponent;
 
 async function request<T>(path: string, init: RequestInit): Promise<T> {
@@ -212,6 +217,13 @@ export function simulationNote(why: string) {
   return why.includes("no question with outcomes is opened by every choice")
     ? "These choices have no shared outcome the simulator can rank. You can still review them and record your decision."
     : why;
+}
+
+/** The verdict to show. Runs that could not start leave only a note until the next pass
+ * writes "no pick": the note is already the answer, so it is not shown as waiting. */
+export function verdictShown(s: { verdict?: Verdict; note?: string | null }): Verdict | undefined {
+  if (s.verdict || !s.note?.startsWith("its choices could not be simulated")) return s.verdict;
+  return { shown: "no_pick", why: s.note };
 }
 
 export function Pick({ verdict, choices }: { verdict?: Verdict; choices: Choice[] }) {

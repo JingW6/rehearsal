@@ -9,6 +9,7 @@ import {
   type Base,
   type Choice,
   type Verdict,
+  verdictShown,
   date,
   key,
   pretty,
@@ -307,8 +308,8 @@ export function LiveToday() {
         ))}
       </div>
       <p className="sit-why">
-        <Pick verdict={s.verdict} choices={s.choices} />
-        {s.note && s.note !== s.verdict?.why && " · " + s.note}
+        <Pick verdict={verdictShown(s)} choices={s.choices} />
+        {s.note && s.note !== verdictShown(s)?.why && " · " + s.note}
       </p>
       {s.asked && <p>Which choice did your message carry out? Choose it in Compare.</p>}
       <div className="sit-foot">
