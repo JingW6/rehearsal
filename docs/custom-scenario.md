@@ -4,16 +4,62 @@ A remote survey station has six hours of relay access left. Upload now, or wait 
 
 Give Claude Code or Codex this request in the repository.
 
-> Start the Cedar Ridge demo. Compare the four options, then show what changes when an upload takes seven hours. Use only the invented relay log and ask before saving the new estimate.
+> Start the Cedar Ridge demo. Show me the relay map, the guide and what the model actually uses. Compare all four choices and try the seven-hour log. Ask before accepting guidance or changing the estimate.
 
-## Try the decision
+## Follow the decision
 
-1. Run `./start field` or let the agent do it. This opens an isolated folder with the [station pack](../integrations/examples/fieldsite/pack.yaml) and [one invented station](../integrations/examples/fieldsite-intake.txt). In **Today**, choose **Compare choices**. Open a run to see the upload start and whether a receipt arrives in time.
-2. In **Sources**, paste the [relay log](../integrations/examples/fieldsite-observation.txt) as a **record**. The matching line is `Cedar Ridge: 7 hours per upload`.
-3. Open **Today → What changed → Cedar Ridge**. The estimate is still four hours. Open **Review estimate**. Check the proposed seven hours against the record and consider whether that transfer was typical. Save seven for this exercise.
-4. In **Today**, describe a new situation about Cedar Ridge and compare again. A saved change leaves the earlier comparison intact. For a controlled before-and-after comparison, use the same seed as below in both runs.
+`./start field` opens an isolated demo with the [invented world](../integrations/examples/fieldsite-world.json), [field guide](../integrations/examples/fieldsite-guide.txt) and [station pack](../integrations/examples/fieldsite/pack.yaml). The [offline tour](tour.html#thinking) shows the same story.
+
+1. **Inspect the link.** In **World**, select **North Relay** on Cedar Ridge’s map. The team suspects a shared link adds delay. The arrow is their assumption. Ask for queue times before modeling that effect.
+2. **Check the guide.** In **Methods**, select the signal-check move. Read **Source passage**. To try it, choose **Edit mapping → Pack template → fieldsite/check_signal → Accept**. Leave the claim about faster transfers open.
+3. **Compare.** In **Today → Compare choices**, choose **Ask for a signal check** and open **Guidance used**. The method appears only for the matching choice. Leave it unchecked unless it informed your decision. Open a run to see when the survey starts and whether a receipt arrives in time.
+4. **Review an observation.** In **Sources**, paste the [relay log](../integrations/examples/fieldsite-observation.txt) as a **record**. Open **Today → What changed → Cedar Ridge → Review estimate**. The working estimate is still four hours. Was this seven-hour transfer typical? Save seven to try the correction.
+5. **Replay.** Ask the agent to compare again using the same seed. Open the first result to check that it still uses four hours.
 
 **What this model measures.** The station’s estimated duration sets the center of the upload-time distribution. The signal check only delays the upload. If a check improves the signal, that benefit needs evidence and a separate rule. The current goal gives no credit for extra samples or for saving energy. A tie or a withheld recommendation is a valid result.
+
+## Bring your own context
+
+> Use this project brief and playbook. Show me the people, constraints and links you found. Preview the model before saving it. Explain what we can simulate and what is missing.
+
+Give the agent only the approved files or [connector scope](../integrations/README.md#use-an-existing-connector). It can prepare the JSON for you. A record is evidence. A world file proposes cards and connections. A guide proposes assumptions, moves, cues or questions. A pack supplies the rules a simulation can run.
+
+| File | How to use it |
+|---|---|
+| [World](../integrations/examples/fieldsite-world.json) | Preview the entity IDs, effective ranges and arrows. Correct any unsupported assumption. Applying the file confirms the whole set. |
+| [Guide](../integrations/examples/fieldsite-guide.txt) | Review the exact passage in **Methods**. Link a move, cue or measure to a compatible template or keep it as a note. Accepting a move leaves simulated shares unchanged. |
+| [Pack](../integrations/examples/fieldsite/) | Reuse a compatible pack first. A new executable model needs inputs, behavior, choices and a measurable outcome. See [supported modeling methods](model-coverage.md#four-classes-in-the-design). |
+
+<details>
+<summary>World file and agent commands</summary>
+
+The [example JSON](../integrations/examples/fieldsite-world.json) supports up to 256 entries in total and a 1 MiB file. Each entry has a one-line `sentence`. Omit unused arrays. For a pack kind such as `fieldsite/station`, install the reviewed pack in the chosen folder first.
+
+| Array | Entry fields in addition to `sentence` |
+|---|---|
+| `kinds` | `name`, `event`, `dependencies`, `prediction`, `source`. Relay becomes `yours/relay`. |
+| `entities` with `mode: "thing"` | `name`, `kind`, `event`, `dependencies`, `prediction`, `source` |
+| `entities` with `mode: "person"` | `name`, `exchange`, `when`, `response`, `handle`, `source` |
+| `entities` with `mode: "number"` | `name`, `kind`, `measure` with units, numeric `low`, `best`, `high`, `confidence` in percent |
+| `links` | `from` and `to` entity IDs, `label`, `direction` (`up` or `down`), `strength` (`weak`, `medium` or `strong`) |
+
+Set `folder` to the user's data folder and `world` to the proposed JSON path. Preview without links first if you need the new IDs. Reuse confirmed IDs for existing cards. A conflicting name or handle needs review.
+
+```sh
+./target/debug/rehearsal --data "$folder" intake import "$world" --json
+```
+
+Only after approval of the full preview, apply the same file. Verify one returned ID with `context`. Keep any approved guide separate and review its drafts in the browser.
+
+```sh
+./target/debug/rehearsal --data "$folder" intake import "$world" --apply --json
+./target/debug/rehearsal --data "$folder" context "$entity"
+./target/debug/rehearsal --data "$folder" methods draft "$guide"
+```
+
+The demo applies its invented file once in a fresh folder. Reapplying it would duplicate the cards and is rejected. The [live tests](../web/e2e/extensibility.live.spec.ts) exercise preview, import, method mapping and all four simulated choices.
+
+</details>
 
 ## A reproducible replay
 

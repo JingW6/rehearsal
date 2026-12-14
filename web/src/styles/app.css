@@ -190,11 +190,11 @@ button.chip[aria-pressed="true"] { border-color: var(--accent); background: var(
 
 /* ---------- share bar ---------- */
 .share { display: grid; gap: var(--sp-2) var(--sp-5); align-items: center; font-size: var(--t-sm); }
-.share b { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.share b { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 600; }
 .share > i { display: block; height: 8px; border-radius: 0 4px 4px 0; background: var(--c, var(--s1)); width: calc(var(--v) * 1%); }
-.share.dist { grid-template-columns: minmax(0, 1fr) 38px; }
+.share.dist { grid-template-columns: minmax(0, 1fr) minmax(38px, max-content); }
 .share.dist > i { grid-column: 1 / -1; grid-row: 2; }
-.share.tree { grid-template-columns: minmax(0, 1fr) 64px 36px; padding: 5px var(--sp-4); border-radius: 5px; }
+.share.tree { grid-template-columns: minmax(0, 1fr) 64px minmax(36px, max-content); padding: 5px var(--sp-4); border-radius: 5px; }
 .share.tree > i { height: 6px; background: var(--s2); width: calc(var(--v) * 2%); max-width: 100%; }
 .share.tree.l2 { padding-left: var(--sp-9); color: var(--ink-2); }
 .share.tree.l2 > i { opacity: .5; }

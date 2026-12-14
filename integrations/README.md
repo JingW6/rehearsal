@@ -20,6 +20,12 @@ Ask **“Open the Rehearsal knowledge map with invented data.”** The agent run
 
 For a scoped import, `intake list --json` returns pending draft IDs. On approval, `intake confirm <draft-id> --json` returns the new entity ID for a confirmed person, number or thing. Pass that exact ID to `recommend --about`. Each job can be inspected with `simulate --job <job-id> --json` without creating another decision.
 
+## Bring your own world and method
+
+> Use this project brief and playbook. Show me the people, constraints and links you found. Preview the model before saving it. Explain what we can simulate and what is missing.
+
+The agent can prepare a [world file](examples/fieldsite-world.json) from the approved material and preview the import. Review assumptions together. A [guide](examples/fieldsite-guide.txt) stays in **World → Methods** for review. A compatible pack supplies the executable rules. [Try all three in the Cedar Ridge demo](../docs/custom-scenario.md).
+
 ## Drive a simulation
 
 In the demo, ask **“Compare sending Maya the request now with asking her first. Show me the reply window and uncertainty. Leave the decision open.”** The agent can run the [CLI commands](../docs/tour.html#commands) directly. Rehearsal runs the simulations locally.

@@ -47,7 +47,9 @@ elif [[ ${1:-} == field ]]; then
   echo 'Preparing the six-hour relay window at Cedar Ridge…'
   "$bin" --data "$data" up >/dev/null
   "$bin" --data "$data" pack add integrations/examples/fieldsite >/dev/null
-  "$bin" --data "$data" intake < integrations/examples/fieldsite-intake.txt >/dev/null
+  # Confirm only this invented world in the fresh demo. The guide stays in review.
+  "$bin" --data "$data" intake import integrations/examples/fieldsite-world.json --apply --json >/dev/null
+  "$bin" --data "$data" methods draft integrations/examples/fieldsite-guide.txt >/dev/null
   "$bin" --data "$data" recommend "Cedar Ridge · Can the survey upload before the relay sleeps?" --about cedar-ridge --wait 0 >/dev/null
 elif [[ ${1:-} == demo || ${1:-} == map || ${1:-} == updates ]]; then
   if [[ $1 == map ]]; then screen=World; fi

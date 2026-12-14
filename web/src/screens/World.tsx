@@ -165,6 +165,11 @@ export function World({ which }: { which: string }) {
   const p = <T,>(f: (v: WorldView) => PanelState<T>) => pick(vs, f);
   const graph = p((v) => v.panels.graph);
   const kinds = p((v) => v.panels.kinds);
+  // The interactive map can trace a simulation for any modelled kind.
+  // Keep the all-entities overview for simple sets of unmodelled cards.
+  const hasBehaviour = kinds.status === "ready" && kinds.data.items.some(
+    (kind) => kind.count > 0 && kind.modelled.some((part) => part.detail),
+  );
   const summary = live && graph.status === "ready"
     ? [`${graph.data.nodes.length} confirmed`,
        graph.data.edges.length > 0 && `${graph.data.edges.length} modelled ${graph.data.edges.length === 1 ? "link" : "links"}`,
@@ -268,7 +273,7 @@ export function World({ which }: { which: string }) {
           note={live ? "Select a node to show details" : "solid box: scored or exact · dashed box: assumed, not scored yet"}
           panel={graph} isEmpty={(d) => d.nodes.length === 0}
           empty={live && new URLSearchParams(location.search).has("focus") ? "This card is unavailable." : live && hasProposals ? "Your connections appear here after you add a person." : "No entities yet. Add a source or describe something to add."}>
-          {(d) => live && served("entity") && (d.activity?.length || d.nodes.some(n=>n.kind==="person") || new URLSearchParams(location.search).has("focus"))
+          {(d) => live && served("entity") && (hasBehaviour || d.activity?.length || d.nodes.some(n=>n.kind==="person") || new URLSearchParams(location.search).has("focus"))
             ? <KnowledgeMap graph={d} /> : <WorldGraph g={d} />}
         </Panel>
         {live && !start && !guided && intake.status === "ready" && !intake.data.pending?.length &&
