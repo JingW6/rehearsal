@@ -448,7 +448,10 @@ export function Sources({ which }: { which: string }) {
                       {r.howNote && <small>{r.howNote}</small>}
                     </td>
                     <td>{r.scope}</td>
-                    <td className="num">{r.records}</td>
+                    <td className="num">
+                      {r.records}
+                      {r.recordsNote && <small>{r.recordsNote}</small>}
+                    </td>
                     <td>{r.lastSync}</td>
                     <td>
                       <StateBadge badge={r.state} />

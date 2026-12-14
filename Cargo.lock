@@ -2300,6 +2300,8 @@ dependencies = [
  "ingest",
  "kernel",
  "privacy",
+ "proptest",
+ "regex",
  "schedule",
  "schemars",
  "serde",
