@@ -113,7 +113,7 @@ impl Interview {
         })
     }
 
-    fn kind_id(&self, i: &Intake) -> String {
+    pub(crate) fn kind_id(&self, i: &Intake) -> String {
         if self.kind.contains('/') {
             return self.kind.clone();
         }
@@ -190,7 +190,22 @@ impl Interview {
 }
 
 impl Intake<'_> {
-    pub(crate) fn publish(&mut self, input: Interview, mut sources: Vec<String>) -> Result<()> {
+    pub(crate) fn publish(&mut self, input: Interview, sources: Vec<String>) -> Result<()> {
+        let (definition, profile) = self.prepare(input, sources)?;
+        if let Some(def) = definition {
+            self.save_kind(def)?;
+        }
+        if let Some(p) = profile {
+            self.save_profile(p)?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn prepare(
+        &self,
+        input: Interview,
+        mut sources: Vec<String>,
+    ) -> Result<(Option<KindDef>, Option<Profile>)> {
         let a = &input.answers;
         if input.mode == Mode::Link {
             let mut p = self.profiles[&input.from].clone();
@@ -201,7 +216,7 @@ impl Intake<'_> {
                 strength: a[1].clone(),
                 since: self.now,
             });
-            return self.save_profile(p);
+            return Ok((None, Some(p)));
         }
         let kind = input.kind_id(self);
         let key = kind.as_str().into();
@@ -303,23 +318,24 @@ impl Intake<'_> {
                 entity.stated.insert(name.into(), v);
             }
         }
-        if self.schema.kinds.get(&key) != Some(&def) {
-            self.save_kind(def)?;
-        }
+        let changed = (self.schema.kinds.get(&key) != Some(&def)).then_some(def);
         if input.mode == Mode::Kind {
-            return Ok(());
+            return Ok((changed, None));
         }
-        self.save_profile(Profile {
-            entity,
-            name: input.name,
-            description: input.sentence,
-            account,
-            sources,
-            range,
-            prediction,
-            statements,
-            closed: vec![],
-            links: vec![],
-        })
+        Ok((
+            changed,
+            Some(Profile {
+                entity,
+                name: input.name,
+                description: input.sentence,
+                account,
+                sources,
+                range,
+                prediction,
+                statements,
+                closed: vec![],
+                links: vec![],
+            }),
+        ))
     }
 }

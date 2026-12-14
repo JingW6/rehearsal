@@ -84,7 +84,7 @@ fn described(s: &str) -> bool {
             })
 }
 
-fn validate_kind(d: &KindDef) -> Result<()> {
+pub(crate) fn validate_kind(d: &KindDef) -> Result<()> {
     ensure!(
         namespace_of(d.kind.as_str()) == Some("yours"),
         "Loose kinds belong to yours/"
@@ -128,7 +128,7 @@ fn validate_kind(d: &KindDef) -> Result<()> {
 }
 
 impl Profile {
-    fn validate(&self, schema: &Schema, ids: &BTreeSet<String>) -> Result<()> {
+    pub(crate) fn validate(&self, schema: &Schema, ids: &BTreeSet<String>) -> Result<()> {
         let e = &self.entity;
         ensure!(
             !e.id.as_str().is_empty()
@@ -282,7 +282,7 @@ impl<'a> Intake<'a> {
         Ok(())
     }
 
-    fn write(&self, object: &str, default: String, data: &impl Serialize) -> Result<String> {
+    pub(crate) fn destination(&self, object: &str, default: String) -> Result<String> {
         let known = self.last(object)?.and_then(|(file, _)| file);
         let dir = self.db.root().join("kinds");
         let file = known.clone().unwrap_or(default);
@@ -291,6 +291,13 @@ impl<'a> Intake<'a> {
             known.is_some() || !path.exists(),
             "A different definition uses {file}"
         );
+        Ok(file)
+    }
+
+    fn write(&self, object: &str, default: String, data: &impl Serialize) -> Result<String> {
+        let file = self.destination(object, default)?;
+        let dir = self.db.root().join("kinds");
+        let path = dir.join(&file);
         let text = serde_saphyr::to_string(data)?;
         let mut tmp = tempfile::NamedTempFile::new_in(&dir)?;
         tmp.write_all(text.as_bytes())?;

@@ -96,6 +96,11 @@ struct Query {
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "lowercase", deny_unknown_fields)]
 enum Action {
+    Import {
+        world: intake::world_import::WorldImport,
+        #[serde(default)]
+        apply: bool,
+    },
     Draft {
         input: Interview,
         replace: Option<String>,
@@ -152,6 +157,12 @@ fn change<D: crate::remember::Door>(
 ) -> Result<Value> {
     let mut out = json!({"ok":true});
     match action {
+        Action::Import { world, apply } => {
+            out = i.import_world(world, apply)?;
+            if !apply {
+                return Ok(out);
+            }
+        }
         Action::Draft { input, replace } => {
             out = json!(i.revise(input, replace.as_deref())?);
         }

@@ -8,6 +8,7 @@ pub mod methods;
 pub mod packs;
 mod records;
 pub mod transcript;
+pub mod world_import;
 
 use anyhow::{Result, ensure};
 use kernel::api::{Cut, LogId, Row, Store};
