@@ -1,5 +1,7 @@
 # The date, by rule: the working days the plan gives a project, counted from its start,
-# Monday to Friday in UTC. Exact given the plan; it draws nothing.
+# Monday to Friday in UTC. Exact given the plan; it draws nothing. It resumes: a project
+# already under way when a run starts still has its date ahead of it, so waiting or
+# asking its owner meets that date in the run.
 behaviour: work/date_by_plan-v1
 kind: work/project
 about: its date arrives the planned number of working days after it starts
@@ -8,6 +10,7 @@ form: schedule
 form_version: "1"
 grounding: rule
 on: [work/started]
+resumes: true
 reads: [planned_days]
 emits: [work/due]
 settable: [after]

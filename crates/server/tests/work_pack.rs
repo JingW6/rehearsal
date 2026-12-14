@@ -343,10 +343,13 @@ fn a_projects_date_comes_by_rule_in_working_days_and_it_lands_only_after_a_miss(
     let runs = seeded_run();
     let (mut missed, mut landed) = (0, 0);
     for run in &runs {
+        // Atlas's own events: Lumen, already under way, meets its date in the run too
+        // (#118: the date rule resumes).
+        let atlas = EntityId::new("atlas");
         let at = |kind: &str| -> Vec<Time> {
             run.events
                 .iter()
-                .filter(|e| e.kind.as_str() == kind)
+                .filter(|e| e.kind.as_str() == kind && e.entities.contains(&atlas))
                 .map(|e| e.at)
                 .collect()
         };
